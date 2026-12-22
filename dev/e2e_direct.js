@@ -8,14 +8,20 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
 const part = process.argv[2]; // touch, led, or both
 const KB = 1, MOUSE = 2, BTN = 11, TOUCH = 12, s8 = v => v << 24 >> 24;
 let fake, page; const errs = []; process.on('exit', () => fake?.kill());
+// the mouse is lent only to the window in front, which is not ours while someone uses the computer: it comes to the front first
+let front;
 (async () => {
   fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
   const start = async (...args) => {
     const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app'), ...args],
-      env: { ...process.env, HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+      env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
     const w = page = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+    front = async () => {
+      const focused = await app.evaluate(async ({ app: a, BrowserWindow }) => { a.focus({ steal: true }); const b = BrowserWindow.getAllWindows()[0]; b.focus(); await new Promise(r => setTimeout(r, 300)); return b.isFocused(); });
+      if (!focused) throw new Error('the window could not come to the front, and macOS lends the mouse only to that one: run this test while nobody uses the computer');
+    };
     await w.evaluate(() => { window.locks = 0; const f = Element.prototype.requestPointerLock; Element.prototype.requestPointerLock = function (...a) { window.locks++; return f.apply(this, a); }; });
     await w.waitForSelector('.dev:has-text("Xiaomi")', { timeout: 9000 }); await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await until(() => w.evaluate(() => krajok.screen.first), 'picture');
     return { app, w, at: async (x, y) => { const b = await w.locator('#screen').boundingBox(); return [b.x + x * b.width, b.y + y * b.height]; }, state: () => w.evaluate(() => krajok.pointer?.provider + ' ' + krajok.pointer?.mode + ' ' + krajok.pointer?.state), free: () => w.evaluate(() => !window.locks && !document.pointerLockElement && krajok.input.capture.state === 'free') };
@@ -53,13 +59,13 @@ let fake, page; const errs = []; process.on('exit', () => fake?.kill());
   // ---- changing the mode, while the picture goes on
   await w.click('#b-mode'); await w.waitForSelector('#settings[open]'); assert(await w.isChecked('[name=pointer][value=direct]')); assert.equal(await w.textContent('#ptState'), 'Direct Pointer Active'); assert(await w.isHidden('#ptCal')); await w.locator('[name=pointer][value=direct]').scrollIntoViewIfNeeded(); await w.screenshot({ path: tmp + '/1.png' });
   mark(); await w.click('.way:has([name=pointer][value=relative])'); await until(async () => await w.textContent('#ptState') === 'Relative Pointer Active', 'relative'); assert.deepEqual([since('uhid+').map(l => l[1]), since('uhid-').map(l => l[1])], [[MOUSE], [TOUCH]]); await w.click('#settings menu .main');
-  mark(); await w.mouse.click(...await at(.5, .5)); await until(() => w.evaluate(() => krajok.input.capture.held), 'capture'); assert.equal(since('uhid').length, 0); await w.keyboard.press('Escape'); await until(() => w.evaluate(() => !document.pointerLockElement), 'release'); await wait(600); ok('Relative Pointer takes the mouse as before');
+  mark(); await front(); await w.mouse.click(...await at(.5, .5)); await until(() => w.evaluate(() => krajok.input.capture.held), 'capture'); assert.equal(since('uhid').length, 0); await w.keyboard.press('Escape'); await until(() => w.evaluate(() => !document.pointerLockElement), 'release'); await wait(600); ok('Relative Pointer takes the mouse as before');
   await w.click('#b-mode'); await w.click('.way:has([name=pointer][value=direct])'); await until(async () => await state() === 'uhid-touch direct active', 'direct again'); await w.click('#settings menu .main'); await taps(); assert.equal(JSON.parse(fs.readFileSync(tmp + '/settings.json')).pointer, 'direct'); assert.equal(log().filter(l => l[0] === 'exec' && l[1].includes('scid=')).length, 1); ok('and back; one stream all the time');
   await w.click('#b-out'); await w.waitForSelector('body.home'); await wait(500); mark(); await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(300); await until(async () => await state() === 'uhid-touch direct active', 'the same after connecting again'); await taps(); await app.close(); ok('disconnect and connect again: the same way in');
 
   // ---- the phone's display is off: that is no answer
   await tell('test:may lit 0'); direct(); mark(); ({ app, w, at, state, free } = await start()); await wait(4500); assert.equal(await state(), 'uhid-touch direct check'); await w.mouse.click(...await at(.5, .5)); await wait(200); assert.equal(hid(TOUCH).length, 0); await tell('test:may lit 1'); await until(async () => await state() === 'uhid-touch direct active', 'a lit display'); await taps(); ok('while the display is off nothing is pressed, and nothing is given up');
-  mark(); await w.evaluate(async () => { host.set('quality', { profile: 'low' }); }); await w.click('#b-view'); await w.selectOption('#vProfile', 'low'); await until(() => since('uhid+').length === 3, 'a new stream', 15000); await until(async () => await state() === 'uhid-touch direct active', 'the same mode'); await w.click('#view button.main'); await taps(); await app.close(); ok('another quality keeps the way of input');
+  mark(); await w.evaluate(async () => { host.set('quality', { profile: 'low' }); }); await w.click('#b-view'); await w.selectOption('#vProfile', 'low'); await until(() => since('uhid+').length === 3, 'a new stream', 15000); await until(async () => await state() === 'uhid-touch direct active', 'the same mode'); await w.click('#view menu .main'); await taps(); await app.close(); ok('another quality keeps the way of input');
 
   }
   if (part !== 'touch') {

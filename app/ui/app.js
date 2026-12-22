@@ -6,12 +6,21 @@ import { pointerOf, stateOf, PROVIDERS } from './pointer.js';
 import { BACKS, MODES as FRAME_MODES, EXPORTS, layoutOf, layoutCustom, roomOf, dress, drawFrame, drawCut, Composer, backCss, fits, loadFrame, openFrame, choiceOf } from './frame.js';
 import { matchProfile, profileById, compatible, finishName, railOf } from './devices.js';
 import { setLang } from './lang.js';
+import { $, el, host, mac, root, toast, placeToast, ctx } from './base.js';
+import { picker } from './picker.js';
+import './update.js';
+import { pathsSay } from './paths.js';
+import { aiSays } from './ai.js';
+import { appList } from './apps.js';
+import { sendFile, draggedOut } from './drop.js';
+import { startNotes, stopNotes, notifyOn, readNotes } from './notes.js';
 setLang(await window.host.lang()); // before anything else is shown
 
-const $ = id => document.getElementById(id), host = window.host, mac = host.platform === 'darwin';
-const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 let lastName = '', set = {}, launch = {}, ws, seq = 0, live = null, connecting = false, devTimer, lastReq = null;
 const calls = new Map();
+// what the parts in other files read and call, always as they are now
+for (const [k, get] of Object.entries({ live: () => live, set: () => set, connecting: () => connecting, call: () => call, send: () => send, put: () => put, isDroid: () => isDroid,
+  can: () => can, uhid: () => uhid, phoneKey: () => phoneKey, connect: () => connect, press: () => press, openSettings: () => openSettings, screen: () => screen, input: () => input })) Object.defineProperty(ctx, k, { get });
 
 // ---- the core ----
 
@@ -202,7 +211,6 @@ async function connect(req, name, quiet) {
 }
 
 const isDroid = () => live?.os === 'android', osName = () => (isDroid() ? 'Android' : 'iOS');
-const root = document.documentElement.classList;
 /** What the toolbar takes, [width, height]: one column at a side, one row at the top or bottom, nothing when it is hidden.
  *  The Bluetooth panel is beside the picture when the bar is at a side, and over it otherwise. */
 const barSide = () => (['left', 'top', 'bottom'].includes(set.barSide) ? set.barSide : 'right');
@@ -302,16 +310,19 @@ async function leave(why, lost) {
 // ---- quality of the stream, where the phone lets it be chosen ----
 
 const PROFILES = { low: { size: 720, fps: 60, mbps: 4 }, balanced: { size: 1080, fps: 60, mbps: 8 }, high: { size: 1440, fps: 60, mbps: 16 }, game: { size: 1080, fps: 120, mbps: 16 } };
-let eased = null, noSound = false, switching = false, net = null, slow = 0, hevc = false;
+let eased = null, noSound = false, switching = null, net = null, slow = 0, hevc = false;
 /** What to ask the core for. Without a profile it is all zeros, and everything is as it always was. */
 function wanted() {
   const q = set.quality || {}, p = q.profile === 'custom' ? { size: +q.size || 0, fps: +q.fps || 0, mbps: +q.mbps || 0 } : PROFILES[q.profile] || { size: 0, fps: 0, mbps: 0 };
   return { ...p, ...eased, hevc: !!q.hevc && hevc, audio: !!set.audio && !noSound && Sound.here, clip: !!set.clip };
 }
-/** Takes up a changed choice while the picture stays: the phone's server only reads it at its start. */
-async function restream() {
-  if (switching || !live?.caps.quality) return;
-  switching = true;
+/** Takes up a changed choice while the picture stays: the phone's server only reads it at its start.
+ *  A choice made while a change is on its way is taken up by that one, and what comes back is when both are in. */
+function restream() {
+  if (!switching && live?.caps.quality) switching = switchStream().finally(() => { switching = null; });
+  return switching || Promise.resolve();
+}
+async function switchStream() {
   let w;
   do {
     w = wanted(); await stopRec(); input.release(); pads.stop(); sound.close();
@@ -321,9 +332,9 @@ async function restream() {
       if (!live) { call('disconnect').catch(() => {}); break; }
       live = { ...l, input: live.input, model: live.model, maker: live.maker, at: Date.now() }; takeInput(l.input); // the way in stays as it was chosen
       if (l.stream.hevc !== w.hevc || l.stream.audio !== w.audio || l.stream.size !== w.size) toast('มือถือไม่รับค่าที่เลือกบางอย่าง ใช้ค่าที่รับได้แทน', null, 7000);
-    } catch (e) { switching = false; return leave(e.message, e.code !== 'canceled'); }
+    } catch (e) { return leave(e.message, e.code !== 'canceled'); }
   } while (JSON.stringify(w) !== JSON.stringify(wanted()));
-  switching = false; slow = 0;
+  slow = 0;
   if (live) { showCaps(); layoutView(); pads.wake(); }
 }
 function netEvent(d) {
@@ -486,28 +497,6 @@ for (const [k, t] of Object.entries(FRAME_MODES)) $('fMode').append(el('option',
 for (const [k, b] of Object.entries(BACKS)) $('fBack').append(el('option', { value: k, textContent: b.name }));
 for (const [k, t] of Object.entries(EXPORTS)) $('fExport').append(el('option', { value: k, textContent: t }));
 
-/** Each choice as a button that can be seen at once, not a list that drops down. The <select> under it still holds the value:
- *  what sets it, by code or by hand, shows here. `dot` gives a button its colour, where the choice is one. */
-function picker(sel, dot) {
-  const box = el('div', { className: 'pick' + (dot ? ' dots' : ''), role: 'radiogroup' });
-  box.setAttribute('aria-label', sel.closest('label')?.querySelector('span')?.textContent || '');
-  sel.classList.add('under'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
-  sel.closest('label').append(box); // inside: the row hides with it
-  const draw = () => box.replaceChildren(...[...sel.options].map(o => {
-    const on = o.value === sel.value, b = el('button', { type: 'button', title: o.dataset.sub ? o.textContent + ' · ' + o.dataset.sub : o.textContent,
-      onclick: () => { if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event('change')); } } });
-    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.dataset.v = o.value;
-    if (dot) { const c = dot(o.value); b.append(el('i', { style: 'background:' + (c || 'repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/8px 8px') })); }
-    b.append(el('span', { textContent: o.textContent }));
-    if (o.dataset.sub) b.append(el('small', { textContent: o.dataset.sub }));
-    return b;
-  }));
-  const own = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
-  Object.defineProperty(sel, 'value', { get() { return own.get.call(this); }, set(v) { own.set.call(this, v); draw(); } });
-  sel.addEventListener('change', draw);
-  new MutationObserver(draw).observe(sel, { childList: true });
-  draw();
-}
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 for (const id of ['vProfile', 'vFit', 'vSide', 'fMode', 'fModel', 'fExport', 'sLang']) picker($(id));
 picker($('fFinish'), k => hex(railOf(profileNow(frameSet()), k)));
@@ -874,7 +863,7 @@ function thumb(s = $('screen')) {
 }
 function draggable(img, f, small) {
   img.draggable = true; img.title = 'ลากไปวางในแอปอื่นได้';
-  img.ondragstart = e => { e.preventDefault(); ownDrag = Date.now(); host.drag(f, small); };
+  img.ondragstart = e => { e.preventDefault(); draggedOut(); host.drag(f, small); };
 }
 function card(f, small, picture) { // `picture` is missing for a recording
   const img = el('img', { src: small, alt: picture ? 'ภาพที่จับไว้' : 'วิดีโอที่อัดไว้' }), box = el('div', { className: 'shot' + (picture ? '' : ' video') });
@@ -1003,20 +992,6 @@ $('moreMenu').addEventListener('toggle', e => {
 });
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 $('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
-// ---- a newer Kajok on GitHub ----
-async function checkUpdate(asked) {
-  const b = $('sUpdate');
-  try {
-    const u = await host.update(asked);
-    if (!u) return;
-    $('sDev').textContent = u.devName;
-    if (u.newer) { b.textContent = `ดาวน์โหลด ${u.version}`; b.classList.add('new'); } else if (asked) b.textContent = u.version ? `ล่าสุดแล้ว (${u.version})` : 'ยังไม่มีเวอร์ชันบน GitHub';
-    if (u.tell || (asked && u.newer)) toast(`มี Kajok ${u.version} แล้ว (ที่ใช้อยู่ ${u.current})`, ['ดาวน์โหลด', () => host.getUpdate()], 15000);
-  } catch (e) { if (asked) b.textContent = 'ตรวจไม่ได้: ' + e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
-}
-$('sUpdate').onclick = () => ($('sUpdate').classList.contains('new') ? host.getUpdate() : checkUpdate(true));
-$('sDev').onclick = e => { e.preventDefault(); host.developer(); };
-setTimeout(() => checkUpdate(false), 5000);
 if (await host.inset()) root.add('inset'); // the page draws the strip that holds the window's buttons
 if (await host.bare()) { // a window without a frame has no buttons of its own
   root.add('bare');
@@ -1109,17 +1084,6 @@ new ResizeObserver(() => layoutView()).observe($('stageBox'));
 
 // ---- dialogs ----
 
-let toastT;
-function placeToast() { // over the phone, not over the toolbar; again whenever the window changes
-  const box = $('toast'), r = live ? $('stageBox').getBoundingClientRect() : null, ok = r?.width > 0;
-  box.style.left = ok ? `${r.left + r.width / 2}px` : ''; box.style.setProperty('--w', ok ? `${r.width}px` : '100vw');
-}
-function toast(t, act, ms = 4500) {
-  const box = $('toast'), hide = () => box.classList.remove('on');
-  const x = el('button', { className: 'x', title: 'ปิด', ariaLabel: 'ปิด', onclick: hide }); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  box.replaceChildren(el('span', { textContent: t }), ...(act ? [el('button', { textContent: act[0], onclick: () => { hide(); act[1](); } })] : []), x);
-  placeToast(); box.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms);
-}
 function ask(id, ok) {
   const d = $(id); input.uncapture();
   d.returnValue = ''; d.onclose = () => { if (d.returnValue === 'ok') ok(); if (live) $('screen').focus(); };
@@ -1190,21 +1154,6 @@ $('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
 $('sAgain').onchange = e => put('reconnect', e.target.checked);
 $('sUpdates').onchange = e => put('updates', e.target.checked);
-// ---- where files go, and which adb ----
-async function pathsSay(c) {
-  const d = await host.dirs();
-  $('pShot').textContent = d.shot; $('pShotBack').hidden = !d.shotOwn;
-  $('pRec').textContent = d.rec; $('pRecBack').hidden = !d.recOwn;
-  $('pDroid').value = set.droidDir || '';
-  $('pAdb').textContent = set.adb || (c?.adb ? c.adb + ' (หาเอง)' : 'ยังไม่พบ'); $('pAdbBack').hidden = !set.adb;
-}
-for (const [id, key, title] of [['pShot', 'shotDir', 'โฟลเดอร์เก็บภาพที่จับ'], ['pRec', 'recDir', 'โฟลเดอร์เก็บวิดีโอ']]) {
-  $(id + 'Pick').onclick = async () => { const f = await host.pickDir(title, $(id).textContent); if (f) { put(key, f); pathsSay(); } };
-  $(id + 'Back').onclick = () => { put(key, ''); pathsSay(); };
-}
-$('pDroid').onchange = e => { const v = e.target.value.trim(); if (v && !v.startsWith('/')) { toast('โฟลเดอร์ในมือถือต้องขึ้นต้นด้วย / เช่น /sdcard/Download'); e.target.value = set.droidDir || ''; return; } put('droidDir', v); };
-$('pAdbPick').onclick = async () => { const f = await host.pick('โปรแกรม adb', mac ? null : ['exe']); if (f) { put('adb', f); pathsSay(); toast('ปิดและเปิด Kajok ใหม่จึงจะใช้ adb ตัวนี้'); } };
-$('pAdbBack').onclick = () => { put('adb', ''); pathsSay(); toast('ปิดและเปิด Kajok ใหม่จึงจะกลับไปหา adb เอง'); };
 $('sLang').onchange = async e => { put('lang', e.target.value); setLang(await host.lang()); };
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
@@ -1212,195 +1161,6 @@ $('sAi').onchange = e => { put('ai', e.target.checked); aiSays(); };
 for (const r of document.querySelectorAll('[name=source]')) r.onchange = () => { put('source', r.value); sourceSays(); if (live && !isDroid()) $('ctlSays').textContent = 'ใช้ทางรับภาพใหม่เมื่อเชื่อมต่อครั้งถัดไป'; };
 $('sBt').onclick = () => { $('settings').close(); btOpen(); };
 $('sCam').onclick = () => host.link('camera');
-async function aiSays(bad = [], more = '') {
-  const l = await host.aiStatus(), of = s => l.filter(c => c.state === s).map(c => c.name).join(', '), on = of('on'), old = of('old'), off = of('off'), broken = of('bad');
-  $('aiIn').textContent = on || old ? 'ติดตั้งใหม่' : 'ติดตั้ง'; $('aiIn').disabled = !l.length; $('aiOut').hidden = !on && !old;
-  $('aiSays').textContent = bad.length ? 'ทำไม่สำเร็จ: ' + bad.join(' · ') : !l.length ? 'ไม่พบ Claude Desktop, Claude Code หรือ Codex ในเครื่องนี้'
-    : [on && 'ติดตั้งแล้วใน ' + on, old && 'ต้องติดตั้งใหม่ใน ' + old, off && 'ยังไม่ได้ติดตั้งใน ' + off, broken && 'อ่านไฟล์ตั้งค่าไม่ได้: ' + broken, on && !set.ai && 'แต่ยังไม่ได้อนุญาตให้ AI ควบคุม'].filter(Boolean).join(' · ') + more;
-}
-$('aiIn').onclick = async () => {
-  const bad = await host.aiInstall();
-  if (!bad.length) { put('ai', true); $('sAi').checked = true; }
-  aiSays(bad, bad.length ? '' : ' ปิดและเปิดโปรแกรม AI ใหม่หนึ่งครั้งจึงจะใช้ได้');
-};
-$('aiOut').onclick = async () => { const bad = await host.aiRemove(); if (!bad.length) { put('ai', false); $('sAi').checked = false; } aiSays(bad); };
-
-// ---- AI control: what `krajok-core mcp` asks of this window ----
-
-let aiT;
-const nap = ms => new Promise(r => setTimeout(r, ms)), AI_SIDE = 1100;
-// Pictures go out no larger than this, and every coordinate is in pixels of such a picture.
-const aiSize = () => { const s = $('screen'), k = Math.min(1, AI_SIDE / Math.max(s.width, s.height)); return [Math.round(s.width * k), Math.round(s.height * k)]; };
-const aiPlace = (x, y) => { const [w, h] = aiSize(); if (!(x >= 0 && x <= w && y >= 0 && y <= h)) throw new Error(`The point is outside the picture, which is ${w}x${h}`); return [x / w, y / h]; };
-function aiTouch() {
-  if (can('touch')) return;
-  if (uhid().mouse) throw new Error('This phone is controlled with a UHID mouse now, which cannot tap at a given place. Ask the user to choose Native Touch or Direct Pointer in the settings of Kajok, if the phone allows it');
-  throw new Error(isDroid() ? 'This phone cannot be tapped now' : `iOS ${live.ios} can be seen but not tapped yet. Ask the user to press the Bluetooth button in Kajok and pair the iPhone`);
-}
-const aiTools = {
-  async list_phones({ open: shown }) {
-    const l = await call('devices');
-    return { text: JSON.stringify(l.map(d => ({ id: d.udid, name: d.name, system: `${d.os === 'android' ? 'Android' : 'iOS'} ${d.version || ''}`.trim(), allowed: d.paired, open: shown.includes(d.udid), ...(live && phoneKey() === d.udid ? { tappable: can('touch') } : {}) }))) };
-  },
-  async connect_phone({ phone }) {
-    if (live && !connecting && phoneKey() === phone) return { text: 'It is already open' };
-    if (live || connecting) throw new Error('Another phone is being opened in this window. Try again in a moment');
-    const d = (await call('devices')).find(x => x.udid === phone);
-    if (!d) throw new Error('There is no such phone. Use list_phones');
-    await connect({ udid: d.udid }, d.name);
-    if (!live) throw new Error('It could not be opened: ' + $('help').innerText.trim());
-    for (let i = 0; i < 50 && !screen.first; i++) await nap(100);
-    return { text: `Open. ${can('touch') ? 'It can be tapped.' : 'It can be seen but not tapped yet.'}` };
-  },
-  async screenshot() {
-    if (!screen.first) throw new Error('There is no picture yet');
-    const [width, height] = aiSize(), c = el('canvas', { width, height }), g = c.getContext('2d');
-    g.imageSmoothingQuality = 'high'; g.drawImage($('screen'), 0, 0, width, height);
-    return { text: `${width}x${height}`, image: c.toDataURL('image/jpeg', .82).split(',')[1] };
-  },
-  async read_screen() {
-    if (!isDroid()) throw new Error('Unsupported Feature: only Android tells what is on its screen. Use screenshot');
-    const u = await call('ui'), d = new DOMParser().parseFromString(u.xml.slice(0, u.xml.lastIndexOf('>') + 1), 'text/xml'), [w, h] = aiSize();
-    if (d.querySelector('parsererror')) throw new Error('The list could not be read. Use screenshot');
-    const [a, b] = u.size, [pw, ph] = (w > h) === (a > b) ? [a, b] : [b, a], out = [];
-    for (const n of d.querySelectorAll('node')) {
-      const t = k => n.getAttribute(k) || '', q = /\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(t('bounds')), say = t('text') || t('content-desc'), press = t('clickable') === 'true';
-      if (!q || (!say && !(press && t('resource-id')))) continue;
-      const x = Math.round((+q[1] + +q[3]) / 2 / pw * w), y = Math.round((+q[2] + +q[4]) / 2 / ph * h);
-      if (x < 0 || y < 0 || x > w || y > h) continue;
-      out.push(`${x},${y} ${t('class').split('.').pop()}${press ? ' [tap]' : ''}${t('focused') === 'true' ? ' [focus]' : ''} ${say ? JSON.stringify(say.slice(0, 200)) : '#' + t('resource-id').split('/').pop()}`);
-      if (out.length === 250) break;
-    }
-    return { text: out.join('\n') || 'Nothing on the screen has a text. Use screenshot' };
-  },
-  async tap({ x, y, hold_ms: ms }) {
-    aiTouch(); const [a, b] = aiPlace(x, y);
-    input.release(); input.touch([[0, a, b, true]]);
-    try { await nap(Math.min(5000, Math.max(30, +ms || 60))); } finally { input.touch([[0, a, b, false]]); }
-    return { text: 'Tapped' };
-  },
-  async swipe({ x1, y1, x2, y2, ms }) {
-    aiTouch(); const [a, b] = aiPlace(x1, y1), [c, d] = aiPlace(x2, y2), t = Math.min(5000, Math.max(80, +ms || 300)), start = performance.now();
-    input.release(); input.touch([[0, a, b, true]]);
-    try { for (let k = 0; k < 1;) { await nap(12); k = Math.min(1, (performance.now() - start) / t); input.touch([[0, a + (c - a) * k, b + (d - b) * k, true]]); } } finally { input.touch([[0, c, d, false]]); }
-    return { text: 'Swiped' };
-  },
-  async type_text({ text }) {
-    if (typeof text !== 'string' || !text) throw new Error('There is no text');
-    if (!can('clipboard')) aiTouch();
-    return { text: (await call('text', { text })).pasted ? 'Typed' : 'It is on the clipboard of the phone, but was not pasted' };
-  },
-  async press_button({ button }) {
-    const u = { enter: 0x28, backspace: 0x2a }[button];
-    if (u) {
-      if (!can('keys')) aiTouch();
-      send({ op: 'key', u, d: true }); await nap(40); send({ op: 'key', u, d: false });
-    } else if (button === 'back' && !isDroid()) throw new Error('An iPhone has no Back button: swipe from the left edge');
-    else { if (!can('buttons')) aiTouch(); await call('button', { name: button }); }
-    return { text: 'Pressed' };
-  },
-  async list_apps({ find = '' }) {
-    const q = String(find).toLowerCase(), l = (await call('apps')).filter(a => (a.name + ' ' + a.id).toLowerCase().includes(q));
-    return { text: l.slice(0, 200).map(a => `${a.id} ${a.name}${a.running ? ' (running)' : ''}`).join('\n') || 'No app matches' };
-  },
-  async open_app({ id }) {
-    if (!can('launch')) throw new Error('This phone does not let Kajok start apps now');
-    await call('app', { name: 'launch', text: String(id) }); return { text: 'Started' };
-  },
-};
-host.onAi(async (id, tool, args) => {
-  let r;
-  try {
-    if (!Object.hasOwn(aiTools, tool)) throw new Error('unknown tool');
-    if (!['list_phones', 'connect_phone'].includes(tool) && (!live || connecting)) throw new Error('No phone is open here');
-    if (tool !== 'list_phones') { $('ai').hidden = false; clearTimeout(aiT); }
-    r = await aiTools[tool](args);
-  } catch (e) { r = { error: e.message }; }
-  clearTimeout(aiT); aiT = setTimeout(() => { $('ai').hidden = true; }, 6000);
-  host.aiReply(id, r);
-});
-$('aiStop').onclick = () => { input.release(); $('ai').hidden = true; put('ai', false); toast('หยุดแล้ว AI ควบคุมต่อไม่ได้จนกว่าจะอนุญาตใหม่', ['ตั้งค่า', () => openSettings()], 9000); };
-// ---- apps ----
-
-let appsAll = [];
-async function appList() {
-  $('appsTitle').textContent = isDroid() ? 'แอปใน Android' : 'แอปใน iPhone'; $('appInstall').textContent = isDroid() ? 'ติดตั้งไฟล์ .apk' : 'ติดตั้งไฟล์ .ipa';
-  $('appFind').value = ''; $('appRows').replaceChildren(el('p', { textContent: 'กำลังอ่านรายการแอป' }));
-  if (!$('apps').open) { input.uncapture(); $('apps').onclose = () => $('screen').focus(); $('apps').showModal(); }
-  try { appsAll = await call('apps'); drawApps(); } catch (e) { $('appRows').replaceChildren(el('p', { textContent: e.message })); }
-}
-function drawApps() {
-  const q = $('appFind').value.trim().toLowerCase(), rows = appsAll.filter(a => (a.name + ' ' + a.id).toLowerCase().includes(q));
-  $('appRows').replaceChildren(...(rows.length ? rows.map(a => {
-    const row = el('div', { className: 'app' }), act = (label, name, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick: async e => {
-      if (name === 'uninstall' && !e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'ลบแอปและข้อมูล?'; return; }
-      row.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      try { await call('app', { name, text: a.id }); if (name === 'launch') $('apps').close(); else setTimeout(appList, 600); } catch (x) { toast(x.message); drawApps(); }
-    } });
-    row.append(el('span', {}, el('b', { textContent: a.name }), el('small', { textContent: `${a.version} ${a.id}` })));
-    if (live?.caps.launch) row.append(act('เปิด', 'launch'), ...(a.running ? [act('ปิดแอป', 'stop', 'quiet')] : []));
-    if (!a.system) row.append(act('ลบ', 'uninstall', 'quiet'));
-    return row;
-  }) : [el('p', { textContent: 'ไม่พบแอป' })]));
-}
-$('appFind').oninput = drawApps;
-$('appInstall').onclick = async () => {
-  const f = await host.pick(isDroid() ? 'ไฟล์แอป Android' : 'ไฟล์แอปที่เซ็นแล้ว', [isDroid() ? 'apk' : 'ipa']);
-  if (!f) return;
-  toast('กำลังติดตั้ง', null, 120000);
-  try { await call('app', { name: 'install', text: f }); toast('ติดตั้งแล้ว'); appList(); } catch (e) { toast('ติดตั้งไม่สำเร็จ: ' + e.message, null, 9000); }
-};
-// ---- files dropped on the window: an app is installed, anything else goes to the phone's Download folder ----
-
-async function sendFile(path, name) {
-  if (!live || !path) return;
-  if (/\.(apk|ipa)$/i.test(name) && name.toLowerCase().endsWith(isDroid() ? '.apk' : '.ipa')) {
-    toast(`กำลังติดตั้ง ${name}`, null, 120000);
-    try { await call('app', { name: 'install', text: path }); toast(`ติดตั้ง ${name} แล้ว`); } catch (e) { toast(`ติดตั้ง ${name} ไม่สำเร็จ: ${e.message}`, null, 9000); }
-    return;
-  }
-  if (!isDroid()) return toast('iPhone รับได้เฉพาะไฟล์แอป .ipa ที่เซ็นแล้ว', null, 7000);
-  toast(`กำลังส่ง ${name}`, null, 120000);
-  try { const dir = await call('push', { text: path, to: set.droidDir || '' }); toast(`ส่ง ${name} ไปที่ ${dir} ในมือถือแล้ว`); } catch (e) { toast(`ส่ง ${name} ไม่สำเร็จ: ${e.message}`, null, 9000); }
-}
-let ownDrag = 0;
-const withFiles = e => e.dataTransfer?.types.includes('Files');
-document.addEventListener('dragover', e => { if (!withFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = live ? 'copy' : 'none'; root.toggle('dropping', !!live); });
-document.addEventListener('dragleave', e => { if (!e.relatedTarget) root.remove('dropping'); });
-document.addEventListener('drop', async e => {
-  if (!withFiles(e)) return;
-  e.preventDefault(); root.remove('dropping');
-  if (!live || Date.now() - ownDrag < 60000 && !e.dataTransfer.files.length) return;
-  if (Date.now() - ownDrag < 60000 && [...e.dataTransfer.files].every(f => host.pathOf(f).includes('Krajok'))) { ownDrag = 0; return; } // a capture of ours, taken out and dropped back
-  for (const f of e.dataTransfer.files) await sendFile(host.pathOf(f), f.name);
-});
-
-// ---- the phone's notifications on this computer (Android): read as the system lists them, no app on the phone ----
-
-let noteTimer = 0, seenNotes = null, appNames = null;
-function startNotes() {
-  stopNotes(); press('notify', !!set.notify);
-  if (!live || !isDroid() || !set.notify) return;
-  appNames = {}; call('apps').then(a => { for (const x of a) appNames[x.id] = x.name; }).catch(() => {}); // names for the notifications
-  noteTimer = setInterval(readNotes, 4000); readNotes();
-}
-function stopNotes() { clearInterval(noteTimer); noteTimer = 0; seenNotes = null; appNames = null; }
-function notifyOn(on) { put('notify', on); startNotes(); toast(on ? 'จะแสดงการแจ้งเตือนใหม่ของมือถือบนคอมพิวเตอร์' : 'ปิดการแจ้งเตือนบนคอมพิวเตอร์แล้ว'); }
-async function readNotes() {
-  if (!live || readNotes.busy) return;
-  readNotes.busy = true;
-  try {
-    const list = await call('notifications'), ids = new Set(list.map(n => n.key + '\n' + n.title + '\n' + n.text));
-    // what was there when it began is not new; a message that changes its notification is
-    if (seenNotes) list.filter(n => !seenNotes.has(n.key + '\n' + n.title + '\n' + n.text)).slice(0, 3).forEach(showNote);
-    if (noteTimer) seenNotes = ids;
-  } catch { /* the next one */ } finally { readNotes.busy = false; }
-}
-async function showNote(n) {
-  const app = appNames?.[n.pkg] || n.pkg.split('.').filter(p => !['com', 'org', 'net', 'jp', 'co', 'android', 'app', 'apps'].includes(p)).sort((a, b) => b.length - a.length)[0] || n.pkg, udid = live.udid;
-  const x = new Notification(n.title ? `${n.title}` : app, { body: n.text, tag: n.key, subtitle: app });
-  x.onclick = () => { host.showPhone(udid); if (live?.udid === udid) call('app', { name: 'launch', text: n.pkg }).catch(() => {}); };
-}
 
 host.onCoreRestart(open);
 host.onCaptureLost(() => input.uncapture());

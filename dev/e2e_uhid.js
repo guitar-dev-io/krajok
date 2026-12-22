@@ -5,6 +5,8 @@ const fs = require('fs'), net = require('net'), path = require('path'), assert =
 const tmp = fs.mkdtempSync('/tmp/krajokuhid-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSON.parse), until = async (f, what) => { for (let i = 0; i < 80; i++) { if (await f()) return; await wait(50); } throw new Error('not in time: ' + what); };
 const KB = 1, MOUSE = 2, BTN = 11;
+// the mouse is lent only to the window in front, which is not ours while someone uses the computer: it comes to the front first
+let front;
 (async () => {
   const fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
@@ -12,8 +14,12 @@ const KB = 1, MOUSE = 2, BTN = 11;
   const errs = [];
   const start = async (...args) => {
     const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app'), ...args],
-      env: { ...process.env, HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+      env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
     const w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+    front = async () => {
+      const focused = await app.evaluate(async ({ app: a, BrowserWindow }) => { a.focus({ steal: true }); const b = BrowserWindow.getAllWindows()[0]; b.focus(); await new Promise(r => setTimeout(r, 300)); return b.isFocused(); });
+      if (!focused) throw new Error('the window could not come to the front, and macOS lends the mouse only to that one: run this test while nobody uses the computer');
+    };
     await w.waitForSelector('.dev:has-text("Xiaomi")', { timeout: 9000 }); await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await until(() => w.evaluate(() => krajok.screen.first), 'picture');
     return { app, w, at: async (x, y) => { const b = await w.locator('#screen').boundingBox(); return [b.x + x * b.width, b.y + y * b.height]; }, held: () => w.evaluate(() => krajok.input.capture.held && !!document.pointerLockElement), mode: () => w.textContent('#b-mode') };
   };
@@ -24,11 +30,11 @@ const KB = 1, MOUSE = 2, BTN = 11;
   // Automatic, on a phone that refuses injected events
   fs.writeFileSync(tmp + '/settings.json', '{"input":"auto"}'); await tell('test:may inject 0');
   let { app, w, at, held, mode } = await start(); assert.equal(await mode(), 'SDK'); mark();
-  await w.mouse.click(...await at(.5, .5)); await until(async () => await mode() === 'UHID', 'the change to UHID'); await wait(300);
+  await front(); await w.mouse.click(...await at(.5, .5)); await until(async () => await mode() === 'UHID', 'the change to UHID'); await wait(300);
   assert.deepEqual(since('uhid+').map(l => [l[1], l[2], l[3], l[5]]), [[KB, 0, 0, 63], [MOUSE, 0, 0, 67], [BTN, 0, 0, 39]]); assert.equal(since('uhid').length, 0); assert.equal(since('reset').length, 0); assert.equal(log().filter(l => l[0] === 'exec' && l[1].includes('scid=')).length, 1);
   assert((await w.textContent('#toast')).includes('UHID')); await w.screenshot({ path: tmp + '/1.png' }); ok('Automatic goes to UHID after a refusal; same stream, and the click is not repeated');
 
-  mark(); await w.mouse.click(...await at(.5, .5)); await until(held, 'capture'); await wait(200); assert.equal(since('uhid', 'touch').length, 0); ok('a click takes the mouse, and is not sent');
+  mark(); await front(); await w.mouse.click(...await at(.5, .5)); await until(held, 'capture'); await wait(200); assert.equal(since('uhid', 'touch').length, 0); ok('a click takes the mouse, and is not sent');
   mark(); const [cx, cy] = await at(.5, .5); await w.mouse.move(cx + 30, cy - 20); await w.mouse.down(); await w.mouse.move(cx + 40, cy - 20, { steps: 5 }); await w.mouse.up(); await wait(200);
   { const r = hid(MOUSE), sum = i => r.reduce((a, b) => a + (b[i] << 24 >> 24), 0); assert.deepEqual([sum(1), sum(2)], [40, -20], JSON.stringify(r)); assert(r.some(x => x[0] === 1 && !x[1]) && r.some(x => x[0] === 1 && x[1])); assert.deepEqual(r.at(-1), [0, 0, 0, 0, 0]); assert.equal(since('touch').length, 0); } ok('movement, click and drag');
   mark(); await w.mouse.click(cx, cy, { button: 'right' }); await w.mouse.click(cx, cy, { button: 'middle' }); await w.mouse.wheel(0, 200); await w.mouse.wheel(-100, 0); await wait(300);
@@ -41,7 +47,7 @@ const KB = 1, MOUSE = 2, BTN = 11;
   assert.deepEqual(hid(BTN), [[2], [0], [1], [0], [4], [0], [8], [0], [16], [0]]); assert.equal(since('key', 'exec').length, 0); ok('Back, Home, Recents and volume are HID keys, not injected');
   await wait(600); mark(); await w.focus('#screen'); await w.keyboard.press('Alt'); await until(held, 'capture by Alt'); await w.keyboard.press('Alt'); await until(async () => !await held(), 'release by Alt'); await w.keyboard.press('Meta'); await until(held, 'capture by Command'); await w.keyboard.press('Meta'); await until(async () => !await held(), 'release by Command'); assert.equal(hid(KB).length, 0); ok('Alt and Command toggle, and do not reach Android');
 
-  const take = async () => { await wait(300); await w.mouse.click(...await at(.5, .5)); await until(held, 'capture'); }, gone = async t => { await until(async () => !await held(), t); };
+  const take = async () => { await wait(300); await front(); await w.mouse.click(...await at(.5, .5)); await until(held, 'capture'); }, gone = async t => { await until(async () => !await held(), t); };
   await take(); await w.mouse.down(); mark(); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('blur')); await gone('blur'); await wait(100); assert.deepEqual(hid(MOUSE).at(-1), [0, 0, 0, 0, 0]); await w.mouse.up(); await take(); ok('another window: the mouse is free, and can be taken again');
   await app.evaluate(({ Menu, BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('open-settings')); await w.waitForSelector('#settings[open]'); await gone('settings'); await w.waitForSelector('#droidFacts dt:has-text("ปุ่มผ่าน UHID")'); await w.locator('[name=mode][value=uhid]').scrollIntoViewIfNeeded(); await w.screenshot({ path: tmp + '/2.png' }); await w.click('#settings menu .main'); ok('a dialog frees it first');
   const second = app.waitForEvent('window'); await take(); await w.evaluate(() => { host.newWindow(); }); const b = await second; await b.waitForSelector('.dev'); await b.evaluate(() => host.capture(true)); await gone('second window'); await b.close(); ok('one window at a time has it');
