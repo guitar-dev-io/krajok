@@ -132,7 +132,8 @@ function menu() {
 
 // Where captures go: the folder chosen in the settings, or Krajok in the system's own Pictures and Movies.
 const OWN = { pictures: 'shotDir', videos: 'recDir' };
-const plainDir = kind => path.join(app.getPath(kind), 'Krajok');
+// KRAJOK_HOME, in the tests: their own Pictures and Movies, not the ones of the person at the computer
+const plainDir = kind => path.join(process.env.KRAJOK_HOME ? path.join(process.env.KRAJOK_HOME, kind === 'pictures' ? 'Pictures' : 'Movies') : app.getPath(kind), 'Krajok');
 const outDir = kind => {
   for (const d of [settings[OWN[kind]], plainDir(kind)].filter(Boolean)) {
     try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch { /* a drive that is gone: the usual one */ }
@@ -281,7 +282,8 @@ async function aiRun(tool, a) {
   if (!v && open.length !== 1) return { error: open.length ? 'Several phones are open. Say which one with `phone`: ' + open.map(o => o.phone).join(', ') : 'No phone is open. Use list_phones, then connect_phone' };
   return inWindow(v || open[0], tool, a);
 }
-const aiList = () => ai.clients(app.getPath('home'), process.env, process.platform);
+// KRAJOK_HOME: the tests' own home, so they never touch the real files of Claude and Codex (on a Mac, app.getPath('home') does not follow HOME)
+const aiList = () => ai.clients(process.env.KRAJOK_HOME || app.getPath('home'), process.env, process.platform);
 const aiArgs = () => [corePath(), ['mcp', aiFile()]];
 h('ai-status', () => ai.status(aiList(), ...aiArgs()));
 h('ai-install', () => {
