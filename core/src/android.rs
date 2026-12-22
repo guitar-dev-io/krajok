@@ -7,7 +7,7 @@ use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}, time::{
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::mpsc, task::JoinHandle, time::{sleep, timeout}};
 
 const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
-const VERSION: &str = "5.1"; // the server refuses any other
+pub const VERSION: &str = "5.1"; // the server refuses any other
 const PATH: &str = "/data/local/tmp/krajok-server.jar";
 /// Marks an Android phone among the ids that the window uses.
 pub const PREFIX: &str = "adb:";
@@ -235,6 +235,19 @@ impl Droid {
         b.extend_from_slice(&(end as u32).to_be_bytes());
         b.extend_from_slice(&s.as_bytes()[..end]);
         self.send(b)
+    }
+
+    /// What Android's accessibility tree says about the screen, after the size of that screen.
+    pub async fn ui(&self) -> Result<Value> {
+        const F: &str = "/data/local/tmp/krajok-ui.xml";
+        let cmd = format!("rm -f {F}; uiautomator dump {F} >/dev/null; wm size; cat {F}; rm -f {F}");
+        let r = timeout(Duration::from_secs(20), adb::run(&self.serial, &cmd, &[])).await.map_err(|_| err("Android ไม่ตอบรายการบนหน้าจอ"))??;
+        let (head, xml) = r.split_once("<?xml").ok_or_else(|| err("อ่านรายการบนหน้าจอไม่ได้ในตอนนี้ ใช้ภาพหน้าจอแทน"))?;
+        // the last line is the size in use, where the user changed it
+        let size: Vec<u32> = head.lines().filter_map(|l| l.split_once("size:")).next_back()
+            .map(|(_, s)| s.trim().split('x').filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
+        if size.len() != 2 { return Err(err("อ่านขนาดหน้าจอไม่ได้")) }
+        Ok(json!({ "size": size, "xml": format!("<?xml{xml}") }))
     }
 
     pub async fn apps(&self) -> Result<Value> {

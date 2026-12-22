@@ -7,6 +7,7 @@ mod android;
 mod bt;
 mod device;
 mod hub;
+mod mcp;
 mod phone;
 mod rtp;
 mod session;
@@ -51,6 +52,8 @@ struct Connect {
     udid: String,
     addr: String,
     known: Vec<String>,
+    /// The picture will come through AirPlay, so the cable is not asked for a live one.
+    air: bool,
 }
 
 #[derive(Default)]
@@ -83,7 +86,7 @@ impl App {
                 android::Droid::open(&hub, &serial).await.map(Phone::Android)
             } else if r.addr.is_empty() {
                 let (p, usb) = device::by_udid(&r.udid).await?;
-                Session::open(&hub, p, Some(&r.udid), false, usb).await.map(Phone::Ios)
+                Session::open(&hub, p, Some(&r.udid), false, usb && !r.air).await.map(Phone::Ios)
             } else {
                 let p = device::by_address(&r.addr, &r.known).await?;
                 Session::open(&hub, p, None, true, false).await.map(Phone::Ios)
@@ -168,6 +171,8 @@ impl App {
             "btmode" => { self.bt("จุดชี้")?.mode(q.curve)?; Value::Null }
             "bttest" => { self.bt("จุดชี้")?.test(q.n as usize).await?; h.settle().await; Value::Null }
             "btmeasure" => json!(bt::hid::Curve::measure(&q.p, q.aspect)?),
+            "about" => { let (path, on) = adb::about().await; json!({ "core": env!("CARGO_PKG_VERSION"), "scrcpy": android::VERSION, "adb": path, "adbOn": on, "usbLive": usb::Usb::HERE }) }
+            "ui" => h.session()?.ui().await?,
             "apps" => h.session()?.apps().await?,
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
             o => return Err(err(format!("unknown op {o:?}"))),
@@ -235,6 +240,8 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
 }
 
 fn main() -> std::io::Result<()> {
+    let a: Vec<_> = std::env::args_os().collect();
+    if a.len() == 3 && a[1] == "mcp" { return mcp::run(a[2].as_ref()) }
     let work = || {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
         // idevice's generic service futures are not provably `Send`: requests stay on this thread

@@ -48,6 +48,8 @@ def shell(s, c):
     elif 'list_apps' in c: s.sendall(b'[server] INFO: List of apps:\n * Settings                       com.android.settings\n - LINE                           jp.naver.line.android\n')
     elif c.startswith('ps '): s.sendall(b'NAME\njp.naver.line.android\n')
     elif 'package install' in c: n = int(re.search(r'-S (\d+)', c)[1]); note('apk', len(full(s, n))); s.sendall(b'Success\n')
+    elif 'uiautomator' in c:
+        s.sendall('Physical size: 1440x3200\nOverride size: 1080x2400\n<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" text="" content-desc="" bounds="[0,0][1080,2400]" clickable="false" resource-id=""><node class="android.widget.Button" text="ส่ง &amp; ปิด" content-desc="" clickable="true" resource-id="a:id/ok" bounds="[440,1100][640,1300]"/></node></hierarchy>'.encode())
     elif 'wlan0' in c: s.sendall(b'3: wlan0\n    inet 192.168.1.77/24 brd x\n')
     elif 'scid=' in c:
         assert 'Server 5.1 ' in c and 'jar' in files; time.sleep(.5)

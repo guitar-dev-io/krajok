@@ -86,7 +86,7 @@ export class Input {
     e.preventDefault();
     if (!this.on || this.drag || this.locked || this.editing) return;
     if (!this.opt.can('touch')) return this.opt.unsupported('การเลื่อนหน้าจอ');
-    const r = this.cv.getBoundingClientRect(), unit = e.deltaMode === 1 ? 20 : 1;
+    const r = this.cv.getBoundingClientRect(), unit = (e.deltaMode === 1 ? 20 : 1) * this.opt.speed();
     if (this.opt.pointer() && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { // a mouse of its own has a wheel
       this.spin = (this.spin || 0) - e.deltaY * unit / 24;
       const n = Math.trunc(this.spin), [x, y] = this.screen.toPhone(...this.at(e));

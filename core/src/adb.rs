@@ -22,6 +22,11 @@ fn find() -> Option<PathBuf> {
     dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
 }
 
+/// Where adb is, and whether its server answers. The server may be another program's.
+pub async fn about() -> (Option<String>, bool) {
+    (find().map(|p| p.display().to_string()), TcpStream::connect(("127.0.0.1", port())).await.is_ok())
+}
+
 /// Starts the server if none answers. False without any adb.
 pub async fn start() -> bool {
     if TcpStream::connect(("127.0.0.1", port())).await.is_ok() {
