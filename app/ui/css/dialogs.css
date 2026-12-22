@@ -56,6 +56,7 @@ dialog form > menu { position: sticky; bottom: -22px; margin: 20px -24px -22px; 
 #settings section { padding: 14px 0 16px; border-top: 1px solid var(--line) }
 #settings h2 + section { border-top: 0 }
 #settings h3 { margin: 0 0 4px; font-size: 16px }
+#settings h4 { margin: 12px 0 2px; font-size: 14px }
 #settings .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px }
 #settings dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 8px 0 0; font-size: 14px }
 dt { color: var(--soft) }
@@ -78,6 +79,9 @@ dd { margin: 0; overflow-wrap: anywhere }
 .app span { flex: 1; min-width: 0 }
 .app b, .app small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .app small { color: var(--soft); font-size: 12px }
+.app .star { padding: 2px 6px; font-size: 16px; line-height: 1 }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 }
+.chip { padding: 3px 10px; border-radius: 999px; font-size: 13px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .app button { padding: 3px 11px; font-size: 14px }
 
 /* a picture taken, large */

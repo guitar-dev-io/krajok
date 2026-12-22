@@ -1,4 +1,5 @@
-import { $, el, host, toast, ctx } from './base.js';
+import { $, el, toast, ctx } from './base.js';
+import { strip, isFav, toggleFav, open, keyOf } from './launcher.js';
 
 // The phone's apps: listed, opened, closed, removed, and installed from a file.
 
@@ -9,7 +10,10 @@ export async function appList() {
   if (!$('apps').open) { ctx.input.uncapture(); $('apps').onclose = () => $('screen').focus(); $('apps').showModal(); }
   try { appsAll = await ctx.call('apps'); drawApps(); } catch (e) { $('appRows').replaceChildren(el('p', { textContent: e.message })); }
 }
+const mine = () => keyOf(ctx.live.udid, ctx.live.serial);
+function drawQuick() { const s = ctx.live?.caps.window && strip(ctx.live.udid, ctx.live.serial, 8, () => $('apps').close()); $('appQuick').replaceChildren(...(s ? [s] : [])); }
 function drawApps() {
+  drawQuick();
   const q = $('appFind').value.trim().toLowerCase(), rows = appsAll.filter(a => (a.name + ' ' + a.id).toLowerCase().includes(q));
   $('appRows').replaceChildren(...(rows.length ? rows.map(a => {
     const row = el('div', { className: 'app' }), act = (label, name, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick: async e => {
@@ -19,6 +23,13 @@ function drawApps() {
     } });
     row.append(el('span', {}, el('b', { textContent: a.name }), el('small', { textContent: `${a.version} ${a.id}` })));
     if (ctx.live?.caps.launch) row.append(act('เปิด', 'launch'), ...(a.running ? [act('ปิดแอป', 'stop', 'quiet')] : []));
+    // App Mode: on a display of its own, in a window of its own; the phone's screen stays as it is
+    if (ctx.live?.caps.window) {
+      const star = el('button', { type: 'button', className: 'quiet star', textContent: isFav(mine(), a.id) ? '★' : '☆', title: 'แอปโปรด: เปิดได้จากหน้าแรกและรายการนี้', ariaLabel: 'แอปโปรด',
+        onclick: () => { star.textContent = toggleFav(mine(), ctx.live.udid, a.id, a.name) ? '★' : '☆'; drawQuick(); } });
+      row.prepend(star);
+      row.append(el('button', { type: 'button', textContent: 'หน้าต่างใหม่', className: 'quiet', title: 'เปิดแอปนี้ในหน้าต่างแยก (ทดลอง)', onclick: () => { $('apps').close(); open(ctx.live.udid, { pkg: a.id, name: a.name }, mine()); } }));
+    }
     if (!a.system) row.append(act('ลบ', 'uninstall', 'quiet'));
     return row;
   }) : [el('p', { textContent: 'ไม่พบแอป' })]));

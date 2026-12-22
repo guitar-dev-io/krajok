@@ -15,6 +15,7 @@ header p { margin: 12px 0 0; color: var(--soft); font-size: 16px }
 .dev .go { grid-row: span 2 }
 .dev label { color: var(--soft); font-size: 14px; display: flex; gap: 8px; align-items: center; width: max-content }
 .dev .forget { justify-self: start; padding: 2px 0; font-size: 14px; grid-column: 1 }
+.dev .chips { grid-column: 1 / -1; margin: 4px 0 0 } /* App Mode: apps that open in windows of their own */
 
 .empty { border: 1px dashed var(--line); border-radius: 10px; padding: 26px 24px }
 .empty b { font-size: 18px }

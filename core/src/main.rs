@@ -69,6 +69,10 @@ struct Connect {
     air: bool,
     input: uhid::Want,
     stream: android::Want,
+    /// App Mode: the package that opens on a display of its own (Android)
+    app: String,
+    /// the screen and power of an Android
+    power: android::Power,
     /// USB Companion: switch the phone although another program works with it
     force: bool,
 }
@@ -94,16 +98,18 @@ impl App {
 
     async fn connect(&self, r: Connect) -> Result<Value> {
         self.cancel();
+        // one stream after another, as for another quality: the phone does not go to sleep in between
+        if let Ok(s) = self.hub.session() { let _ = s.power("sleep", false).await; }
         self.hub.disconnect().await;
         let hub = self.hub.clone();
         let t = spawn_local(async move {
             if let Some(id) = r.udid.strip_prefix(aoa::PREFIX) {
                 aoa::Companion::open(&hub, id, r.stream, r.input, r.force).await.map(Phone::Aoa)
             } else if let Some(serial) = r.udid.strip_prefix(android::PREFIX) {
-                android::Droid::open(&hub, serial, r.stream, r.input).await.map(Phone::Android)
+                android::Droid::open(&hub, serial, r.stream, r.input, (!r.app.is_empty()).then(|| r.app.clone()), r.power).await.map(Phone::Android)
             } else if r.addr.contains(':') {
                 let serial = android::by_address(r.addr.trim()).await?;
-                android::Droid::open(&hub, &serial, r.stream, r.input).await.map(Phone::Android)
+                android::Droid::open(&hub, &serial, r.stream, r.input, (!r.app.is_empty()).then(|| r.app.clone()), r.power).await.map(Phone::Android)
             } else if r.addr.is_empty() {
                 let (p, usb) = device::by_udid(&r.udid).await?;
                 Session::open(&hub, p, &r.udid, false, usb && !r.air, r.stream.mbps).await.map(Phone::Ios)
@@ -235,6 +241,8 @@ impl App {
             "notifications" => h.session()?.notifications().await?,
             "push" => h.session()?.push(&q.text, &q.to).await?.into(),
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
+            "power" => h.session()?.power(&q.name, q.on).await?,
+            "resize" => { h.session()?.resize(q.x as u32, q.y as u32)?; Value::Null }
             o => return Err(err(format!("unknown op {o:?}"))),
         })
     }

@@ -115,6 +115,22 @@
     <p id="ptLine"><b id="ptState"></b> <span id="ptSays"></span></p>
     <div class="acts"><button type="button" id="ptCal" hidden></button></div>
   </section>
+  <section id="sPower">
+    <h3>หน้าจอและพลังงาน Android <small class="tech">Power Management</small></h3>
+    <p id="powerSays"></p>
+    <label class="row"><span>ไม่ให้จอดับขณะเสียบชาร์จ <small class="tech">Stay Awake</small></span><input type="checkbox" id="pAwake"></label>
+    <label class="row"><span>ไม่ให้จอดับแม้ไม่ได้ชาร์จ <small class="tech">Keep Active</small></span><input type="checkbox" id="pActive"></label>
+    <label class="row"><span>ปิดหน้าจอมือถือเมื่อเริ่ม ยังเห็นภาพและควบคุมได้ <small class="tech">Turn Screen Off</small></span><input type="checkbox" id="pDark"></label>
+    <label class="row"><span>ไม่เปิดหน้าจอมือถือเมื่อเริ่ม <small class="tech">No Power On</small></span><input type="checkbox" id="pNoWake"></label>
+    <label class="row"><span>ให้มือถือหลับเมื่อปิดหน้าต่างสุดท้ายของเครื่อง <small class="tech">Power Off on Close</small></span><input type="checkbox" id="pSleep"></label>
+    <label class="row"><span>จอดับเองหลังไม่ได้ใช้ <small class="tech">Screen Off Timeout</small></span><select id="pTimeout"><option value="0">ตามมือถือ</option><option value="30">30 วินาที</option><option value="60">1 นาที</option><option value="300">5 นาที</option><option value="600">10 นาที</option><option value="1800">30 นาที</option></select></label>
+    <h4>ขณะเล่นเกม <small class="tech">Gaming</small></h4>
+    <label class="row"><span>ไม่ให้จอดับขณะเล่นเกม <small class="tech">Keep Active</small></span><input type="checkbox" id="gActive"></label>
+    <label class="row"><span>ไม่ให้จอดับขณะชาร์จ แม้ปิดตัวเลือกด้านบนไว้ <small class="tech">Stay Awake</small></span><input type="checkbox" id="gAwake"></label>
+    <label class="row"><span>ปิดหน้าจอมือถือขณะเล่นเกม ยังควบคุมผ่าน Kajok ได้ <small class="tech">Screen Off</small></span><input type="checkbox" id="gDark"></label>
+    <label class="row"><span>เปิดหน้าจอกลับเมื่อออกจากโหมดเกม <small class="tech">Restore</small></span><input type="checkbox" id="gRestore"></label>
+    <p class="note">มือถือกลับเป็นค่าเดิมเองเมื่อปิดหน้าต่างสุดท้ายของเครื่องนั้น แม้โปรแกรมปิดไม่ปกติ ไม่ข้ามหน้าล็อก: ถ้ามือถือล็อกอยู่ต้องปลดล็อกเองก่อน</p>
+  </section>
   <section>
     <h3>ทั่วไป</h3>
     <label class="row"><span>ภาษา · Language</span><select id="sLang"><option value="">อัตโนมัติ · Auto</option><option value="th">ไทย</option><option value="en">English</option></select></label>
@@ -217,6 +233,7 @@
 <dialog id="apps"><form method="dialog">
   <h2 id="appsTitle">แอปในเครื่อง</h2>
   <div class="find"><input type="text" id="appFind" placeholder="ค้นหาแอป" aria-label="ค้นหาแอป"><button type="button" id="appInstall">ติดตั้งไฟล์ .ipa</button></div>
+  <div id="appQuick"></div>
   <div id="appRows"></div>
   <menu><button class="quiet" value="cancel">ปิด</button></menu>
 </form></dialog>

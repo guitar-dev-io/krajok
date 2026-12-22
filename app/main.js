@@ -77,6 +77,11 @@ function createWindow(given = launch) {
   win.setAlwaysOnTop(!!settings.pinned);
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  // out of sight or not: the page is not told itself, as it is not throttled in the background (backgroundThrottling)
+  // what it is, not what the event says: macOS tells of a hide also when a window only changes its level (the floating window)
+  let seen = true;
+  const look = () => { if (win.isDestroyed()) return; const now = win.isVisible() && !win.isMinimized(); if (now !== seen) win.webContents.send('seen', seen = now); };
+  for (const e of ['minimize', 'hide', 'restore', 'show', 'focus', 'resize', 'move']) win.on(e, () => setTimeout(look, 50));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('page-title-updated', e => e.preventDefault()); // the title is the phone's name
@@ -162,7 +167,23 @@ hv('endpoint', v => v.endpoint);
 hv('number', v => v.n);
 h('new-window', () => { createWindow(); });
 hv('phone', (v, id, name) => { clearTimeout(v.t); v.shape = ''; v.phone = id || null; v.name = name; v.win.setTitle(name ? name + ' · Kajok' : 'Kajok'); phones(); });
-h('show-phone', id => { const v = [...views].find(o => o.phone === id); if (!v) return false; if (v.win.isMinimized()) v.win.restore(); v.win.focus(); return true; });
+const showPhone = id => { const v = [...views].find(o => o.phone === id); if (!v) return false; if (v.win.isMinimized()) v.win.restore(); v.win.focus(); return true; };
+h('show-phone', showPhone);
+// App Mode: one app of an Android phone in a window of its own, on a display of its own; the same app again comes to the front
+h('open-app', (udid, pkg, name, key) => {
+  // the latest first, one for each app of each phone: the launcher shows them
+  settings.appRecent = [{ key: key || udid, udid, pkg, name: name || pkg, at: Date.now() }, ...(settings.appRecent || []).filter(r => !(r.pkg === pkg && r.key === (key || udid)))].slice(0, 12);
+  save(); tell('settings', settings);
+  if (showPhone(`${udid}#${pkg}`)) return 'shown';
+  createWindow({ ...launch, app: { udid, pkg, name } }); return 'opened';
+});
+/** From the command line: --start-app=<package> -s <serial>. Without a serial, the phone it was last opened on. */
+const appFromArgs = l => {
+  if (!l?.app) return null;
+  const was = (settings.appRecent || []).find(r => r.pkg === l.app.pkg && (!l.app.serial || r.udid === 'adb:' + l.app.serial || r.key === l.app.serial));
+  const udid = l.app.serial ? 'adb:' + l.app.serial : was?.udid;
+  return udid ? { udid, pkg: l.app.pkg, name: was?.name || l.app.pkg } : null;
+};
 hv('phones', v => [...views].filter(o => o !== v && o.phone).map(o => o.phone));
 // The computer is one mouse: one window at a time has it. A polite one does not take it from another.
 hv('bluetooth', async (v, on, polite) => {
@@ -383,9 +404,14 @@ hv('bare', v => v.bare);
 hv('glassy', () => glassy);
 hv('inset', v => v.inset);
 
-app.on('second-instance', (_e, _argv, _dir, d) => { const l = d?.launch; createWindow(l && (l.mouse || l.keyboard || l.pointer || l.bad.length) ? l : launch); });
+app.on('second-instance', (_e, _argv, _dir, d) => {
+  const l = d?.launch, a = appFromArgs(l);
+  if (a) return showPhone(`${a.udid}#${a.pkg}`) || createWindow({ ...launch, app: a });
+  createWindow(l && (l.mouse || l.keyboard || l.pointer || l.bad.length) ? l : launch);
+});
 app.whenReady().then(() => {
-  load(); menu(); if (settings.ai) setAi(true); createWindow();
+  load(); menu(); if (settings.ai) setAi(true);
+  const a = appFromArgs(launch); createWindow(a ? { ...launch, app: a } : launch);
   app.on('activate', () => { if (!views.size) createWindow(); });
 });
 app.on('window-all-closed', () => app.quit());

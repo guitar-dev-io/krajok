@@ -37,6 +37,10 @@ impl Phone {
     /// Returns whether it was also pasted.
     pub async fn text(&self, t: &str) -> Result<bool> { match self { Ios(s) => s.text(t).await, Android(d) => d.text(t).await, Aoa(c) => c.text(t).await } }
     pub fn pad(&self, n: u8, on: bool, buttons: u32, axes: &[f64]) -> Result<()> { match self { Ios(_) => Err(unsupported("จอยเกม")), Android(d) => d.pad(n, on, buttons, axes), Aoa(c) => c.pad(n, on, buttons, axes) } }
+    /// The screen and power of an Android over adb: USB Companion and iPhone cannot.
+    pub async fn power(&self, what: &str, on: bool) -> Result<Value> { match self { Android(d) => d.power(what, on).await, Ios(_) | Aoa(_) => Err(unsupported("การจัดการหน้าจอและพลังงาน")) } }
+    /// App Mode: the size of the app's own display.
+    pub fn resize(&self, w: u32, h: u32) -> Result<()> { match self { Android(d) => d.resize(w, h), Ios(_) | Aoa(_) => Err(unsupported("เปลี่ยนขนาดจอของแอป")) } }
     /// Into the phone's clipboard only.
     pub fn copy(&self, t: &str) -> Result<()> { match self { Ios(_) | Aoa(_) => Err(unsupported("ซิงก์คลิปบอร์ด")), Android(d) => d.copy(t, false) } }
     /// For sound that the core plays itself; the window plays the rest.
