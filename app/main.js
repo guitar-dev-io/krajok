@@ -9,7 +9,7 @@ const mac = process.platform === 'darwin', win32 = process.platform === 'win32';
 if (process.env.KRAJOK_USERDATA) app.setPath('userData', process.env.KRAJOK_USERDATA);
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
 let launch = args.parse(process.argv.slice(1)); // ways of input for this run; the settings stay as they are
-if (launch.bad.length) console.error(`krajok: ${launch.bad.join(' ')} is not supported, use sdk or uhid`);
+if (launch.bad.length) console.error(`krajok: ${launch.bad.join(' ')} is not supported, use sdk or uhid, and direct or relative for --pointer-mode`);
 if (!app.requestSingleInstanceLock({ launch })) app.quit();
 
 // One window per phone, each with a core of its own: what goes wrong with one phone leaves the others alone.
@@ -164,8 +164,10 @@ hv('capture', async (v, on) => {
   return v.mouse;
 });
 hv('launch', v => v.launch);
+/** What was chosen in the settings goes before what the command line said about the same thing. */
+const chosen = (k, { mouse, keyboard, pointer }) => ({ ...(k === 'input' ? { pointer } : { mouse, keyboard }), bad: [] });
 h('settings', () => settings);
-hv('set', (w, k, v) => { if (k === 'places') return; settings[k] = v; save(); tell('settings', settings, w); if (k === 'input') w.launch = launch = { bad: [] }; if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) if (!o.mini) o.win.setAlwaysOnTop(!!v); });
+hv('set', (w, k, v) => { if (k === 'places') return; settings[k] = v; save(); tell('settings', settings, w); if (k === 'input' || k === 'pointer') w.launch = launch = chosen(k, w.launch); if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) if (!o.mini) o.win.setAlwaysOnTop(!!v); });
 h('copy', t => { if (typeof t === 'string') clipboard.writeText(t); });
 h('paste', () => clipboard.readText());
 hv('png', (v, data) => { const f = fresh(outDir('pictures'), called(v) + ' ' + stamp(), 'png'); fs.writeFileSync(f, Buffer.from(data)); made.add(f); return f; });
@@ -324,7 +326,7 @@ hv('minimize', ({ win }) => win.minimize());
 hv('close', ({ win }) => win.close());
 hv('bare', v => v.bare);
 
-app.on('second-instance', (_e, _argv, _dir, d) => { const l = d?.launch; createWindow(l && (l.mouse || l.keyboard || l.bad.length) ? l : launch); });
+app.on('second-instance', (_e, _argv, _dir, d) => { const l = d?.launch; createWindow(l && (l.mouse || l.keyboard || l.pointer || l.bad.length) ? l : launch); });
 app.whenReady().then(() => {
   load(); menu(); if (settings.ai) setAi(true); createWindow();
   app.on('activate', () => { if (!views.size) createWindow(); });

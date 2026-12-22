@@ -1,5 +1,6 @@
 // Mouse, wheel and keyboard to fingers and keys.
 import { Capture } from './capture.js';
+import { place } from './map.js';
 const K = {};
 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((c, i) => { K['Key' + c] = 4 + i; });
 '1234567890'.split('').forEach((c, i) => { K['Digit' + c] = 0x1e + i; });
@@ -24,13 +25,14 @@ export class Input {
     cv.addEventListener('pointermove', e => this.move(e));
     cv.addEventListener('pointerup', e => this.up(e));
     cv.addEventListener('pointercancel', e => this.up(e));
+    cv.addEventListener('lostpointercapture', e => this.lost(e));
     cv.addEventListener('contextmenu', e => e.preventDefault());
     cv.addEventListener('wheel', e => this.wheel(e), { passive: false });
     window.addEventListener('keydown', e => this.key(e, true));
     window.addEventListener('keyup', e => this.key(e, false));
     window.addEventListener('blur', () => this.uncapture());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.uncapture(); });
-    // with a UHID mouse, the phone has a pointer of its own that only knows how far it is moved
+    // Relative Pointer: the phone has a pointer of its own that only knows how far it is moved
     this.capture = new Capture({
       take: opt.take, clean: () => this.release(), changed: opt.onCapture,
       lock: () => {
@@ -39,21 +41,22 @@ export class Input {
       },
       unlock: () => { if (this.locked) document.exitPointerLock(); },
     }, { mac: opt.mac });
-    document.addEventListener('pointerlockchange', () => { if (this.opt.uhid().mouse || this.capture.state !== 'free') return this.capture.locked(this.locked); if (!this.locked) this.lookEnd(); opt.onLock(this.locked); });
+    document.addEventListener('pointerlockchange', () => { if (this.opt.relative() || this.capture.state !== 'free') return this.capture.locked(this.locked); if (!this.locked) this.lookEnd(); opt.onLock(this.locked); });
   }
 
   get locked() { return document.pointerLockElement === this.cv; }
 
-  at(e) {
-    const r = this.cv.getBoundingClientRect();
-    return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
-  }
+  /** The place under the mouse on the shown picture; null beside the picture. `held`: a finger that is down stays at the edge. */
+  at(e, held) { return place(this.cv.getBoundingClientRect(), this.screen.w, this.screen.h, e.clientX, e.clientY, held); }
+
+  /** From the shown picture to what the core is told. */
+  out(x, y) { return this.opt.asShown() ? [x, y] : this.screen.toPhone(x, y); }
 
   touch(list) { // [id, x, y, down]
     if (!list.length) return;
     this.send({ op: 'touch', c: list.map(([id, x, y, down]) => {
       down ? this.f.set(id, [x, y]) : this.f.delete(id);
-      const [px, py] = this.screen.toPhone(clamp(x), clamp(y));
+      const [px, py] = this.out(clamp(x), clamp(y));
       return { id, x: px, y: py, down };
     }) });
   }
@@ -61,15 +64,17 @@ export class Input {
   down(e) {
     if (!this.on || this.editing) return;
     this.cv.focus();
-    if (this.pick) { if (e.button === 0) { const p = this.pick; this.pick = null; p(this.screen.toPhone(...this.at(e))); } return; }
-    if (this.opt.uhid().mouse) { e.preventDefault(); this.clicked = !this.capture.held; return this.relative(e); }
+    const at = this.at(e);
+    if (this.pick) { if (e.button === 0 && at) { const p = this.pick; this.pick = null; p(this.out(...at)); } return; }
+    if (this.opt.relative()) { e.preventDefault(); this.clicked = !this.capture.held; return this.relative(e); }
+    if (!at && (!this.locked || e.pointerType === 'touch')) return;
     if (!this.opt.can('touch')) return this.opt.unsupported('การแตะหน้าจอ');
     if (e.pointerType === 'touch' && this.opt.can('multi')) { // a touch screen: each finger is one on the phone
       const id = this.f.has(0) ? this.finger() : 0;
       if (id < 0) return;
       try { this.cv.setPointerCapture(e.pointerId); } catch { /* already gone */ }
       this.real.set(e.pointerId, id);
-      return this.touch([[id, ...this.at(e), true]]);
+      return this.touch([[id, ...at, true]]);
     }
     if (this.locked) return this.control('Mouse' + e.button, true);
     if (e.button === 2) return this.opt.button(this.opt.alt());
@@ -77,21 +82,22 @@ export class Input {
     if (e.button !== 0) return;
     this.scrollEnd();
     try { this.cv.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
-    const [x, y] = this.at(e);
+    const [x, y] = at;
     this.drag = true; this.pinch = e.altKey && this.opt.can('multi');
     this.touch(this.pinch ? [[0, x, y, true], [1, 1 - x, 1 - y, true]] : [[0, x, y, true]]);
   }
 
   move(e) {
     if (!this.on) return;
-    if (this.opt.uhid().mouse) return this.relative(e);
-    if (this.real.has(e.pointerId)) return this.touch([[this.real.get(e.pointerId), ...this.at(e), true]]);
+    if (this.opt.relative()) return this.relative(e);
+    if (this.real.has(e.pointerId)) return this.touch([[this.real.get(e.pointerId), ...this.at(e, true), true]]);
     if (this.locked) return this.look(e.movementX, e.movementY);
     if (!this.drag) {
-      if (this.opt.pointer() && !this.editing) { const [px, py] = this.screen.toPhone(...this.at(e)); this.send({ op: 'hover', x: px, y: py }); }
+      const at = this.opt.pointer() && !this.editing && !this.pick && document.hasFocus() && this.at(e); // not on the way to another window
+      if (at) { const [px, py] = this.out(...at); this.send({ op: 'hover', x: px, y: py }); }
       return;
     }
-    const [x, y] = this.at(e);
+    const [x, y] = this.at(e, true);
     this.touch(this.pinch ? [[0, x, y, true], [1, 1 - x, 1 - y, true]] : [[0, x, y, true]]);
   }
 
@@ -101,38 +107,48 @@ export class Input {
   }
 
   up(e) {
-    if (this.opt.uhid().mouse) { // the click that takes the mouse is not one for the phone
+    if (this.opt.relative()) { // the click that takes the mouse is not one for the phone
       if (this.capture.held) return this.relative(e);
       if (this.on && !this.editing && this.clicked && e.type === 'pointerup' && !e.buttons) this.capture.take();
       this.clicked = false;
       return;
     }
-    if (this.real.has(e.pointerId)) { const id = this.real.get(e.pointerId); this.real.delete(e.pointerId); return this.touch([[id, ...this.at(e), false]]); }
+    if (this.real.has(e.pointerId)) { const id = this.real.get(e.pointerId); this.real.delete(e.pointerId); return this.touch([[id, ...this.at(e, true), false]]); }
     if (this.locked) return this.control('Mouse' + e.button, false);
     if (!this.drag || (e.type === 'pointerup' && e.button !== 0)) return;
-    const [x, y] = this.at(e);
+    const [x, y] = this.at(e, true);
     this.drag = false;
     this.touch(this.pinch ? [[0, x, y, false], [1, 1 - x, 1 - y, false]] : [[0, x, y, false]]);
+  }
+
+  // The browser took the mouse away in the middle of a press. After an ordinary up there is nothing left to lift.
+  lost(e) {
+    if (this.real.has(e.pointerId)) return this.up(e);
+    if (!this.drag) return;
+    this.drag = false;
+    this.touch([0, 1].filter(id => this.f.has(id) && (!id || this.pinch)).map(id => [id, ...this.f.get(id), false]));
   }
 
   // The wheel is a finger that drags by the same distance and lifts when the wheel rests.
   wheel(e) {
     e.preventDefault();
-    if (this.on && this.opt.uhid().mouse) { const k = this.opt.speed() / (e.deltaMode ? 3 : 100); return this.relative(e, -e.deltaY * k, e.deltaX * k); } // in steps of a wheel
+    if (this.on && this.opt.relative()) { const k = this.opt.speed() / (e.deltaMode ? 3 : 100); return this.relative(e, -e.deltaY * k, e.deltaX * k); } // in steps of a wheel
     if (this.opt.zoom && (this.opt.mac ? e.metaKey : e.ctrlKey)) return this.opt.zoom(-Math.sign(e.deltaY));
     if (!this.on || this.drag || this.locked || this.editing) return;
+    const at = this.at(e);
+    if (!at && !this.scroll) return;
     if (!this.opt.can('touch')) return this.opt.unsupported('การเลื่อนหน้าจอ');
     const r = this.cv.getBoundingClientRect(), unit = (e.deltaMode === 1 ? 20 : 1) * this.opt.speed();
-    if (this.opt.pointer() && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { // a mouse of its own has a wheel
+    if (at && this.opt.pointer() && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { // a mouse of its own has a wheel
       this.spin = (this.spin || 0) - e.deltaY * unit / 24;
-      const n = Math.trunc(this.spin), [x, y] = this.screen.toPhone(...this.at(e));
+      const n = Math.trunc(this.spin), [x, y] = this.out(...at);
       if (n) { this.spin -= n; this.send({ op: 'wheel', x, y, n }); }
       return;
     }
     const dx = -e.deltaX * unit / r.width, dy = -e.deltaY * unit / r.height;
     let s = this.scroll;
     if (!s) {
-      const [x, y] = this.at(e);
+      const [x, y] = at;
       s = this.scroll = { x: Math.min(.95, Math.max(.05, x)), y: Math.min(.92, Math.max(.08, y)) };
       this.touch([[0, s.x, s.y, true]]);
     }
@@ -159,7 +175,7 @@ export class Input {
     if (this.opt.mac && cmd && ['KeyQ', 'KeyH', 'KeyM'].includes(e.code)) return;
     if (!this.opt.mac && e.altKey && e.code === 'F4') return;
     const uhid = this.opt.uhid();
-    if (uhid.mouse) {
+    if (this.opt.relative()) {
       const how = this.capture.key(e.code, down, e.repeat);
       if (how === 'host') { e.preventDefault(); if (this.opt.mac && !down && e.code.startsWith('Meta')) this.releaseKeys(); return; } // macOS hides the key-ups under Command
       if (how === 'ctrl' && K[e.code] && e.code !== 'KeyV' && !this.keys.has(0xe3)) { this.keys.add(0xe3); this.send({ op: 'key', u: 0xe3, d: true }); }
@@ -255,7 +271,8 @@ export class Input {
   releaseKeys() { for (const u of this.keys) this.send({ op: 'key', u, d: false }); this.keys.clear(); }
 
   // Nothing may stay pressed on the phone when the window stops listening.
-  release() {
+  // `all`: also what a led pointer was still to do. Without it a tap that is on its way goes on.
+  release(all) {
     this.releaseKeys();
     clearTimeout(this.scroll?.t); clearTimeout(this.lookAt?.t);
     this.scroll = this.lookAt = null; this.drag = false; this.held.clear(); this.real.clear();
@@ -263,11 +280,12 @@ export class Input {
     this.touch([...this.f].map(([id, [x, y]]) => [id, x, y, false]));
     this.clicked = false;
     const u = this.opt.uhid();
-    if (u.mouse || u.keyboard) this.send({ op: 'release' });
+    const led = this.opt.pointer();
+    if (led ? all : u.mouse || u.keyboard) this.send({ op: 'release' });
   }
 
   // Before anything that needs the computer's mouse: a dialog, another window, the end.
-  uncapture() { if (this.capture.state === 'free') { this.capture.release(); this.release(); } else this.capture.release(); }
+  uncapture() { if (this.capture.state === 'free') { this.capture.release(); this.release(true); } else this.capture.release(); }
 
   setGame(g) { this.release(); if (!g && this.locked) document.exitPointerLock(); this.game = g; }
 }

@@ -68,10 +68,19 @@
     <div class="ways" role="radiogroup" aria-label="โหมดควบคุม Android">
       <label class="way"><input type="radio" name="mode" value="auto"><b>Automatic</b><span>เริ่มด้วยการแตะโดยตรง แล้วเปลี่ยนเป็น UHID เองถ้ามือถือไม่ยอมรับ</span></label>
       <label class="way"><input type="radio" name="mode" value="sdk"><b>Native Touch (SDK)</b><em>ค่าเริ่มต้น</em><span>แตะตามตำแหน่ง หลายนิ้ว และโหมดเกม</span></label>
-      <label class="way"><input type="radio" name="mode" value="uhid"><b>UHID Mouse &amp; Keyboard</b><span>มือถือเห็นเป็นเมาส์และคีย์บอร์ดจริง ไม่ต้องเปิดการตั้งค่าความปลอดภัยของ USB คลิกที่ภาพเพื่อจับเมาส์ กด Esc เพื่อปล่อย</span></label>
+      <label class="way"><input type="radio" name="mode" value="uhid"><b>UHID Mouse &amp; Keyboard</b><span>มือถือเห็นเป็นเมาส์และคีย์บอร์ดจริง ไม่ต้องเปิดการตั้งค่าความปลอดภัยของ USB เลือกวิธีคลิกได้ที่ “จุดชี้”</span></label>
     </div>
     <p id="modeSays" role="status"></p>
     <dl id="droidFacts"></dl>
+  </section>
+  <section>
+    <h3>จุดชี้ (Pointer Control)</h3>
+    <div class="ways" role="radiogroup" aria-label="Pointer Control">
+      <label class="way"><input type="radio" name="pointer" value="direct"><b>Direct Pointer</b><span>คลิก ลาก และปัดได้ตรงตำแหน่ง ไม่จับเมาส์ ใน UHID ยังเป็นรุ่นทดลอง มือถือที่ไม่รับจะให้ปรับเทียบก่อน</span></label>
+      <label class="way"><input type="radio" name="pointer" value="relative"><b>Relative Pointer</b><em>ค่าเริ่มต้น</em><span>ใน UHID จับเมาส์ของคอมพิวเตอร์ไว้กับมือถือแบบเดิม คลิกที่ภาพเพื่อจับ กด Esc เพื่อปล่อย</span></label>
+    </div>
+    <p id="ptLine"><b id="ptState"></b> <span id="ptSays"></span></p>
+    <div class="acts"><button type="button" id="ptCal" hidden></button></div>
   </section>
   <section>
     <h3>ทั่วไป</h3>

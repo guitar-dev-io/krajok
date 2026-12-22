@@ -9,6 +9,7 @@ mod device;
 mod hub;
 mod mcp;
 mod phone;
+mod pointer;
 mod rtp;
 mod session;
 mod uhid;
@@ -152,11 +153,15 @@ impl App {
             }
             // the phone's own channel where it has one, and Bluetooth otherwise
             "touch" => { let s = h.session()?; if s.direct() { s.touch(q.c)? } else { self.bt("แตะหน้าจอ")?.touch(&q.c)? } Value::Null }
-            "hover" => { h.session()?; self.bt("จุดชี้")?.hover(q.x, q.y)?; Value::Null }
-            "wheel" => { h.session()?; self.bt("เลื่อนหน้าจอ")?.wheel(q.x, q.y, q.n as i32)?; Value::Null }
+            "hover" => { let s = h.session()?; if let Some(d) = s.led() { d.hover(q.x, q.y)? } else { self.bt("จุดชี้")?.hover(q.x, q.y)? } Value::Null }
+            "wheel" => { let s = h.session()?; if let Some(d) = s.led() { d.wheel(q.x, q.y, q.n as i32)? } else { self.bt("เลื่อนหน้าจอ")?.wheel(q.x, q.y, q.n as i32)? } Value::Null }
             "key" => { let s = h.session()?; if s.direct() { s.key(q.u, q.d)? } else { self.bt("คีย์บอร์ด")?.key(q.u, q.d)? } Value::Null }
             "mouse" => { h.session()?.mouse(q.b, [q.x, q.y, q.v, q.h])?; Value::Null }
-            "release" => { h.session()?.release(); Value::Null }
+            "release" => {
+                h.session()?.release();
+                if let Some(b) = &*self.bt.lock().unwrap() { b.release() }
+                Value::Null
+            }
             "input" => h.session()?.set_input(q.input).await?,
             "button" => { let s = h.session()?; if s.direct() { s.button(&q.name).await? } else { self.bt("ปุ่มของเครื่อง")?.button(&q.name)? } Value::Null }
             "text" => {
@@ -183,8 +188,17 @@ impl App {
                 }
                 Value::Null
             }
-            "btmode" => { self.bt("จุดชี้")?.mode(q.curve)?; Value::Null }
-            "bttest" => { self.bt("จุดชี้")?.test(q.n as usize).await?; h.settle().await; Value::Null }
+            // the pointer that is led by steps: `aspect` is of the screen as it is held now, and may be left out
+            "btmode" => {
+                let c = q.curve.map(|c| c.turned(q.aspect));
+                match h.session() { Ok(Phone::Android(d)) => d.curve(c)?, _ => self.bt("จุดชี้")?.mode(c)? }
+                Value::Null
+            }
+            "bttest" => {
+                match h.session() { Ok(Phone::Android(d)) => d.test(q.n as usize).await?, _ => self.bt("จุดชี้")?.test(q.n as usize).await? }
+                h.settle().await;
+                Value::Null
+            }
             "btmeasure" => json!(bt::hid::Curve::measure(&q.p, q.aspect)?),
             "about" => { let (path, on) = adb::about().await; json!({ "core": env!("CARGO_PKG_VERSION"), "scrcpy": android::VERSION, "adb": path, "adbOn": on, "usbLive": usb::Usb::HERE }) }
             "ui" => h.session()?.ui().await?,
@@ -310,6 +324,7 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
     if c.as_ref().is_some_and(|c| Arc::ptr_eq(c, &me)) {
         *c = None;
         if let Ok(s) = app.hub.session() { s.release() }
+        if let Some(b) = &*app.bt.lock().unwrap() { b.release() }
     }
 }
 

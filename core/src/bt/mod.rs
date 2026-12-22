@@ -13,11 +13,11 @@ mod radio;
 #[path = "none.rs"]
 mod radio;
 
-use crate::{hub::{Hub, Result, err, problem}, session::Contact};
-use hid::{ABSOLUTE, CONSUMER, Curve, KEYBOARD, Keys, RELATIVE};
+use crate::{hub::{Hub, Result, err, problem}, pointer::{BEAT, Cmd, Out, Pad}, session::Contact};
+use hid::Curve;
 use serde_json::json;
-use std::{collections::VecDeque, sync::{Arc, atomic::{AtomicBool, Ordering::SeqCst}}, time::{Duration, Instant}};
-use tokio::{sync::{mpsc, oneshot}, task::JoinHandle, time::sleep};
+use std::{sync::{Arc, atomic::{AtomicBool, Ordering::SeqCst}}, time::{Duration, Instant}};
+use tokio::{sync::{mpsc, oneshot}, task::JoinHandle};
 
 /// What the radio tells: a state for the window, and the phone that listens, if any.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,16 +27,11 @@ pub enum News {
     Phone(Option<String>),
 }
 
-enum Cmd {
-    Touch(f64, f64, bool),
-    Hover(f64, f64),
-    Wheel(f64, f64, i32),
-    Key(u8, bool),
-    Consumer(&'static [u16], u64),
-    Type(Vec<(u8, u8)>, oneshot::Sender<()>),
-    Mode(Option<Curve>),
-    Test(usize, oneshot::Sender<()>),
-    Release,
+struct Air(Arc<radio::Radio>);
+impl Out for Air {
+    const SLAM: (u32, Duration, Duration) = (8, Duration::from_millis(BEAT.as_millis() as u64 / 2), Duration::from_millis(BEAT.as_millis() as u64 * 2));
+    fn send(&self, report: u8, data: Vec<u8>) { self.0.send(report, data) }
+    fn backlog(&self) -> usize { self.0.backlog().load(SeqCst) }
 }
 
 pub struct Bt {
@@ -75,7 +70,7 @@ impl Bt {
                 }
             }
         });
-        let run = tokio::spawn(Pad::new(radio.clone()).run(rx));
+        let run = tokio::spawn(Pad::new(Air(radio.clone())).run(rx));
         Ok(Self { tx, ready, tasks: vec![watch, run], radio })
     }
 
@@ -93,10 +88,12 @@ impl Bt {
     /// A pointer is a single finger; the others are dropped.
     pub fn touch(&self, c: &[Contact]) -> Result<()> {
         match c.iter().find(|c| c.id == 0) {
-            Some(c) if c.x.is_finite() && c.y.is_finite() => self.send(Cmd::Touch(c.x, c.y, c.down)),
+            Some(c) if c.x.is_finite() && c.y.is_finite() => self.send(Cmd::Touch(c.x, c.y, c.down, Instant::now())),
             _ => Ok(()),
         }
     }
+    /// The window stopped listening: nothing stays pressed, and what waits is not done.
+    pub fn release(&self) { let _ = self.tx.send(Cmd::Release); }
     pub fn hover(&self, x: f64, y: f64) -> Result<()> {
         if x.is_finite() && y.is_finite() { self.send(Cmd::Hover(x, y)) } else { Ok(()) }
     }
@@ -141,195 +138,5 @@ impl Bt {
         let (tx, rx) = oneshot::channel();
         self.send(c(tx))?;
         rx.await.map_err(|_| err("Bluetooth หลุดระหว่างส่ง"))
-    }
-}
-
-/// Paces the reports. iOS reads a mouse's speed from them, so a measured curve holds only at this beat.
-const BEAT: Duration = Duration::from_millis(30);
-const ABS_BEAT: Duration = Duration::from_millis(12);
-
-struct Pad {
-    radio: Arc<radio::Radio>,
-    curve: Option<Curve>,
-    at: Option<(f64, f64)>, // where the pointer is believed to be; None until it was sent to a corner
-    turn: bool,
-    show: bool, // keep the pointer awake: iOS hides it when it rests
-    down: Option<Instant>,
-    keys: Keys,
-    moved: Instant,
-    q: VecDeque<Cmd>,
-}
-
-impl Pad {
-    fn new(radio: Arc<radio::Radio>) -> Self {
-        Self { radio, curve: None, at: None, turn: false, show: false, down: None, keys: Keys::default(), moved: Instant::now(), q: VecDeque::new() }
-    }
-
-    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>) {
-        loop {
-            if self.q.is_empty() {
-                tokio::select! {
-                    c = rx.recv() => match c { Some(c) => self.q.push_back(c), None => return },
-                    _ = sleep(Duration::from_millis(800)), if self.show => { self.wiggle().await; continue }
-                }
-            }
-            while let Ok(c) = rx.try_recv() { self.q.push_back(c) }
-            // of moves in a row only the last one matters
-            while matches!((self.q.front(), self.q.get(1)), (Some(Cmd::Hover(..)), Some(Cmd::Hover(..) | Cmd::Touch(..) | Cmd::Wheel(..))))
-                || self.down.is_some() && matches!((self.q.front(), self.q.get(1)), (Some(Cmd::Touch(_, _, true)), Some(Cmd::Touch(..)))) {
-                self.q.pop_front();
-            }
-            let Some(c) = self.q.pop_front() else { continue };
-            self.show = matches!(c, Cmd::Test(..));
-            self.one(c, &mut rx).await;
-        }
-    }
-
-    async fn one(&mut self, c: Cmd, rx: &mut mpsc::UnboundedReceiver<Cmd>) {
-        match c {
-            Cmd::Hover(x, y) => if self.down.is_none() { self.go(x, y, Some(rx)).await },
-            Cmd::Touch(x, y, true) if self.down.is_some() => self.go(x, y, Some(rx)).await,
-            Cmd::Touch(x, y, true) => {
-                self.go(x, y, None).await;
-                sleep(BEAT * 2).await; // the pointer has to be there before it is pressed
-                self.down = Some(Instant::now());
-                self.press().await;
-            }
-            Cmd::Touch(x, y, false) => if let Some(t) = self.down {
-                self.go(x, y, None).await;
-                sleep(Duration::from_millis(80).saturating_sub(t.elapsed()).max(BEAT)).await;
-                self.down = None;
-                self.press().await;
-                sleep(BEAT).await;
-            },
-            Cmd::Wheel(x, y, n) => if self.down.is_none() {
-                self.go(x, y, None).await;
-                for _ in 0..n.abs() {
-                    self.send(RELATIVE, hid::relative(false, 0, 0, n.signum())).await;
-                    sleep(ABS_BEAT).await;
-                }
-            },
-            Cmd::Key(u, d) => if let Some(r) = self.keys.set(u, d) {
-                self.send(KEYBOARD, r).await;
-                sleep(ABS_BEAT).await;
-            },
-            Cmd::Consumer(codes, hold) => for (i, c) in codes.iter().enumerate() {
-                if i > 0 { sleep(Duration::from_millis(90)).await }
-                self.send(CONSUMER, c.to_le_bytes().to_vec()).await;
-                sleep(Duration::from_millis(hold)).await;
-                self.send(CONSUMER, vec![0, 0]).await;
-            },
-            Cmd::Type(keys, done) => {
-                for (m, k) in keys {
-                    for r in [[m, 0, k, 0, 0, 0, 0, 0], [0; 8]] {
-                        self.send(KEYBOARD, r.to_vec()).await;
-                        sleep(ABS_BEAT).await;
-                    }
-                }
-                let _ = done.send(());
-            }
-            Cmd::Mode(c) => { self.lift().await; (self.curve, self.at) = (c, None); }
-            Cmd::Test(i, done) if i == hid::TESTS.len() => {
-                self.lift().await;
-                self.at = None;
-                self.go(0.2, 0.3, None).await; // a phone may ignore a report that changes nothing
-                sleep(BEAT * 3).await;
-                self.go(0.5, 0.5, None).await;
-                let _ = done.send(());
-            }
-            Cmd::Test(i, done) => {
-                self.lift().await;
-                self.corner().await;
-                for &(n, right, down) in hid::TESTS[i] {
-                    for (dx, dy, times) in [(n, 0, right), (0, n, down)] {
-                        for _ in 0..times {
-                            self.send(RELATIVE, hid::relative(false, dx, dy, 0)).await;
-                            sleep(BEAT).await;
-                        }
-                    }
-                }
-                self.at = None;
-                let _ = done.send(());
-            }
-            Cmd::Release => {
-                self.lift().await;
-                if self.keys.clear() { self.send(KEYBOARD, vec![0; 8]).await }
-                self.at = None;
-            }
-        }
-    }
-
-    async fn wiggle(&mut self) {
-        match (self.curve, self.at) {
-            (None, Some((x, y))) => for d in [0.004, 0.0] {
-                self.send(ABSOLUTE, hid::absolute(false, x + d, y)).await;
-                sleep(BEAT).await;
-            },
-            _ => for d in [1, -1] {
-                self.send(RELATIVE, hid::relative(false, d, 0, 0)).await;
-                sleep(BEAT).await;
-            },
-        }
-    }
-
-    async fn lift(&mut self) {
-        if self.down.take().is_some() { self.press().await }
-    }
-
-    /// Tells the button without moving.
-    async fn press(&mut self) {
-        let b = self.down.is_some();
-        match (self.curve, self.at) {
-            (None, Some((x, y))) => self.send(ABSOLUTE, hid::absolute(b, x, y)).await,
-            (None, None) => {}
-            (Some(_), _) => self.send(RELATIVE, hid::relative(b, 0, 0, 0)).await,
-        }
-    }
-
-    /// Pushes the pointer into the top left corner, along the left edge: the top edge has gestures of its own.
-    async fn corner(&mut self) {
-        for (dx, dy) in [(-127, 0), (0, -127)] {
-            for _ in 0..8 {
-                self.send(RELATIVE, hid::relative(false, dx, dy, 0)).await;
-                sleep(BEAT / 2).await;
-            }
-        }
-        sleep(BEAT * 2).await;
-        self.at = Some((0.0, 0.0));
-    }
-
-    /// Moves to a place. With `rx`, a newer command ends the way there early.
-    async fn go(&mut self, x: f64, y: f64, mut rx: Option<&mut mpsc::UnboundedReceiver<Cmd>>) {
-        let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
-        let b = self.down.is_some();
-        let Some(curve) = self.curve else {
-            if self.at != Some((x, y)) {
-                self.at = Some((x, y));
-                self.send(ABSOLUTE, hid::absolute(b, x, y)).await;
-                sleep(ABS_BEAT).await;
-            }
-            return;
-        };
-        // small errors add up, so a rest is used to start from a known place again
-        if self.at.is_none() || (!b && self.moved.elapsed() > Duration::from_secs(8)) { self.corner().await }
-        while let Some((dx, dy, p)) = self.at.and_then(|at| curve.step(at, (x, y), &mut self.turn)) {
-            self.send(RELATIVE, hid::relative(b, dx, dy, 0)).await;
-            self.at = Some(p);
-            sleep(BEAT).await;
-            if let Some(rx) = &mut rx {
-                while let Ok(c) = rx.try_recv() { self.q.push_back(c) }
-                if !self.q.is_empty() { break }
-            }
-        }
-        self.moved = Instant::now();
-    }
-
-    async fn send(&self, report: u8, data: Vec<u8>) {
-        // the radio is behind: wait rather than let the pointer lag
-        for _ in 0..200 {
-            if self.radio.backlog().load(SeqCst) < 3 { break }
-            sleep(Duration::from_millis(5)).await;
-        }
-        self.radio.send(report, data);
     }
 }
