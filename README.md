@@ -173,10 +173,10 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
 
 `e2e.js` และ `e2e_many.js` นับจำนวนแกนที่เปิดอยู่ จึงต้องรันโดยไม่มี Krajok อื่นหรือชุดทดสอบอื่นเปิดพร้อมกัน
 
-ทำไฟล์แอปสำหรับ Mac (ต้องมี adb จาก scrcpy อยู่ใน dev/mac-arm64 และ dev/mac-x64 ดูวิธีใน .github/workflows/build.yml)
+ทำไฟล์แอปสำหรับ Mac ลงใน out/ (ดาวน์โหลด adb จาก scrcpy ให้เองครั้งแรก)
 
-    cd core && cargo build --release --target aarch64-apple-darwin && cargo build --release --target x86_64-apple-darwin
-    cd ../dev && node pack.mjs ../out darwin-arm64 darwin-x64
+    dev/build-mac.sh          # ทั้ง Apple silicon และ Intel
+    dev/build-mac.sh arm64 --open   # เฉพาะ Apple silicon แล้วเปิดแอปเลย
 
 GitHub Actions ทำไฟล์สำหรับ Mac และ Windows ให้ทุกครั้งที่ push (ดาวน์โหลดได้ที่หน้า Actions) และสร้าง Release ให้เมื่อ push tag เช่น `git tag v1.5.0 && git push origin v1.5.0`
 
