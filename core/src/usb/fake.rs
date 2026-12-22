@@ -5,7 +5,7 @@ use tokio::{io::AsyncReadExt, process::Command, sync::mpsc::UnboundedSender, tas
 
 pub struct Capture(Mutex<Option<JoinHandle<()>>>, Arc<AtomicBool>);
 impl Capture {
-    pub async fn start(_: &Arc<Hub>, _: &str, _: bool, tx: UnboundedSender<Frame>) -> Result<Self> {
+    pub async fn start(_: &Arc<Hub>, _: &str, _: bool, _: i32, tx: UnboundedSender<Frame>) -> Result<Self> {
         if std::env::var("KRAJOK_USB").as_deref() == Ok("no") { return Err(problem("camera", "กล้องไม่ได้รับอนุญาต")) }
         let c = Command::new("ffmpeg").args("-v error -re -f lavfi -i testsrc2=s=750x1334:r=60 -c:v libx264 -preset ultrafast -tune zerolatency -g 60 -pix_fmt yuv420p -bsf:v dump_extra,h264_metadata=aud=insert -f h264 -".split(' '))
             .stdout(Stdio::piped()).kill_on_drop(true).spawn()?;
@@ -29,5 +29,9 @@ impl Capture {
     }
     pub fn stop(&self) { if let Some(t) = self.0.lock().unwrap().take() { t.abort() } }
     pub fn keyframe(&self) {}
+    pub fn volume(&self, v: f32) {
+        use std::io::Write;
+        if let Some(mut f) = std::env::var("KRAJOK_BT_LOG").ok().and_then(|p| std::fs::File::options().append(true).open(p).ok()) { let _ = writeln!(f, "volume {v}"); }
+    }
     pub fn connected(&self) -> bool { self.1.load(SeqCst) }
 }

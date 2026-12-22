@@ -1,5 +1,7 @@
 import { Screen } from './video.js';
 import { Input } from './input.js';
+import { Sound } from './audio.js';
+import { Pads } from './pad.js';
 
 const $ = id => document.getElementById(id), host = window.host, mac = host.platform === 'darwin';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -25,12 +27,14 @@ async function open() {
     if (ws !== s) return;
     for (const c of calls.values()) c.no(new Error('ส่วนเชื่อมต่อหยุดทำงาน'));
     calls.clear();
-    if (live) leave('ส่วนเชื่อมต่อหยุดทำงาน');
+    if (live) leave('ส่วนเชื่อมต่อหยุดทำงาน', true);
   };
   s.onmessage = m => {
     if (typeof m.data !== 'string') {
       const b = new Uint8Array(m.data);
-      if (live) screen.push(b[0], b[1] === 1, 0, b.subarray(6));
+      if (!live) return;
+      const ts = (b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]) >>> 0, data = b.subarray(6);
+      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else screen.push(b[0], b[1] === 1, ts, data);
       return;
     }
     const d = JSON.parse(m.data);
@@ -47,7 +51,11 @@ const on = {
   warn: t => toast(t),
   bt: d => btEvent(d),
   input: d => takeInput(d),
-  lost: t => { if (live) leave(t); },
+  lost: t => { if (live) leave(t, true); },
+  net: d => netEvent(d),
+  clip: t => { if (set.clip && t && t !== lastClip) { lastClip = t; host.copy(t); } },
+  audio: a => { if (!a.on && live) { live.stream = { ...live.stream, audio: false }; sound.close(); showCaps(); toast(a.why, null, 9000); } },
+  pair: d => pairEvent(d),
   log: t => console.info(t),
   airplay: a => {
     if (a.error) toast(a.error);
@@ -63,15 +71,39 @@ const on = {
 async function refresh() {
   clearTimeout(devTimer);
   if (!live && !connecting && ws?.readyState === 1) {
-    try { devices(await call('devices')); } catch (e) { devices(null, e); }
+    let list = null;
+    try { near = await call('nearby'); } catch { near = []; }
+    try { list = await call('devices'); devices(list); } catch (e) { devices(null, e); }
+    if (again) tryAgain(list || []);
   }
+  clearTimeout(devTimer);
   devTimer = setTimeout(refresh, 2500);
 }
-let shownDevices = '', elsewhere = [];
+let shownDevices = '', elsewhere = [], near = [];
 function devices(list, err) {
-  const key = JSON.stringify([list, err?.code, elsewhere]);
+  const key = JSON.stringify([list, err?.code, elsewhere, near, set.droids]);
   if (key === shownDevices) return; // keeps focus and clicks steady
+  drawDevices(list, err);
+  $('devices').append(...wireless(list || []));
   shownDevices = key;
+}
+const ipOf = a => a?.replace(/^adb:/, '').replace(/:\d+$/, '');
+/** Android phones on the network: those that were connected before, and those that announce themselves. */
+function wireless(list) {
+  const here = new Set(list.map(d => ipOf(d.udid))), rows = [], known = Object.entries(set.droids || {}).filter(([, d]) => !here.has(ipOf(d.addr)));
+  const row = (name, text, addr, ...more) => el('div', { className: 'dev' }, el('div', {}, el('b', { textContent: name }), el('small', { textContent: text })),
+    elsewhere.includes('adb:' + addr) ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone('adb:' + addr) })
+      : el('button', { className: 'go', textContent: 'เชื่อมต่อ', onclick: () => connect({ udid: 'adb:' + addr, wireless: true }, name) }), ...more);
+  for (const [id, d] of known) {
+    const addr = near.find(n => ipOf(n.addr) === ipOf(d.addr))?.addr ?? d.addr; // the port changes when the phone restarts
+    rows.push(row(d.name, `Android · WiFi · เคยต่อไว้ที่ ${addr}`, addr, el('button', { className: 'quiet forget', textContent: 'ลืมเครื่องนี้', onclick: () => {
+      const { [id]: _, ...rest } = set.droids; host.set('droids', set.droids = rest); call('forget', { udid: 'adb:' + addr }).catch(() => {}); refresh();
+    } })));
+  }
+  for (const n of near) if (!known.some(([, d]) => ipOf(d.addr) === ipOf(n.addr))) rows.push(row('Android ใน WiFi', `${n.addr} · ถ้ายังไม่เคยจับคู่ กด “Android ไร้สาย” ด้านล่างก่อน`, n.addr));
+  return rows;
+}
+function drawDevices(list, err) {
   const fresh = (list || []).filter(d => d.paired && d.os !== 'android' && !set.seen?.[d.udid]);
   if (fresh.length) { set.seen = { ...set.seen, ...Object.fromEntries(fresh.map(d => [d.udid, d.name])) }; host.set('seen', set.seen); }
   const box = $('devices');
@@ -110,6 +142,7 @@ const guides = {
   devmode: { t: 'เปิดโหมดนักพัฒนาบน iPhone', s: ['ไปที่ การตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → โหมดนักพัฒนา (อยู่ล่างสุด)', 'เปิดสวิตช์ แล้วเลือกรีสตาร์ต', 'หลังเปิดเครื่อง ปลดล็อกแล้วแตะเปิดเพื่อยืนยัน'], n: 'โหมดนี้ให้คอมพิวเตอร์ที่เชื่อถือสั่งงานเครื่องได้ ปิดกลับได้เมื่อเลิกใช้' },
   adbauth: { t: 'รอการอนุญาตบน Android', s: ['ปลดล็อกมือถือ', 'แตะอนุญาตการแก้ไขจุดบกพร่อง USB แล้วติ๊กให้อนุญาตเสมอ', 'กดลองอีกครั้ง'] },
   noadb: { t: 'ไม่พบ adb', s: ['ติดตั้ง Android platform-tools (บน Mac ใช้ brew install android-platform-tools)', 'กดลองอีกครั้ง'] },
+  wireless: { t: 'ต่อ Android ผ่าน WiFi ไม่ได้', s: ['ตรวจว่ามือถือกับคอมพิวเตอร์อยู่ WiFi เดียวกัน', 'บนมือถือ เปิดการแก้ไขจุดบกพร่องแบบไร้สาย หรือเสียบสายแล้วติ๊ก “ให้ต่อผ่าน WiFi ได้” ใหม่ ถ้ามือถือเพิ่งรีสตาร์ต', 'ถ้ายังไม่เคยจับคู่แบบไร้สาย กด “Android ไร้สาย” แล้วจับคู่ก่อน'] },
   locked: { t: 'iPhone ล็อกอยู่', s: ['ปลดล็อก iPhone แล้วเปิดจอค้างไว้', 'กดลองอีกครั้ง'] },
 };
 function guide(e) {
@@ -124,23 +157,34 @@ function guide(e) {
   box.scrollIntoView({ block: 'nearest' });
 }
 
-async function connect(req, name) {
+async function connect(req, name, quiet) {
   if (connecting) return;
+  if (!quiet) { stopAgain(); noSound = false; eased = null; }
   if (name || req !== lastReq) lastName = name || req.addr || '';
   const id = req.udid || req.addr;
-  if ((await host.phones())?.includes(id)) return host.showPhone(id);
+  if ((await host.phones())?.includes(id)) { stopAgain(); return quiet ? undefined : host.showPhone(id); }
   host.phone(id, lastName);
   lastReq = req; connecting = true;
   $('help').hidden = true; $('devices').hidden = true; $('busy').hidden = false; $('stage').textContent = 'กำลังเชื่อมต่อ';
-  screen.reset(); screen.crop = null; screen.auto = 0; screen.turn = 0; screen.upright = false;
+  screen.reset(); screen.crop = null; screen.auto = 0; screen.turn = 0; screen.upright = false; shape = 0;
   live = { caps: {} }; // the first pictures may arrive before the answer
   try {
-    live = await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: wanted(), ...req } });
+    live = { ...await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: inputWanted(), ...req, stream: wanted() } }), at: Date.now() };
+    stopAgain();
+    if (live.name) lastName = live.name;
+    if (live.udid && (live.udid !== id || lastName !== name)) host.phone(live.udid, lastName);
+    if (/^adb:.*:\d+$/.test(live.udid)) { // on Wi-Fi: found again without a cable
+      const old = Object.entries(set.droids || {}).filter(([k, d]) => k !== live.udid && ipOf(d.addr) !== ipOf(live.udid)), had = set.droids?.[live.udid]?.name;
+      host.set('droids', set.droids = { ...Object.fromEntries(old), [live.udid]: { name: live.name || name || had || 'Android', addr: live.udid.slice(4) } });
+    }
     enter();
   } catch (e) {
     live = null;
     host.phone(null);
-    if (e.code !== 'canceled') guide(e);
+    if (quiet && !['trust', 'adbauth', 'devmode', 'canceled'].includes(e.code)) { /* the next try follows */ } else {
+      stopAgain();
+      if (e.code !== 'canceled') guide(req.wireless && !e.code ? { ...e, code: 'wireless' } : e);
+    }
   }
   connecting = false;
   $('devices').hidden = false; $('busy').hidden = true;
@@ -148,7 +192,30 @@ async function connect(req, name) {
 }
 
 const isDroid = () => live?.os === 'android', osName = () => (isDroid() ? 'Android' : 'iOS');
-const sideOf = (w, h) => (w > h ? 92 : 54) + ($('bt').hidden ? 0 : 300); // the toolbar takes two columns in a low window
+const root = document.documentElement.classList;
+/** The toolbar takes two columns in a low window, and none when it is hidden. */
+const sideOf = (w, h) => (root.contains('nobar') || root.contains('mini') ? 0 : w > h || Math.min(h, window.screen.availHeight * .9 - 30) <= 880 ? 92 : 54) + ($('bt').hidden ? 0 : 300);
+
+// ---- when a connection drops: wait for the phone, and go on ----
+
+let again = null;
+function startAgain(ms = 180000) {
+  again = { req: lastReq, name: lastName, until: Date.now() + ms, wait: 1500, next: Date.now() + 1200 };
+  $('again').hidden = false; $('againText').textContent = `กำลังรอ ${lastName || 'มือถือ'} กลับมา`;
+}
+function stopAgain() { again = null; $('again').hidden = true; }
+async function tryAgain(list) {
+  const a = again;
+  if (live || connecting || Date.now() < a.next) return;
+  if (Date.now() > a.until) { stopAgain(); return toast(`${a.name || 'มือถือ'} ยังไม่กลับมา หยุดรอแล้ว`, null, 8000); }
+  const id = a.req.udid;
+  // a phone at an address is not in the list until it is called; one on a cable is
+  if (id && !/^adb:.*:\d+$/.test(id) && !list.some(d => d.udid === id && d.paired)) return;
+  a.wait = Math.min(a.wait * 1.6, 15000);
+  await connect(a.req, a.name, true);
+  if (again === a) a.next = Date.now() + a.wait;
+}
+
 function enter() {
   document.body.className = 'live';
   $('wait').hidden = screen.first;
@@ -157,22 +224,212 @@ function enter() {
   showCaps();
   if (isDroid()) { $('bt').hidden = true; const d = live.input; live.input = null; takeInput(d); }
   else if (!live.caps.touch && btHere) {
-    if (set.bt?.[phoneKey()]) btStart(true); else toast(`iOS ${live.ios} แตะผ่านสายไม่ได้ แต่ควบคุมผ่าน Bluetooth ได้`, ['ตั้งค่า', () => btOpen()], 15000);
+    if (btSaved()) btStart(true); else toast(`iOS ${live.ios} แตะผ่านสายไม่ได้ แต่ควบคุมผ่าน Bluetooth ได้`, ['ตั้งค่า', () => btOpen()], 15000);
   } else if (!live.caps.touch) toast(`iOS ${live.ios} ดูภาพและจัดการแอปได้ แต่แตะหรือพิมพ์จากคอมพิวเตอร์ไม่ได้`, null, 9000);
   setGame(false); $('screen').focus();
   if (set.source === 'air' && can('air')) airplay();
+  layoutView(); applyVolume(); pads.wake();
+  host.paste().then(t => { lastClip = t; }); // what was there before stays on this computer
 }
-async function leave(why) {
+async function leave(why, lost) {
   if (!live) return;
+  // some phones end the whole stream when their sound fails: the picture has to come without it
+  const mute = lost && live.stream?.audio && Date.now() - live.at < 15000;
   await stopRec();
-  setGame(false); input.uncapture(); input.on = false; live = null;
+  if (!live) return;
+  pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
+  for (const d of ['view', 'picture']) if ($(d).open) $(d).close();
+  setGame(false); input.uncapture(); input.on = false; live = null; eased = null;
   btStop();
   call('airplay', { on: false }).catch(() => {}); call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
   document.body.className = 'home'; host.live(false); host.fit(); host.phone(null);
-  shownDevices = ''; refresh();
-  if (why) toast(why, null, 8000);
+  shownDevices = '';
+  if (mute) { noSound = true; startAgain(20000); } else if (lost && set.reconnect) startAgain();
+  refresh();
+  if (why) toast(why, lost && !again ? ['ต่อใหม่ให้เองเมื่อหลุด', () => { host.set('reconnect', set.reconnect = true); if (!live) startAgain(); $('toast').classList.remove('on'); refresh(); }] : null, 8000);
 }
+
+// ---- quality of the stream, where the phone lets it be chosen ----
+
+const PROFILES = { low: { size: 720, fps: 60, mbps: 4 }, balanced: { size: 1080, fps: 60, mbps: 8 }, high: { size: 1440, fps: 60, mbps: 16 }, game: { size: 1080, fps: 120, mbps: 16 } };
+let eased = null, noSound = false, switching = false, net = null, slow = 0, hevc = false;
+/** What to ask the core for. Without a profile it is all zeros, and everything is as it always was. */
+function wanted() {
+  const q = set.quality || {}, p = q.profile === 'custom' ? { size: +q.size || 0, fps: +q.fps || 0, mbps: +q.mbps || 0 } : PROFILES[q.profile] || { size: 0, fps: 0, mbps: 0 };
+  return { ...p, ...eased, hevc: !!q.hevc && hevc, audio: !!set.audio && !noSound && Sound.here, clip: !!set.clip };
+}
+/** Takes up a changed choice while the picture stays: the phone's server only reads it at its start. */
+async function restream() {
+  if (switching || !live?.caps.quality) return;
+  switching = true;
+  let w;
+  do {
+    w = wanted(); await stopRec(); input.release(); pads.stop(); sound.close();
+    if (!live) break;
+    try {
+      const l = await call('connect', { args: { udid: live.udid, stream: w } });
+      if (!live) { call('disconnect').catch(() => {}); break; }
+      live = { ...l, at: Date.now() };
+      if (l.stream.hevc !== w.hevc || l.stream.audio !== w.audio || l.stream.size !== w.size) toast('มือถือไม่รับค่าที่เลือกบางอย่าง ใช้ค่าที่รับได้แทน', null, 7000);
+    } catch (e) { switching = false; return leave(e.message, e.code !== 'canceled'); }
+  } while (JSON.stringify(w) !== JSON.stringify(wanted()));
+  switching = false; slow = 0;
+  if (live) { showCaps(); layoutView(); pads.wake(); }
+}
+function netEvent(d) {
+  net = d;
+  if (!live || switching || !set.quality?.auto) return;
+  slow = d.lag > 700 ? slow + 1 : 0;
+  if (slow < 4) return;
+  slow = 0;
+  const w = wanted(), size = [1080, 720, 540, 480].find(s => s < (w.size || 1081));
+  if (!size) return;
+  eased = { size, mbps: Math.max(1.5, (w.mbps || 16) / 2) };
+  toast(`เครือข่ายช้า ลดภาพเป็น ${size}p ชั่วคราว`, null, 6000);
+  restream();
+}
+
+// ---- sound and clipboard ----
+
+let lastClip = '';
+const sound = new Sound({ shown: () => screen.shownPts, onError: e => { if (live?.stream) live.stream.audio = false; sound.close(); showCaps(); toast('เล่นเสียงไม่ได้: ' + e); } });
+const hasSound = () => !!(live?.stream?.audio || live?.sound);
+function applyVolume() {
+  const v = set.volume ?? 1;
+  sound.set(v, set.muted);
+  if (live?.sound) call('volume', { x: set.muted ? 0 : v }).catch(() => {}); // the core plays what comes over the cable
+  press('sound', hasSound() && !set.muted);
+}
+function toggleSound() {
+  if (hasSound()) host.set('muted', set.muted = !set.muted);
+  else { noSound = false; host.set('audio', set.audio = true); host.set('muted', set.muted = false); toast('เสียงจะออกที่คอมพิวเตอร์แทนมือถือ'); restream(); }
+  applyVolume();
+}
+// Copied on this computer: the phone gets it when the window is used again.
+window.addEventListener('focus', async () => {
+  if (!live?.stream?.clip || !set.clip) return;
+  const t = await host.paste();
+  if (t && t !== lastClip) { lastClip = t; call('clip', { text: t }).catch(() => {}); }
+});
+
+// ---- how the picture lies in the window ----
+
+let zoom = 1, shape = 0;
+const viewMode = () => (root.contains('mini') ? 'fit' : set.view || (set.quality?.profile ? 'fit' : 'auto')); // a small picture should not shrink the view
+function layoutView() {
+  const c = $('screen'), box = $('stageBox'), { w, h } = screen, mode = viewMode();
+  let k = 0;
+  if (w && (mode !== 'auto' || zoom !== 1)) {
+    const all = Math.min(box.offsetWidth / w, box.offsetHeight / h);
+    k = (mode === 'orig' ? 1 / devicePixelRatio : mode === 'fit' ? all : Math.min(1, all)) * zoom;
+  }
+  Object.assign(c.style, k ? { width: w * k + 'px', height: h * k + 'px', maxWidth: 'none', maxHeight: 'none' } : { width: '', height: '', maxWidth: '', maxHeight: '' });
+  box.classList.toggle('pan', k > 0 && (w * k > box.offsetWidth + 1 || h * k > box.offsetHeight + 1));
+  placeKeys();
+}
+function setZoom(z) { zoom = Math.min(4, Math.max(1, Math.round(z * 100) / 100)); layoutView(); $('vZoom').value = zoom; $('vZoomOut').textContent = Math.round(zoom * 100) + '%'; }
+const refit = anew => { if (live && screen.w) return host.fit(screen.w, screen.h, sideOf(screen.w, screen.h), anew); };
+async function mini(on = !root.contains('mini')) {
+  if (on && !live) return;
+  if (on) btShow(false);
+  root.toggle('mini', on); setZoom(1);
+  await host.mini(on, screen.w, screen.h);
+  layoutView();
+  if (on) toast(`หน้าต่างลอย กด ${mac ? '⌘⇧' : 'Ctrl+Shift+'}M เพื่อกลับ`);
+}
+function hideBar(on = !root.contains('nobar')) {
+  root.toggle('nobar', on); host.set('nobar', set.nobar = on); refit();
+  if (on) toast('ซ่อนแถบแล้ว ชี้ที่ขอบขวาเพื่อเรียกกลับ', ['แสดงแถบ', () => hideBar(false)], 6000);
+}
+const tile = async () => { if (await host.tile() < 2) toast('ต้องเปิดอย่างน้อยสองเครื่องในคนละหน้าต่างก่อน'); };
+const extra = { KeyK: () => hideBar(), KeyM: () => mini(), KeyY: () => tile() };
+
+function viewOpen() {
+  const q = set.quality || {}, can = !!live?.caps.quality;
+  $('vQuality').hidden = !can; $('vNone').hidden = can;
+  $('vNone').textContent = live?.mode === 'live' ? 'ภาพผ่านสายของ iPhone มาเต็มความละเอียดเสมอ' : live?.mode === 'native' ? 'iPhone เลือกคุณภาพของภาพเอง' : 'ภาพนิ่งต่อเนื่องของ iPhone เลือกคุณภาพไม่ได้';
+  $('vProfile').value = q.profile || ''; $('vCustom').hidden = q.profile !== 'custom';
+  $('vSize').value = q.size || 1080; $('vFps').value = q.fps || 60; $('vMbps').value = q.mbps || 8;
+  $('vHevc').checked = !!q.hevc; $('vHevc').disabled = !hevc; $('vAuto').checked = !!q.auto;
+  $('vSoundRow').hidden = !live?.caps.audio; $('vSound').checked = !!live?.stream?.audio;
+  $('vVolumeRow').hidden = !hasSound(); $('vVolume').value = set.volume ?? 1;
+  $('vClipRow').hidden = !live?.caps.clip; $('vClip').checked = !!set.clip;
+  $('vFit').value = set.view || ''; $('vPinned').checked = !!set.pinned; $('vBar').checked = !root.contains('nobar');
+  setZoom(zoom); viewInfo(); input.release();
+  $('view').onclose = () => { if (live) $('screen').focus(); };
+  if (!$('view').open) $('view').showModal();
+}
+function viewInfo() {
+  if (!$('view').open || !live) return;
+  const n = net && live.caps.quality ? ` · ${(net.kbps / 1000).toFixed(1)} Mbps · ช้ากว่าปกติ ${net.lag} ms` : '';
+  $('vInfo').textContent = `ภาพตอนนี้ ${screen.w}×${screen.h} · ${{ 1: 'H.264', 2: 'H.265', 3: 'ภาพนิ่ง' }[screen.codec] ?? ''}${n}`;
+}
+function saveQuality() {
+  const num = (id, lo, hi, d) => { const v = Number($(id).value); return $(id).value = Number.isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : d; };
+  const profile = $('vProfile').value;
+  $('vCustom').hidden = profile !== 'custom'; eased = null;
+  host.set('quality', set.quality = { profile, size: num('vSize', 240, 4320, 1080), fps: num('vFps', 5, 240, 60), mbps: num('vMbps', .5, 100, 8), hevc: $('vHevc').checked, auto: $('vAuto').checked });
+}
+for (const id of ['vProfile', 'vSize', 'vFps', 'vMbps', 'vHevc']) $(id).onchange = () => { saveQuality(); restream(); };
+$('vAuto').onchange = saveQuality;
+$('vSound').onchange = () => { noSound = false; host.set('audio', set.audio = $('vSound').checked); restream().then(viewOpenAgain); };
+$('vClip').onchange = () => { host.set('clip', set.clip = $('vClip').checked); restream(); };
+const viewOpenAgain = () => { if ($('view').open) viewOpen(); };
+$('vVolume').oninput = () => { set.volume = +$('vVolume').value; set.muted = false; applyVolume(); };
+$('vVolume').onchange = () => { host.set('volume', set.volume); host.set('muted', false); };
+$('vFit').onchange = () => { host.set('view', set.view = $('vFit').value); setZoom(1); };
+$('vZoom').oninput = () => setZoom(+$('vZoom').value);
+$('vPinned').onchange = () => host.set('pinned', set.pinned = $('vPinned').checked);
+$('vBar').onchange = () => hideBar(!$('vBar').checked);
+$('vRefit').onclick = () => { setZoom(1); refit(true); };
+$('vMini').onclick = () => { $('view').close(); mini(true); };
+$('vTile').onclick = () => { $('view').close(); tile(); };
+$('vDiag').onclick = () => { $('view').close(); diagnose(); };
+
+// ---- wireless debugging, and what is wrong with a connection ----
+
+let pairing = false;
+function pairOpen() {
+  $('pairMsg').textContent = ''; $('pairCode').value = '';
+  $('pair').onclose = () => { pairing = false; $('qr').replaceChildren(); call('pairqr', { on: false }).catch(() => {}); };
+  if (!$('pair').open) $('pair').showModal();
+  pairing = true; pairQr();
+}
+async function pairQr() {
+  $('qr').replaceChildren(); $('qrMsg').textContent = 'กำลังสร้างรหัส';
+  try {
+    const { rows } = await call('pairqr', { on: true }), n = rows.length, c = el('canvas', { width: (n + 8) * 6, height: (n + 8) * 6 }), g = c.getContext('2d');
+    if (!pairing) return;
+    c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'รหัส QR สำหรับจับคู่ Android');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; // scanners want dark on light, also in a dark window
+    rows.forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') g.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6); }));
+    $('qr').replaceChildren(c); $('qrMsg').textContent = 'รอมือถือสแกน';
+  } catch (e) { $('qrMsg').textContent = e.code === 'noadb' ? 'ไม่พบ adb ติดตั้ง Android platform-tools ก่อน' : e.message; }
+}
+function paired(udid) {
+  if (!udid) { $('pairMsg').textContent = 'จับคู่แล้ว แต่ยังหาที่อยู่ของมือถือไม่เจอ ปิดหน้านี้ แล้วใช้ “ต่อด้วยที่อยู่ IP” ใส่ที่อยู่ที่เห็นในหน้าการแก้ไขจุดบกพร่องแบบไร้สาย'; return; }
+  $('pair').close(); connect({ udid, wireless: true }, 'Android');
+}
+function pairEvent(d) {
+  if (!pairing) return;
+  if (d.state === 'pairing') $('qrMsg').textContent = 'สแกนแล้ว กำลังจับคู่';
+  else if (d.state === 'paired') { $('qrMsg').textContent = 'จับคู่แล้ว'; paired(d.udid); } else $('qrMsg').replaceChildren(d.why + ' ', el('button', { type: 'button', textContent: 'สร้างรหัสใหม่', onclick: pairQr }));
+}
+$('pairGo').onclick = async () => {
+  $('pairGo').disabled = true; $('pairMsg').textContent = 'กำลังจับคู่';
+  try { paired((await call('pair', { name: $('pairAddr').value.trim(), text: $('pairCode').value.trim() })).udid); } catch (e) { $('pairMsg').textContent = e.message; }
+  $('pairGo').disabled = false;
+};
+$('openPair').onclick = pairOpen;
+async function diagnose() {
+  $('diagRows').replaceChildren(el('p', { textContent: 'กำลังตรวจ' }));
+  if (!$('diag').open) { input.release(); $('diag').onclose = () => { if (live) $('screen').focus(); }; $('diag').showModal(); }
+  try {
+    $('diagRows').replaceChildren(...(await call('diag')).map(r => el('div', { className: 'app' }, el('span', {}, el('b', { textContent: r.name }), el('small', { textContent: r.text })), el('i', { className: r.ok ? 'good' : 'bad', textContent: r.ok ? 'ปกติ' : 'ตรวจ' }))));
+  } catch (e) { $('diagRows').replaceChildren(el('p', { textContent: e.message })); }
+}
+$('openDiag').onclick = $('diagAgain').onclick = diagnose;
 
 // ---- picture and input ----
 
@@ -184,9 +441,10 @@ const screen = new Screen($('screen'), {
   },
   onSize: (w, h) => {
     input.release();
-    if (document.body.className === 'live') host.fit(w, h, sideOf(w, h));
+    const was = shape; shape = w / h; // another resolution of the same picture leaves the window as it is
+    if (document.body.className === 'live' && Math.abs(shape / was - 1) > .02) host.fit(w, h, sideOf(w, h));
     if (rec) stopRec().then(startRec); // one file cannot change shape
-    placeKeys();
+    layoutView();
   },
   onFirst: () => { $('wait').hidden = true; },
   onError: e => leave(e === 'hevc' ? 'การ์ดจอนี้ถอดรหัสภาพ HEVC ไม่ได้ อัปเดตไดรเวอร์การ์ดจอแล้วลองใหม่' : 'ถอดรหัสภาพไม่ได้: ' + e),
@@ -195,13 +453,19 @@ const input = new Input($('screen'), screen, send, {
   mac, can, unsupported, repeats: () => isDroid() && !uhid().keyboard, uhid, take: on => host.capture(on), speed: () => set.scroll || 1, alt: () => (isDroid() ? 'back' : 'home'), pointer: () => bt.on && !live?.caps.touch,
   button: name => call('button', { name }).catch(e => toast(e.message)),
   paste: async () => { const t = await host.paste(); if (t) sendText(t); else toast('คลิปบอร์ดไม่มีข้อความ'); },
-  shortcut: code => { const b = bar.find(x => x && x.code === code); if (!b || !live || document.querySelector('dialog[open]')) return false; use(b); return true; },
+  shortcut: code => {
+    if (!live || document.querySelector('dialog[open]')) return false;
+    if (extra[code]) { extra[code](); return true; }
+    const b = bar.find(x => x && x.code === code); if (!b) return false; use(b); return true;
+  },
+  zoom: n => setZoom(zoom + n * .1),
   onCapture: (on, e) => {
     press('mode', on);
     if (on) toast('จับเมาส์แล้ว กด Esc เพื่อปล่อย', null, 3000); else if (e && live) toast('ยังจับเมาส์ไม่ได้ คลิกที่ภาพอีกครั้ง'); else if (live) toast('ปล่อยเมาส์แล้ว คลิกที่ภาพเพื่อจับอีกครั้ง', null, 2500);
   },
   onLock: on => toast(on ? 'ล็อกเมาส์แล้ว กด ` เพื่อปล่อย' : 'ปล่อยเมาส์แล้ว'),
 });
+const pads = new Pads(send, () => !!live?.caps.pad && input.on && !input.editing);
 const sendText = t => call('text', { text: t }).then(r => { if (!r.pasted) toast(`คัดลอกไว้ใน ${isDroid() ? 'Android' : 'iPhone'} แล้ว แตะช่องข้อความค้างไว้แล้วเลือกวาง`); }).catch(e => toast(e.message));
 let saidAt = 0;
 function unsupported(what) { if (Date.now() - saidAt > 3000) { saidAt = Date.now(); if (btHere && live && !live.caps.touch && !bt.on && !/เกม/.test(what)) return bt.state === 'ready' ? undefined : btOpen(); toast(uhid().mouse ? `Unsupported Feature: ${what} ใช้ไม่ได้ในโหมด UHID` : `Unsupported Feature: ${what} ใช้ไม่ได้บน ${osName()} ${live?.ios ?? ''}`); } }
@@ -211,7 +475,7 @@ function unsupported(what) { if (Date.now() - saidAt > 3000) { saidAt = Date.now
 const MODES = { sdk: 'SDK', auto: 'Automatic', uhid: 'UHID' };
 function uhid() { return { mouse: live?.input?.mouse === 'uhid', keyboard: live?.input?.keyboard === 'uhid' }; }
 // The command line goes before the settings, for this run.
-const wanted = () => { const m = MODES[set.input] ? set.input : 'sdk'; return { mouse: launch.mouse || m, keyboard: launch.keyboard || m }; };
+const inputWanted = () => { const m = MODES[set.input] ? set.input : 'sdk'; return { mouse: launch.mouse || m, keyboard: launch.keyboard || m }; };
 const setInput = w => call('input', { input: w }).then(takeInput).catch(e => toast(e.message));
 const modeName = () => { const u = uhid(); return u.mouse && u.keyboard ? 'UHID' : u.mouse || u.keyboard ? 'UHID+SDK' : 'SDK'; };
 const modeSays = () => { const u = uhid(); return modeName() === 'UHID+SDK' ? `เมาส์ ${u.mouse ? 'UHID' : 'SDK'} คีย์บอร์ด ${u.keyboard ? 'UHID' : 'SDK'}` : u.mouse ? 'เมาส์และคีย์บอร์ด UHID' : 'แตะโดยตรง (SDK)'; };
@@ -235,11 +499,14 @@ function takeInput(d) {
 
 const btHere = host.platform !== 'win32';
 const bt = { on: false, state: 'stopped', phone: null, busy: 0 };
-const phoneKey = () => lastReq?.udid || lastReq?.addr || '';
+const oldKey = () => lastReq?.udid || lastReq?.addr || '';
+const phoneKey = () => live?.udid || oldKey(); // the same phone by cable and by address has one calibration
+const btSaved = () => set.bt?.[phoneKey()] ?? set.bt?.[oldKey()];
 function can(k) {
   const c = live?.caps || {};
   if ((k === 'touch' || k === 'multi') && uhid().mouse) return false; // a mouse knows no places and has one finger
   if (k === 'multi') return !!c.touch;
+  if (k === 'audio') return !!c.audio || !!live?.sound;
   if (k === 'air') return !!live && !isDroid() && !c.live;
   return !!c[k] || (bt.on && ['touch', 'keys', 'buttons', 'clipboard'].includes(k));
 }
@@ -247,14 +514,14 @@ function showCaps() {
   for (const b of bar) if (b?.need) $('b-' + b.id).classList.toggle('off', !can(b.need));
   for (const b of bar) if (b?.need && live?.input?.buttons?.[NAMES[b.id]] === 'no') $('b-' + b.id).classList.add('off');
   $('b-mode').hidden = !isDroid(); $('b-mode').textContent = modeName(); $('b-mode').title = 'โหมดควบคุมที่ใช้อยู่: ' + modeSays();
-  $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-air').hidden = isDroid() || !!live?.caps.live;
-  press('bt', bt.on);
+  $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-air').hidden = isDroid() || !!live?.caps.live; $('b-sound').hidden = !can('audio');
+  press('bt', bt.on); press('sound', hasSound() && !set.muted);
 }
 function typeHint() { $('typeHint').textContent = isDroid() ? 'แตะช่องข้อความบนมือถือก่อน แล้วพิมพ์ที่นี่ได้ทุกภาษา' : live?.caps.clipboard ? 'แตะช่องข้อความบน iPhone ก่อน แล้วพิมพ์ที่นี่ได้ทุกภาษา' : 'แตะช่องข้อความบน iPhone ก่อน ผ่าน Bluetooth ส่งได้เฉพาะภาษาอังกฤษ และแป้นพิมพ์บน iPhone ต้องเป็น English (US)'; }
 async function btStart(polite) {
   bt.on = false;
   if (!await host.bluetooth(true, polite)) return toast('Bluetooth กำลังควบคุมเครื่องในอีกหน้าต่าง', ['ย้ายมาที่นี่', () => btOpen()], 9000);
-  return call('bt', { on: true, name: set.bt?.[phoneKey()]?.phone || '' }).catch(e => { btShow(false); host.bluetooth(false); toast(e.message, null, 8000); });
+  return call('bt', { on: true, name: btSaved()?.phone || '' }).catch(e => { btShow(false); host.bluetooth(false); toast(e.message, null, 8000); });
 }
 function btStop() {
   bt.busy++; input.pick = null; btShow(false);
@@ -277,7 +544,7 @@ function btOpen() {
 async function btEvent(d) {
   if (!live) return;
   bt.state = d.state; bt.why = d.why; bt.phone = d.phone || null;
-  const p = set.bt?.[phoneKey()];
+  const p = btSaved();
   if (d.state !== 'ready') {
     if (bt.on) toast('Bluetooth หลุด กำลังรอ iPhone ต่อกลับ');
     bt.on = false; bt.busy++; input.pick = null; showCaps();
@@ -298,7 +565,7 @@ function btPanel(title, body, ...acts) {
 const hide = ['ซ่อน', () => { btShow(false); $('screen').focus(); }], off = ['ปิด Bluetooth', () => btStop()];
 function btDraw() {
   if ($('bt').hidden) return;
-  if (bt.on) return btPanel('ควบคุมผ่าน Bluetooth อยู่', 'คลิกคือแตะ ลากคือปัด หมุนล้อคือเลื่อน และพิมพ์จากคีย์บอร์ดได้เลย', ['ปรับจุดชี้ใหม่', () => btCheck(set.bt?.[phoneKey()]?.curve ?? null)], off, [...hide, 'main']);
+  if (bt.on) return btPanel('ควบคุมผ่าน Bluetooth อยู่', 'คลิกคือแตะ ลากคือปัด หมุนล้อคือเลื่อน และพิมพ์จากคีย์บอร์ดได้เลย', ['ปรับจุดชี้ใหม่', () => btCheck(btSaved()?.curve ?? null)], off, [...hide, 'main']);
   const why = {
     denied: ['อนุญาต Bluetooth ให้ Krajok', 'ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → Bluetooth แล้วเปิดสวิตช์ Krajok จากนั้นกดลองอีกครั้ง'],
     off: ['Bluetooth ของ Mac ปิดอยู่', 'เปิด Bluetooth บน Mac แล้วจะทำต่อให้เอง'], error: ['ใช้ Bluetooth ไม่ได้', bt.why || ''],
@@ -375,7 +642,7 @@ function card(f, small, picture) { // `picture` is missing for a recording
   while ($('shots').children.length > 3) $('shots').firstChild.remove();
 }
 function view(f, small, picture, gone) {
-  const url = URL.createObjectURL(picture), img = $('viewImg'), d = $('view');
+  const url = URL.createObjectURL(picture), img = $('viewImg'), d = $('picture');
   img.src = url; draggable(img, f, small); input.uncapture();
   $('viewCopy').onclick = async () => { await host.copyImage(f); toast('คัดลอกภาพแล้ว'); };
   $('viewShow').onclick = () => host.reveal(f);
@@ -385,15 +652,17 @@ function view(f, small, picture, gone) {
 }
 async function startRec() {
   if (rec || !screen.first) return;
-  const type = ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.42E033', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  const track = live.stream?.audio ? sound.track() : null;
+  const type = [...(track ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : []), 'video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.42E033', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
   const r = rec = { chain: Promise.resolve(), stream: $('screen').captureStream(60) };
+  if (track) r.stream.addTrack(track);
   try {
     r.id = await host.recOpen(type.startsWith('video/mp4') ? 'mp4' : 'webm');
     r.mr = new MediaRecorder(r.stream, { mimeType: type, videoBitsPerSecond: 14e6 });
     r.mr.ondataavailable = e => { if (e.data.size) r.chain = r.chain.then(async () => host.recData(r.id, await e.data.arrayBuffer())).catch(x => toast('เขียนไฟล์วิดีโอไม่ได้: ' + x.message)); };
     r.mr.start(1000); screen.repaint();
     r.t0 = Date.now(); press('rec', true);
-  } catch (e) { rec = null; if (r.id) host.recClose(r.id); toast('อัดหน้าจอไม่ได้: ' + e.message); }
+  } catch (e) { rec = null; sound.untrack(); if (r.id) host.recClose(r.id); toast('อัดหน้าจอไม่ได้: ' + e.message); }
 }
 async function stopRec() {
   const r = rec;
@@ -401,7 +670,7 @@ async function stopRec() {
   rec = null; press('rec', false); r.small = thumb();
   await new Promise(ok => { r.mr.onstop = ok; r.mr.stop(); });
   await r.chain;
-  r.stream.getTracks().forEach(t => t.stop());
+  r.stream.getTracks().forEach(t => t.stop()); sound.untrack();
   const f = await host.recClose(r.id);
   if (r.small) card(f, r.small);
   toast('บันทึกวิดีโอแล้ว', ['เปิดโฟลเดอร์', () => host.reveal(f)]);
@@ -417,6 +686,9 @@ const I = {
   home: '<circle cx="10" cy="10" r="7.5"/><rect x="7.3" y="7.3" width="5.4" height="5.4" rx="1.2"/>', apps: '<rect x="2.5" y="5" width="8" height="12" rx="1.8"/><path d="M13 4.5h2.7A1.8 1.8 0 0 1 17.5 6.300v8.400a1.8 1.8 0 0 1-1.8 1.800H13"/>',
   lock: '<path d="M10 2.500v7M6 5a6.7 6.7 0 1 0 8 0"/>', up: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM15 7.500v5M12.5 10h5"/>', down: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM12.5 10h5"/>',
   turn: '<rect x="3" y="8" width="8" height="9.5" rx="1.5"/><path d="M9 3h4a4 4 0 0 1 4 4v3M14.8 8 17 10.3 19.2 8"/>', type: '<rect x="1.8" y="4.5" width="16.4" height="11" rx="2"/><path d="M5 8h.01M8.3 8h.01M11.7 8h.01M15 8h.01M6 12h8"/>',
+  sound: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM12.500 7.500a3.500 3.500 0 0 1 0 5M14.800 5a7 7 0 0 1 0 10"/>',
+  view: '<path d="M3 5.500h6M13 5.500h4M3 10h2M9 10h8M3 14.500h8M15 14.500h2"/><circle cx="11" cy="5.500" r="1.800"/><circle cx="7" cy="10" r="1.800"/><circle cx="13" cy="14.500" r="1.800"/>',
+  min: '<path d="M5 14h10"/>', close: '<path d="m5.500 5.500 9 9M14.500 5.500l-9 9"/>',
   shot: '<path d="M2.5 7.500A1.5 1.5 0 0 1 4 6h2l1.5-2h5L14 6h2a1.5 1.5 0 0 1 1.5 1.500v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.500z"/><circle cx="10" cy="10.8" r="2.8"/>',
   rec: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/>', game: '<path d="M6 6h8a4.5 4.5 0 0 1 4.4 5.300l-.4 2.200a2 2 0 0 1-3.5.9L13 12.500H7l-1.5 1.900a2 2 0 0 1-3.5-.9l-.4-2.200A4.5 4.5 0 0 1 6 6zM6.5 8v3M5 9.500h3M13.5 9.500h.01"/>',
   edit: '<path d="m4 16 .8-3.500L13 4.300a1.6 1.6 0 0 1 2.3 0l.4.4a1.6 1.6 0 0 1 0 2.300L7.5 15.200z"/>', air: '<path d="M5 14.500H4A1.5 1.5 0 0 1 2.5 13V5.500A1.5 1.5 0 0 1 4 4h12a1.5 1.5 0 0 1 1.5 1.500V13a1.5 1.5 0 0 1-1.5 1.500h-1M10 11.500l4 5H6z"/>',
@@ -427,7 +699,7 @@ const btn = name => () => call('button', { name }).catch(e => toast(e.message + 
 const NAMES = { back: 'back', home: 'home', apps: 'switcher', lock: 'lock', up: 'volumeUp', down: 'volumeDown' };
 const bar = [
   ['back', 'ย้อนกลับ', btn('back'), 'KeyB', 'back'], ['home', 'หน้าโฮม', btn('home'), 'KeyH', 'buttons'], ['apps', 'สลับแอป', btn('switcher'), 'KeyA', 'buttons'], ['lock', 'ล็อกหรือปลุกหน้าจอ', btn('lock'), 'KeyL', 'buttons'],
-  ['up', 'เพิ่มเสียง', btn('volumeUp'), null, 'buttons'], ['down', 'ลดเสียง', btn('volumeDown'), null, 'buttons'], ['turn', 'หมุนภาพ', () => { input.release(); screen.turn = (screen.turn + 90) % 360; screen.repaint(); }, 'KeyO'], 0,
+  ['up', 'เพิ่มเสียง', btn('volumeUp'), null, 'buttons'], ['down', 'ลดเสียง', btn('volumeDown'), null, 'buttons'], ['sound', 'เสียงที่คอมพิวเตอร์', () => toggleSound(), 'KeyX', 'audio'], ['turn', 'หมุนภาพ', () => { input.release(); screen.turn = (screen.turn + 90) % 360; screen.repaint(); }, 'KeyO'], ['view', 'ภาพและหน้าต่าง', () => viewOpen(), 'KeyJ'], 0,
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec() : startRec()), 'KeyR'], 0,
   ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
@@ -444,18 +716,24 @@ for (const b of bar) {
   if (b.id === 'rec') x.className = 'rec';
   $('bar').append(x);
 }
+const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 $('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
+if (await host.bare()) { // a window without a frame has no buttons of its own
+  root.add('bare');
+  for (const to of [$('bar'), $('edge')]) to.append(icon('min', 'ย่อหน้าต่าง', () => host.minimize()), icon('close', 'ปิดหน้าต่าง', () => host.close()));
+}
 function press(id, on) { $('b-' + id)?.setAttribute('aria-pressed', String(on)); }
 setInterval(() => {
   const n = screen.shown; screen.shown = 0;
   if (!live) return;
+  screen.check(); viewInfo();
   const s = rec?.t0 ? Math.floor((Date.now() - rec.t0) / 1000) : -1;
   $('fps').replaceChildren(el('b', { textContent: n }), 'FPS', ...(s >= 0 ? [el('div', { textContent: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })] : []));
 }, 1000);
 
 async function airplay() {
   const isOn = $('b-air').getAttribute('aria-pressed') === 'true';
-  try { await call('airplay', { on: !isOn, name: number > 1 ? `Krajok ${number}` : 'Krajok', on2: number > 1, text: set.uxplay || '' }); } catch (e) {
+  try { await call('airplay', { on: !isOn, name: number > 1 ? `Krajok ${number}` : 'Krajok', on2: number > 1, mute: !!set.muted, text: set.uxplay || '' }); } catch (e) {
     if (e.code !== 'nouxplay') return toast(e.message, null, 9000);
     toast(e.message, ['เลือกไฟล์', async () => {
       const f = await host.pick('โปรแกรม uxplay');
@@ -524,7 +802,7 @@ window.addEventListener('keydown', e => {
   hint(); placeKeys();
 }, true);
 window.addEventListener('pointerdown', e => { if (input.editing && sel?.type === 'tap' && e.button) { sel.key = 'Mouse' + e.button; placeKeys(); } }, true);
-new ResizeObserver(() => placeKeys()).observe($('stageBox'));
+new ResizeObserver(() => layoutView()).observe($('stageBox'));
 
 // ---- dialogs ----
 
@@ -548,7 +826,7 @@ async function openSettings() {
   if (document.querySelector('dialog[open]')) return;
   input.uncapture();
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sPinned').checked = !!set.pinned; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sPinned').checked = !!set.pinned; $('sAgain').checked = !!set.reconnect; $('sBare').checked = !!set.borderless; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote();
@@ -578,12 +856,14 @@ function inputFacts() {
 }
 for (const x of document.querySelectorAll('[name=mode]')) x.onchange = () => {
   put('input', x.value); launch = {}; modeNote();
-  if (live && isDroid()) setInput(wanted());
+  if (live && isDroid()) setInput(inputWanted());
 };
 const speedSays = () => { $('oScroll').textContent = `${+$('sScroll').value}×`; }, sourceSays = () => { $('uxRow').hidden = document.querySelector('[name=source]:checked').value !== 'air'; };
 $('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
 $('sPinned').onchange = e => put('pinned', e.target.checked);
+$('sAgain').onchange = e => put('reconnect', e.target.checked);
+$('sBare').onchange = e => put('borderless', e.target.checked);
 $('sAi').onchange = e => { put('ai', e.target.checked); aiSays(); };
 for (const r of document.querySelectorAll('[name=source]')) r.onchange = () => { put('source', r.value); sourceSays(); if (live && !isDroid()) $('ctlSays').textContent = 'ใช้ทางรับภาพใหม่เมื่อเชื่อมต่อครั้งถัดไป'; };
 $('sBt').onclick = () => { $('settings').close(); btOpen(); };
@@ -737,5 +1017,8 @@ $('newWindow').onclick = () => host.newWindow();
 set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
 if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid`, null, 9000);
+root.toggle('nobar', !!set.nobar);
+$('againStop').onclick = stopAgain;
+hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
 open();
-globalThis.krajok = { screen, input, call, get live() { return live; } }; // for the tests
+globalThis.krajok = { screen, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; } }; // for the tests

@@ -6,6 +6,8 @@ pub const H264: u8 = 1;
 pub const HEVC: u8 = 2;
 pub const JPEG: u8 = 3;
 pub const PNG: u8 = 4;
+/// Sound: 48 kHz, two channels.
+pub const OPUS: u8 = 5;
 
 /// One encoded picture; Annex-B for H.264 and HEVC.
 #[derive(Debug, Clone)]

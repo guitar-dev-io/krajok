@@ -13,6 +13,7 @@ mod rtp;
 mod session;
 mod uhid;
 mod usb;
+mod wireless;
 
 use futures_util::{SinkExt, StreamExt};
 use bt::Bt;
@@ -35,6 +36,7 @@ struct Req {
     d: bool,
     on: bool,
     on2: bool,
+    mute: bool,
     text: String,
     name: String,
     udid: String,
@@ -49,6 +51,7 @@ struct Req {
     h: f64,
     input: uhid::Want,
     curve: Option<bt::hid::Curve>,
+    axes: Vec<f64>,
     args: Connect,
 }
 
@@ -61,6 +64,7 @@ struct Connect {
     /// The picture will come through AirPlay, so the cable is not asked for a live one.
     air: bool,
     input: uhid::Want,
+    stream: android::Want,
 }
 
 #[derive(Default)]
@@ -68,6 +72,7 @@ struct App {
     hub: Arc<Hub>,
     connecting: Mutex<Option<AbortHandle>>,
     bt: Mutex<Option<Arc<Bt>>>,
+    pairing: Mutex<Option<wireless::Waiting>>,
 }
 
 impl App {
@@ -87,16 +92,16 @@ impl App {
         let hub = self.hub.clone();
         let t = spawn_local(async move {
             if let Some(serial) = r.udid.strip_prefix(android::PREFIX) {
-                android::Droid::open(&hub, serial, r.input).await.map(Phone::Android)
+                android::Droid::open(&hub, serial, r.stream, r.input).await.map(Phone::Android)
             } else if r.addr.contains(':') {
                 let serial = android::by_address(r.addr.trim()).await?;
-                android::Droid::open(&hub, &serial, r.input).await.map(Phone::Android)
+                android::Droid::open(&hub, &serial, r.stream, r.input).await.map(Phone::Android)
             } else if r.addr.is_empty() {
                 let (p, usb) = device::by_udid(&r.udid).await?;
-                Session::open(&hub, p, Some(&r.udid), false, usb && !r.air).await.map(Phone::Ios)
+                Session::open(&hub, p, &r.udid, false, usb && !r.air, r.stream.mbps).await.map(Phone::Ios)
             } else {
-                let p = device::by_address(&r.addr, &r.known).await?;
-                Session::open(&hub, p, None, true, false).await.map(Phone::Ios)
+                let (p, udid) = device::by_address(&r.addr, &r.known).await?;
+                Session::open(&hub, p, &udid, true, false, 0.0).await.map(Phone::Ios)
             }
         });
         *self.connecting.lock().unwrap() = Some(t.abort_handle());
@@ -140,7 +145,7 @@ impl App {
                     h.event("airplay", json!({ "on": false }));
                 }
                 if q.on {
-                    let a = airplay::start(h.clone(), &q.text, &q.name, q.on2).await?;
+                    let a = airplay::start(h.clone(), &q.text, &q.name, q.on2, q.mute).await?;
                     *h.air.lock().unwrap() = Some(a);
                 }
                 Value::Null
@@ -183,10 +188,66 @@ impl App {
             "btmeasure" => json!(bt::hid::Curve::measure(&q.p, q.aspect)?),
             "about" => { let (path, on) = adb::about().await; json!({ "core": env!("CARGO_PKG_VERSION"), "scrcpy": android::VERSION, "adb": path, "adbOn": on, "usbLive": usb::Usb::HERE }) }
             "ui" => h.session()?.ui().await?,
+            // wireless debugging, and what is wrong with a connection
+            "nearby" => wireless::nearby().await.into(),
+            "pair" => wireless::pair(&q.name, &q.text).await?,
+            "pairqr" => {
+                self.pairing.lock().unwrap().take();
+                if !q.on { return Ok(Value::Null) }
+                let (code, wait) = wireless::qr(h).await?;
+                *self.pairing.lock().unwrap() = Some(wait);
+                code
+            }
+            "forget" => {
+                let addr = q.udid.strip_prefix(android::PREFIX).unwrap_or(&q.udid);
+                if addr.parse::<std::net::SocketAddr>().is_ok() { let _ = adb::ask(&format!("host:disconnect:{addr}")).await; }
+                Value::Null
+            }
+            "diag" => self.diagnose().await,
+            // only where the session has it: the window shows these by the capabilities
+            "pad" => { h.session()?.pad(q.n as u8, q.on, q.u as u32, &q.axes)?; Value::Null }
+            "clip" => { h.session()?.copy(&q.text)?; Value::Null }
+            "volume" => { h.session()?.volume(q.x); Value::Null }
             "apps" => h.session()?.apps().await?,
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
             o => return Err(err(format!("unknown op {o:?}"))),
         })
+    }
+}
+
+impl App {
+    /// Each part of the way to a phone: what it is, whether it works, and what was found.
+    async fn diagnose(&self) -> Value {
+        let line = |name: &str, ok: bool, text: String| json!({ "name": name, "ok": ok, "text": text });
+        let (ver, mdns, list, near, ios) = tokio::join!(adb::ask("host:version"), adb::ask("host:mdns:check"), adb::ask("host:devices-l"), wireless::nearby(), device::list());
+        let mut v = Vec::new();
+        match ver.as_deref().map(|v| u32::from_str_radix(v, 16)) {
+            Ok(Ok(n)) => {
+                v.push(line("ADB", true, format!("ใช้เซิร์ฟเวอร์ที่เปิดอยู่ในเครื่อง รุ่น 1.0.{n}")));
+                let ok = mdns.as_ref().is_ok_and(|m| !m.contains("ERROR"));
+                v.push(line("ค้นหา Android ใน WiFi", ok, if ok { format!("ใช้ได้ พบที่ยังไม่ได้ต่อ {} เครื่อง", near.len()) } else { "adb รุ่นนี้ค้นหาไม่ได้ ใช้ที่อยู่ IP แทน".into() }));
+            }
+            _ => v.push(line("ADB", false, "ไม่พบเซิร์ฟเวอร์ adb ใช้ได้เฉพาะ iPhone".into())),
+        }
+        for (serial, state) in adb::devices(&list.unwrap_or_default()) {
+            let text = match state.as_str() { "device" => "พร้อม", "unauthorized" => "รอแตะอนุญาตบนมือถือ", "offline" => "ไม่ตอบ ถอดสายแล้วเสียบใหม่ หรือปิดเปิด WiFi", s => s };
+            v.push(line(&format!("Android {serial}"), state == "device", text.into()));
+        }
+        match ios {
+            Ok(l) => {
+                let l = l.as_array().cloned().unwrap_or_default();
+                v.push(line("บริการ USB ของ Apple", true, format!("ใช้ได้ พบ iPhone {} เครื่อง", l.len())));
+                for d in l.iter().filter(|d| d["paired"] != true) { v.push(line("iPhone", false, format!("{} ยังไม่ได้จับคู่หรือไม่ตอบ", d["udid"].as_str().unwrap_or_default()))) }
+            }
+            Err(e) => v.push(line("บริการ USB ของ Apple", false, e.msg)),
+        }
+        if let Ok(Phone::Android(d)) = self.hub.session() {
+            v.push(match d.ping().await {
+                Ok(ms) => line("เวลาตอบของมือถือ", ms < 150, format!("{ms} ms")),
+                Err(e) => line("เวลาตอบของมือถือ", false, e.msg),
+            });
+        }
+        v.into()
     }
 }
 
@@ -203,7 +264,8 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
     let (mut out, mut inp) = ws.split();
     let (ctl, mut ctl_rx) = mpsc::unbounded_channel::<String>();
     let (video, mut video_rx) = mpsc::channel::<Vec<u8>>(12);
-    let me = Arc::new(Client { ctl: ctl.clone(), video, wait_key: AtomicBool::new(true) });
+    let (sound, mut sound_rx) = mpsc::channel::<Vec<u8>>(50); // a second
+    let me = Arc::new(Client { ctl: ctl.clone(), video, sound, wait_key: AtomicBool::new(true) });
     *app.hub.client.lock().unwrap() = Some(me.clone());
     app.hub.ask_key();
     let writer = tokio::spawn(async move {
@@ -211,6 +273,7 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
             let m = tokio::select! {
                 biased; // replies and events go ahead of pictures
                 Some(s) = ctl_rx.recv() => Message::text(s),
+                Some(b) = sound_rx.recv() => Message::binary(b),
                 Some(b) = video_rx.recv() => Message::binary(b),
                 else => return,
             };
@@ -225,7 +288,7 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
             Ok(q) => q,
             Err(e) => { app.hub.event("log", format!("bad request: {e}")); continue }
         };
-        if matches!(q.op.as_str(), "touch" | "key" | "hover" | "wheel" | "mouse" | "release") {
+        if matches!(q.op.as_str(), "touch" | "key" | "hover" | "wheel" | "mouse" | "release" | "pad") {
             // in order, and without a reply
             if let Err(e) = app.handle(q).await && e.code.is_none() {
                 app.hub.event("warn", e.msg);

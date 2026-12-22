@@ -8,15 +8,19 @@
 </head>
 <body class="home">
 <main id="home">
+  <div id="edge"></div>
   <header>
     <h1><span>กระจก</span><i aria-hidden="true">กระจก</i></h1>
     <p>iPhone และ Android ของคุณ บนจอคอมพิวเตอร์</p>
   </header>
   <section id="devices" aria-live="polite"></section>
+  <section id="again" hidden><div class="scan" aria-hidden="true"></div><p id="againText" role="status"></p><button id="againStop" class="quiet">ไม่รอแล้ว</button></section>
   <section id="busy" hidden><div class="scan" aria-hidden="true"></div><p id="stage" role="status"></p><button id="cancel" class="quiet">ยกเลิก</button></section>
   <section id="help" hidden></section>
   <footer>
     <button id="byAddress" class="quiet">ต่อด้วยที่อยู่ IP</button>
+    <button id="openPair" class="quiet">Android ไร้สาย</button>
+    <button id="openDiag" class="quiet">ตรวจการเชื่อมต่อ</button>
     <button id="newWindow" class="quiet">เปิดอีกหน้าต่าง</button>
     <button id="openSettings" class="quiet">ตั้งค่า</button>
   </footer>
@@ -73,6 +77,8 @@
     <h3>ทั่วไป</h3>
     <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
     <label class="row"><span>ให้หน้าต่างอยู่บนสุดเสมอ</span><input type="checkbox" id="sPinned"></label>
+    <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
+    <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
   </section>
   <section>
     <h3>ให้ AI ควบคุมมือถือ (MCP)</h3>
@@ -91,6 +97,50 @@
   <menu><button value="cancel" class="quiet" formnovalidate>ยกเลิก</button><button class="main" value="ok">เชื่อมต่อ</button></menu>
 </form></dialog>
 
+<dialog id="view"><form method="dialog">
+  <h2>ภาพและหน้าต่าง</h2>
+  <p id="vInfo"></p>
+  <p id="vNone" hidden></p>
+  <div id="vQuality">
+    <label class="row"><span>คุณภาพ</span><select id="vProfile">
+      <option value="">ค่าเดิม (1920 px, 16 Mbps)</option><option value="low">หน่วงต่ำ 720p 60 FPS 4 Mbps</option><option value="balanced">สมดุล 1080p 60 FPS 8 Mbps</option>
+      <option value="high">คมชัด 1440p 60 FPS 16 Mbps</option><option value="game">เกม 1080p 120 FPS 16 Mbps</option><option value="custom">กำหนดเอง</option></select></label>
+    <div id="vCustom" class="three" hidden><label>ด้านสั้น (px)<input type="number" id="vSize" min="240" max="4320" step="8"></label><label>FPS<input type="number" id="vFps" min="5" max="240"></label><label>Mbps<input type="number" id="vMbps" min="0.5" max="100" step="0.5"></label></div>
+    <p class="note">ภาพไม่เกินที่จอและตัวเข้ารหัสของมือถือทำได้</p>
+    <label class="row"><span>ใช้ H.265 ถ้ามือถือรองรับ (ทดลอง)</span><input type="checkbox" id="vHevc"></label>
+    <label class="row"><span>ลดคุณภาพเองเมื่อเครือข่ายช้า (ทดลอง)</span><input type="checkbox" id="vAuto"></label>
+  </div>
+  <label class="row" id="vSoundRow"><span>ส่งเสียงมือถือมาที่คอมพิวเตอร์</span><input type="checkbox" id="vSound"></label>
+  <label class="row" id="vVolumeRow"><span>ระดับเสียง</span><input type="range" id="vVolume" min="0" max="1" step="0.01"></label>
+  <label class="row" id="vClipRow"><span>ใช้คลิปบอร์ดร่วมกัน (มือถือจะเห็นทุกอย่างที่คัดลอก)</span><input type="checkbox" id="vClip"></label>
+  <h3>หน้าต่าง</h3>
+  <label class="row"><span>ขนาดภาพ</span><select id="vFit"><option value="">อัตโนมัติ</option><option value="fit">เต็มพื้นที่หน้าต่าง</option><option value="orig">ขนาดจริง</option></select></label>
+  <label class="row"><span>ซูม</span><input type="range" id="vZoom" min="1" max="4" step="0.05"><output id="vZoomOut"></output></label>
+  <label class="row"><span>อยู่บนสุดเสมอ</span><input type="checkbox" id="vPinned"></label>
+  <label class="row"><span>แสดงแถบควบคุม</span><input type="checkbox" id="vBar"></label>
+  <div class="acts"><button type="button" id="vRefit">พอดีกับภาพ</button><button type="button" id="vMini">หน้าต่างลอย</button><button type="button" id="vTile">จัดเรียงทุกเครื่อง</button><button type="button" id="vDiag">ตรวจการเชื่อมต่อ</button></div>
+  <menu><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="pair"><form method="dialog">
+  <h2>Android ไร้สาย</h2>
+  <p>ใช้กับ Android 11 ขึ้นไป บนมือถือเปิด ตัวเลือกสำหรับนักพัฒนา → การแก้ไขจุดบกพร่องแบบไร้สาย โดยอยู่ WiFi เดียวกับคอมพิวเตอร์นี้</p>
+  <h3>สแกนรหัส QR</h3>
+  <p>แตะ “จับคู่อุปกรณ์ด้วยรหัส QR” แล้วสแกน</p>
+  <div id="qr"></div><p id="qrMsg" role="status"></p>
+  <h3>หรือใช้รหัสจับคู่</h3>
+  <p>แตะ “จับคู่อุปกรณ์ด้วยรหัสการจับคู่” แล้วใส่ตามที่เห็นบนมือถือ</p>
+  <div class="two"><label>ที่อยู่ IP และพอร์ต<input type="text" id="pairAddr" placeholder="192.168.1.23:37123" autocomplete="off" spellcheck="false"></label><label>รหัส 6 หลัก<input type="text" id="pairCode" inputmode="numeric" maxlength="6" autocomplete="off"></label></div>
+  <p id="pairMsg" role="status"></p>
+  <menu><button class="quiet" value="cancel">ปิด</button><button type="button" class="main" id="pairGo">จับคู่</button></menu>
+</form></dialog>
+
+<dialog id="diag"><form method="dialog">
+  <h2>ตรวจการเชื่อมต่อ</h2>
+  <div id="diagRows"></div>
+  <menu><button type="button" class="quiet" id="diagAgain">ตรวจใหม่</button><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
 <dialog id="apps"><form method="dialog">
   <h2 id="appsTitle">แอปในเครื่อง</h2>
   <div class="find"><input type="text" id="appFind" placeholder="ค้นหาแอป" aria-label="ค้นหาแอป"><button type="button" id="appInstall">ติดตั้งไฟล์ .ipa</button></div>
@@ -98,7 +148,7 @@
   <menu><button class="quiet" value="cancel">ปิด</button></menu>
 </form></dialog>
 
-<dialog id="view"><form method="dialog">
+<dialog id="picture"><form method="dialog">
   <img id="viewImg" alt="ภาพที่จับไว้">
   <p>ลากภาพไปวางในแอปอื่นได้เลย</p>
   <menu><button type="button" id="viewTrash" class="quiet">ลบ</button><button type="button" id="viewShow" class="quiet">เปิดโฟลเดอร์</button><button type="button" id="viewCopy">คัดลอก</button><button class="main" value="ok">เสร็จ</button></menu>

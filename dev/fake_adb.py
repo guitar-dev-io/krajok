@@ -1,7 +1,8 @@
 """An adb server with one Android phone behind it, for tests only. usage: fake_adb.py <log> ; prints the port.
 Speaks the smart socket protocol and scrcpy 5.1's sockets: H.264 in its packets, and a log of the control messages."""
 import json, re, socket, struct, subprocess, sys, threading, time
-log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; state = ['unauthorized']; may = dict(inject=True, uhid=True, recents=True)
+log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True)
+phones = {'SER1': 'SER1'}  # serial that adb uses -> the phone's own
 raw = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=864x1920:r=60:d=8 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 land = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=1920x864:r=60:d=4 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 def frames(b):
@@ -14,6 +15,23 @@ def frames(b):
             else: out[-1] = (out[-1][0], out[-1][1] + n)
     return cfg, out
 P, L = frames(raw), frames(land)
+def opus():  # packets out of Ogg pages
+    b = subprocess.run('ffmpeg -v error -f lavfi -i sine=440:r=48000:d=4 -ac 2 -c:a libopus -frame_duration 20 -f ogg -', shell=True, capture_output=True).stdout
+    out, cur = [], b''
+    while b:
+        n = b[26]; seg = b[27:27 + n]; at = 27 + n
+        for s in seg:
+            cur += b[at:at + s]; at += s
+            if s < 255: out.append(cur); cur = b''
+        b = b[at:]
+    return out[2:]
+A = opus()
+def t0(srv): return int((time.time() - srv['t0']) * 1e6) + 4294000000  # the 32-bit clock wraps during a test
+def audio(s, srv):
+    srv['ready'].wait(10)
+    if srv['noaudio']: s.sendall(bytes(4)); return
+    s.sendall(b'opus' + struct.pack('>QI', 1 << 62, 8) + b'OpusHead'); i = 0
+    while True: s.sendall(struct.pack('>QI', t0(srv), len(A[i % len(A)])) + A[i % len(A)]); i += 1; time.sleep(max(0, srv['t0'] + i * .02 - time.time()))
 def full(s, n):
     b = b''
     while len(b) < n:
@@ -30,7 +48,9 @@ def video(s, srv):
         s.sendall(struct.pack('>III', 0x80000000, w, h) + struct.pack('>QI', 1 << 62, len(cfg)) + cfg)
         for i, (k, d) in enumerate(fr):
             if srv['reset']: break
-            s.sendall(struct.pack('>QI', (1 << 61 if k else 0) | i * 16667, len(d)) + d); time.sleep(1 / 62)
+            if srv.get('drop'): return s.close()
+            while stuck.is_set(): time.sleep(.1)
+            s.sendall(struct.pack('>QI', (1 << 61 if k else 0) | t0(srv), len(d)) + d); time.sleep(1 / 62)
 def inject(srv):
     if may['inject'] or time.time() - srv.get('told', 0) < 3: return
     srv['told'] = time.time(); srv['out'].sendall(b'[server] ERROR: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.\n[server] ERROR: Make sure you have enabled "USB debugging (Security Settings)" and then rebooted your device.\n')
@@ -40,7 +60,7 @@ def getevent():
     for i, n in servers['last']['uhid'].items(): out += f'add device {i + 5}: /dev/input/event{i + 5}\n  name:     "{n}"\n  events:\n    KEY (0001): {keys[i]}\n    MSC (0004): 0004\n  input props:\n    <none>\n'
     return out + '\n==layout\n# comment\nkey 1     ESCAPE\nkey 114   VOLUME_DOWN\nkey 115   VOLUME_UP\nkey 116   POWER\nkey 135   PASTE\nkey 158   BACK\nkey 172   HOME\nkey 580   APP_SWITCH\n'
 def control(s, srv):
-    srv['ready'].set()
+    srv['ready'].set(); srv['ctl'] = s
     while True:
         t = full(s, 1)[0]
         if t == 0: note('key', *struct.unpack('>BIII', full(s, 13))); inject(srv)
@@ -55,10 +75,14 @@ def control(s, srv):
         elif t == 16: note('start', full(s, full(s, 1)[0]).decode())
         elif t == 17: note('reset'); srv['reset'] = True
         else: note('unknown', t)
-def shell(s, c):
+def shell(s, c, me):
+    if c.startswith('echo'):
+        if stuck.is_set(): time.sleep(30)
+        return s.close()
     note('exec', c)
     if 'getprop ro.product' in c: s.sendall('Xiaomi จำลอง\n25128PNA1G\n16\n'.encode())
-    elif 'getprop ro.build' in c: s.sendall(b'16\n')
+    elif 'getprop ro.build' in c: s.sendall(b'16\n36\nPhysical size: 1080x2400\nuhid\n')
+    elif 'ro.serialno' in c: s.sendall(phones.get(me, '').encode() + b'\n')
     elif 'list_apps' in c: s.sendall(b'[server] INFO: List of apps:\n * Settings                       com.android.settings\n - LINE                           jp.naver.line.android\n')
     elif c.startswith('ps '): s.sendall(b'NAME\njp.naver.line.android\n')
     elif 'package install' in c: n = int(re.search(r'-S (\d+)', c)[1]); note('apk', len(full(s, n))); s.sendall(b'Success\n')
@@ -69,22 +93,47 @@ def shell(s, c):
     elif 'wlan0' in c: s.sendall(b'3: wlan0\n    inet 192.168.1.77/24 brd x\n')
     elif 'scid=' in c:
         assert 'Server 5.1 ' in c and 'jar' in files; time.sleep(.5)
-        srv = servers['scrcpy_' + re.search('scid=([0-9a-f]{8})', c)[1]] = dict(n=0, ready=threading.Event(), reset=False, land=False, uhid={}, out=s); servers['last'] = srv
+        if 'video_codec=h265' in c: s.sendall(b'[server] ERROR: Could not create default video encoder for h265\n'); return s.close()
+        srv = servers['scrcpy_' + re.search('scid=([0-9a-f]{8})', c)[1]] = dict(n=0, ready=threading.Event(), reset=False, land=False, uhid={}, out=s, audio='audio=true' in c, noaudio=False, t0=time.time()); servers['last'] = srv
         s.sendall(b'[server] INFO: Device: [Xiaomi]\n')
         while s.recv(1): pass
     s.close()
 files = {}
 def serve(s):
+    me = ''
     try:
         while True:
             q = full(s, int(full(s, 4), 16)).decode()
-            if q == 'host:devices-l': return ok(s, f'SER1 {state[0]} product:x model:y\n'.encode()) or s.close()
+            if q == 'host:devices-l': return ok(s, ''.join(f'{p} {state[0] if p == "SER1" else "device"} product:x model:y\n' for p in phones).encode()) or s.close()
+            if q == 'host:version': return ok(s, b'0029')
+            if q == 'host:mdns:check': return ok(s, b'mdns daemon version [Openscreen discovery 0.0.0]')
+            if q == 'host:mdns:services': return ok(s, ''.join('\t'.join(n) + '\n' for n in near).encode())
+            if q.startswith('host:pair:'):
+                _, _, c, a = q.split(':', 3); note('pair', c, a)
+                if c != code[0]: return ok(s, b'Failed: Wrong password or connection was dropped.')
+                near[:] = [('adb-SER2-x', '_adb-tls-connect._tcp', '127.0.0.9:37001')]; return ok(s, f'Successfully paired to {a} [guid=adb-SER2-x]'.encode())
+            if q.startswith('host:connect:'):
+                a = q[13:]; note('connect', a)
+                if a.startswith('127.0.0.8'): return ok(s, f'failed to connect to {a}'.encode())
+                phones[a] = 'SER2'; return ok(s, f'connected to {a}'.encode())
+            if q.startswith('host:disconnect:'): note('disconnect', q[16:]); phones.pop(q[16:], None); return ok(s, b'')
+            if q.startswith('test:scan:'): n, c = q[10:].split('|'); code[0] = c; near.append((n, '_adb-tls-pairing._tcp.', '127.0.0.9:40001')); return ok(s, b'')
+            if q.startswith('test:phone:'): a, b = q[11:].split('|'); phones[a] = b; return ok(s, b'')
+            if q.startswith('test:gone:'): phones.pop(q[10:], None); return ok(s, b'')
+            if q.startswith('test:near:'): near[:] = [('adb-NEW-y', '_adb-tls-connect._tcp', q[10:])] if q[10:] else []; return ok(s, b'')
+            if q.startswith('test:clip:'): d = q[10:].encode(); servers['last']['ctl'].sendall(struct.pack('>BI', 0, len(d)) + d); return ok(s, b'')
+            if q == 'test:drop': servers['last']['drop'] = True; return ok(s, b'')
+            if q == 'test:freeze': stuck.set(); return ok(s, b'')
+            if q == 'test:thaw': stuck.clear(); return ok(s, b'')
             if q == 'host:kill': note('kill'); return ok(s, b'')
-            if q.startswith('host:transport:'): ok(s); continue
+            if q.startswith('host:transport:'):
+                me = q[15:]
+                if me not in phones: return fail(s, f"device '{me}' not found".encode())
+                ok(s); continue
             if q == 'test:authorize': state[0] = 'device'; return ok(s, b'')
             if q.startswith('test:may '): _, k, v = q.split(); may[k] = v == '1'; return ok(s, b'')
             if q == 'test:turn': servers['last']['land'] ^= True; servers['last']['reset'] = True; return ok(s, b'')
-            if q.startswith('exec:'): ok(s); return shell(s, q[5:])
+            if q.startswith('exec:'): ok(s); return shell(s, q[5:], me)
             if q == 'sync:':
                 ok(s); b = b''; _, n = struct.unpack('<4sI', full(s, 8)); path = full(s, n).decode()
                 while True:
@@ -95,7 +144,7 @@ def serve(s):
             if q.startswith('localabstract:'):
                 srv = servers.get(q[14:])
                 if not srv: return fail(s, b'closed')
-                ok(s); srv['n'] += 1; return (video if srv['n'] == 1 else control)(s, srv)
+                ok(s); srv['n'] += 1; return (video if srv['n'] == 1 else audio if srv['audio'] and srv['n'] == 2 else control)(s, srv)
             return fail(s, b'unknown ' + q.encode())
     except (EOFError, OSError, ValueError): pass
 l = socket.create_server(('127.0.0.1', 0)); print(l.getsockname()[1], flush=True)

@@ -33,7 +33,7 @@ impl Drop for Encoder {
 }
 
 impl Encoder {
-    fn new(size: (usize, usize), out: &UnboundedSender<Frame>) -> Option<Self> {
+    fn new(size: (usize, usize), rate: i32, out: &UnboundedSender<Frame>) -> Option<Self> {
         let (mut s, out) = (null_mut(), Box::into_raw(Box::new(out.clone())));
         let r = unsafe {
             VTCompressionSession::create(None, size.0 as i32, size.1 as i32, four(b"avc1"), None, None, None, Some(encoded), out.cast(), NonNull::from(&mut s))
@@ -48,7 +48,7 @@ impl Encoder {
             set(kVTCompressionPropertyKey_RealTime, CFBoolean::new(true));
             set(kVTCompressionPropertyKey_AllowFrameReordering, CFBoolean::new(false));
             set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel);
-            set(kVTCompressionPropertyKey_AverageBitRate, &CFNumber::new_i32(20_000_000));
+            set(kVTCompressionPropertyKey_AverageBitRate, &CFNumber::new_i32(rate));
             set(kVTCompressionPropertyKey_ExpectedFrameRate, &CFNumber::new_i32(60));
             set(kVTCompressionPropertyKey_MaxKeyFrameInterval, &CFNumber::new_i32(600));
         }
@@ -81,6 +81,7 @@ struct Ivars {
     encoder: RefCell<Option<Encoder>>, // used on the capture queue only
     out: UnboundedSender<Frame>,
     key: Arc<AtomicBool>,
+    rate: i32,
 }
 
 define_class!(
@@ -100,7 +101,7 @@ define_class!(
             let mut e = self.ivars().encoder.borrow_mut();
             if e.as_ref().is_none_or(|e| e.size != size) { // first, and when the phone turns
                 *e = None;
-                *e = Encoder::new(size, &self.ivars().out);
+                *e = Encoder::new(size, self.ivars().rate, &self.ivars().out);
             }
             let Some(e) = e.as_ref() else { return };
             let force = self.ivars().key.swap(false, SeqCst);
@@ -117,6 +118,7 @@ struct Parts {
     session: Retained<AVCaptureSession>,
     output: Retained<AVCaptureVideoDataOutput>,
     device: Retained<AVCaptureDevice>,
+    sound: Retained<AVCaptureAudioPreviewOutput>,
     _taker: Retained<Taker>,
 }
 unsafe impl Send for Parts {}
@@ -181,13 +183,13 @@ struct Parts2(Retained<AVCaptureDevice>);
 unsafe impl Send for Parts2 {}
 
 impl Capture {
-    pub async fn start(hub: &Arc<Hub>, udid: &str, alone: bool, out: UnboundedSender<Frame>) -> Result<Self> {
+    pub async fn start(hub: &Arc<Hub>, udid: &str, alone: bool, rate: i32, out: UnboundedSender<Frame>) -> Result<Self> {
         permission(hub).await?;
         hub.stage("กำลังเปิดภาพสดผ่านสาย");
         let device = find(hub, udid, alone).await?.0;
         let key = Arc::new(AtomicBool::new(false));
         let queue = DispatchQueue::new("com.krajok.session", None);
-        let parts = Arc::new(build(device, out, key.clone())?);
+        let parts = Arc::new(build(device, rate, out, key.clone())?);
         let p = parts.clone();
         queue.exec_async(move || unsafe { p.session.startRunning() });
         Ok(Self { parts, queue, stopped: Mutex::new(false), key })
@@ -206,19 +208,24 @@ impl Capture {
         self.key.store(true, SeqCst);
     }
 
+    pub fn volume(&self, v: f32) {
+        let p = self.parts.clone();
+        self.queue.exec_async(move || unsafe { p.sound.setVolume(v) });
+    }
+
     pub fn connected(&self) -> bool {
         unsafe { self.parts.device.isConnected() }
     }
 }
 
-fn build(device: Retained<AVCaptureDevice>, out: UnboundedSender<Frame>, key: Arc<AtomicBool>) -> Result<Parts> {
+fn build(device: Retained<AVCaptureDevice>, rate: i32, out: UnboundedSender<Frame>, key: Arc<AtomicBool>) -> Result<Parts> {
     unsafe {
         let input = AVCaptureDeviceInput::deviceInputWithDevice_error(&device).map_err(|e| err(format!("เปิดภาพสดไม่ได้: {}", e.localizedDescription())))?;
         let output = AVCaptureVideoDataOutput::new();
         output.setAlwaysDiscardsLateVideoFrames(true);
         let nv12: Retained<AnyObject> = NSNumber::new_u32(four(b"420v")).into_super().into_super().into_super();
         output.setVideoSettings(Some(&NSDictionary::from_retained_objects(&[&*NSString::from_str("PixelFormatType")], &[nv12])));
-        let this = Taker::alloc().set_ivars(Ivars { encoder: RefCell::default(), out, key });
+        let this = Taker::alloc().set_ivars(Ivars { encoder: RefCell::default(), out, key, rate });
         let taker: Retained<Taker> = msg_send![super(this), init];
         let frames = DispatchQueue::new("com.krajok.frames", None);
         output.setSampleBufferDelegate_queue(Some(ProtocolObject::from_ref(&*taker)), Some(&frames));
@@ -233,6 +240,6 @@ fn build(device: Retained<AVCaptureDevice>, out: UnboundedSender<Frame>, key: Ar
         sound.setVolume(1.0);
         if ok && session.canAddOutput(&sound) { session.addOutput(&sound) }
         session.commitConfiguration();
-        if ok { Ok(Parts { session, output, device, _taker: taker }) } else { Err(err("เปิดภาพสดผ่านสายไม่ได้")) }
+        if ok { Ok(Parts { session, output, device, sound, _taker: taker }) } else { Err(err("เปิดภาพสดผ่านสายไม่ได้")) }
     }
 }
