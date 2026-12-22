@@ -3,6 +3,7 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Pads } from './pad.js';
 import { pointerOf, stateOf, PROVIDERS } from './pointer.js';
+import { FINISHES, BACKS, roomOf, dress, framed } from './frame.js';
 
 const $ = id => document.getElementById(id), host = window.host, mac = host.platform === 'darwin';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -222,7 +223,7 @@ function enter() {
   document.body.className = 'live';
   $('wait').hidden = screen.first;
   input.on = true; host.live(true);
-  if (screen.w) host.fit(screen.w, screen.h, sideOf(screen.w, screen.h));
+  if (screen.w) host.fit(screen.w, screen.h, sideOf(screen.w, screen.h), false, roomNow(screen.w, screen.h));
   showCaps();
   if (isDroid()) { $('bt').hidden = true; const d = live.input; live.input = null; takeInput(d); }
   else if (!live.caps.touch && btHere) {
@@ -319,19 +320,27 @@ window.addEventListener('focus', async () => {
 
 let zoom = 1, shape = 0;
 const viewMode = () => (root.contains('mini') ? 'fit' : set.view || (set.quality?.profile ? 'fit' : 'auto')); // a small picture should not shrink the view
+// the frame shows when the whole picture is in the window: not when it is zoomed, at its real size, or floating
+const framing = () => !!FINISHES[set.bezel] && !!screen.w && zoom === 1 && viewMode() !== 'orig' && !root.contains('mini');
+const roomNow = (w, h) => (framing() ? roomOf(w, h, !isDroid()) : null);
 function layoutView() {
-  const c = $('screen'), box = $('stageBox'), { w, h } = screen, mode = viewMode();
+  const c = $('screen'), box = $('stageBox'), { w, h } = screen, mode = viewMode(), on = framing();
   let k = 0;
-  if (w && (mode !== 'auto' || zoom !== 1)) {
+  if (on) { // the picture leaves room for its frame
+    const r = roomOf(w, h, !isDroid()), W = Math.min((box.offsetWidth - 2 * r.m) / (1 + r.ax), (box.offsetHeight - 2 * r.m) / (h / w + r.ay));
+    k = Math.max(.01, Math.min(W / w, mode === 'auto' ? 1 : Infinity));
+  } else if (w && (mode !== 'auto' || zoom !== 1)) {
     const all = Math.min(box.offsetWidth / w, box.offsetHeight / h);
     k = (mode === 'orig' ? 1 / devicePixelRatio : mode === 'fit' ? all : Math.min(1, all)) * zoom;
   }
   Object.assign(c.style, k ? { width: w * k + 'px', height: h * k + 'px', maxWidth: 'none', maxHeight: 'none' } : { width: '', height: '', maxWidth: '', maxHeight: '' });
-  box.classList.toggle('pan', k > 0 && (w * k > box.offsetWidth + 1 || h * k > box.offsetHeight + 1));
+  box.classList.toggle('pan', !on && k > 0 && (w * k > box.offsetWidth + 1 || h * k > box.offsetHeight + 1));
+  dress(c, $('bezel'), $('cut'), on && live ? set.bezel : null, !isDroid());
+  placeToast();
   placeKeys();
 }
 function setZoom(z) { zoom = Math.min(4, Math.max(1, Math.round(z * 100) / 100)); layoutView(); $('vZoom').value = zoom; $('vZoomOut').textContent = Math.round(zoom * 100) + '%'; }
-const refit = anew => { if (live && screen.w) return host.fit(screen.w, screen.h, sideOf(screen.w, screen.h), anew); };
+const refit = anew => { if (live && screen.w) return host.fit(screen.w, screen.h, sideOf(screen.w, screen.h), anew, roomNow(screen.w, screen.h)); };
 async function mini(on = !root.contains('mini')) {
   if (on && !live) return;
   if (on) btShow(false);
@@ -357,7 +366,7 @@ function viewOpen() {
   $('vSoundRow').hidden = !live?.caps.audio; $('vSound').checked = !!live?.stream?.audio;
   $('vVolumeRow').hidden = !hasSound(); $('vVolume').value = set.volume ?? 1;
   $('vClipRow').hidden = !live?.caps.clip; $('vClip').checked = !!set.clip;
-  $('vFit').value = set.view || ''; $('vPinned').checked = !!set.pinned; $('vBar').checked = !root.contains('nobar');
+  $('vFit').value = set.view || ''; $('vPinned').checked = !!set.pinned; $('vBezel').value = set.bezel || ''; $('vShotBg').value = set.shotBg || ''; $('vBar').checked = !root.contains('nobar');
   setZoom(zoom); viewInfo(); input.release();
   $('view').onclose = () => { if (live) $('screen').focus(); };
   if (!$('view').open) $('view').showModal();
@@ -384,6 +393,10 @@ $('vFit').onchange = () => { host.set('view', set.view = $('vFit').value); setZo
 $('vZoom').oninput = () => setZoom(+$('vZoom').value);
 $('vPinned').onchange = () => host.set('pinned', set.pinned = $('vPinned').checked);
 $('vBar').onchange = () => hideBar(!$('vBar').checked);
+for (const [k, f] of Object.entries(FINISHES)) $('vBezel').append(el('option', { value: k, textContent: f.name }));
+for (const [k, f] of Object.entries(BACKS)) $('vShotBg').append(el('option', { value: k, textContent: 'มีกรอบ ' + f.name }));
+$('vBezel').onchange = () => { host.set('bezel', set.bezel = $('vBezel').value); layoutView(); refit(); };
+$('vShotBg').onchange = () => host.set('shotBg', set.shotBg = $('vShotBg').value);
 $('vRefit').onclick = () => { setZoom(1); refit(true); };
 $('vMini').onclick = () => { $('view').close(); mini(true); };
 $('vTile').onclick = () => { $('view').close(); tile(); };
@@ -444,7 +457,7 @@ const screen = new Screen($('screen'), {
   onSize: (w, h) => {
     input.release();
     const was = shape; shape = w / h; // another resolution of the same picture leaves the window as it is
-    if (document.body.className === 'live' && Math.abs(shape / was - 1) > .02) host.fit(w, h, sideOf(w, h));
+    if (document.body.className === 'live' && Math.abs(shape / was - 1) > .02) host.fit(w, h, sideOf(w, h), false, roomNow(w, h));
     if (rec) stopRec().then(startRec); // one file cannot change shape
     layoutView(); reshape();
   },
@@ -581,7 +594,7 @@ function btStop() {
 function btShow(on) {
   if ($('bt').hidden === !on) return;
   $('bt').hidden = !on;
-  if (screen.w && document.body.className === 'live') host.fit(screen.w, screen.h, sideOf(screen.w, screen.h));
+  if (screen.w && document.body.className === 'live') host.fit(screen.w, screen.h, sideOf(screen.w, screen.h), false, roomNow(screen.w, screen.h));
 }
 function btOpen() {
   if (!live || live.caps.touch) return toast('เครื่องนี้แตะผ่านสายได้อยู่แล้ว ไม่ต้องใช้ Bluetooth');
@@ -668,14 +681,15 @@ function btFail(e) { btPanel('ทดสอบจุดชี้ไม่สำ�
 let rec = null;
 async function shot() {
   if (!screen.first) return;
-  const b = await new Promise(r => $('screen').toBlob(r, 'image/png'));
-  const small = thumb(), f = await host.png(await b.arrayBuffer());
+  const pic = set.shotBg ? framed($('screen'), set.bezel || 'black', set.shotBg, !isDroid()) : $('screen'); // in its frame, on a background
+  const b = await new Promise(r => pic.toBlob(r, 'image/png'));
+  const small = thumb(pic), f = await host.png(await b.arrayBuffer());
   card(f, small, b);
 }
 
 // What was just captured: a small picture to drag into another program, or to click for a closer look.
-function thumb() {
-  const s = $('screen'), k = Math.min(1, 160 / Math.max(s.width, s.height)), c = el('canvas', { width: Math.max(1, Math.round(s.width * k)), height: Math.max(1, Math.round(s.height * k)) });
+function thumb(s = $('screen')) {
+  const k = Math.min(1, 160 / Math.max(s.width, s.height)), c = el('canvas', { width: Math.max(1, Math.round(s.width * k)), height: Math.max(1, Math.round(s.height * k)) });
   c.getContext('2d').drawImage(s, 0, 0, c.width, c.height);
   return c.toDataURL('image/png');
 }
@@ -860,9 +874,15 @@ new ResizeObserver(() => layoutView()).observe($('stageBox'));
 // ---- dialogs ----
 
 let toastT;
+function placeToast() { // over the phone, not over the toolbar; again whenever the window changes
+  const box = $('toast'), r = live ? $('stageBox').getBoundingClientRect() : null, ok = r?.width > 0;
+  box.style.left = ok ? `${r.left + r.width / 2}px` : ''; box.style.setProperty('--w', ok ? `${r.width}px` : '100vw');
+}
 function toast(t, act, ms = 4500) {
-  $('toast').replaceChildren(el('span', { textContent: t }), ...(act ? [el('button', { textContent: act[0], onclick: act[1] })] : []));
-  $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms);
+  const box = $('toast'), hide = () => box.classList.remove('on');
+  const x = el('button', { className: 'x', title: 'ปิด', ariaLabel: 'ปิด', onclick: hide }); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  box.replaceChildren(el('span', { textContent: t }), ...(act ? [el('button', { textContent: act[0], onclick: () => { hide(); act[1](); } })] : []), x);
+  placeToast(); box.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms);
 }
 function ask(id, ok) {
   const d = $(id); input.uncapture();
@@ -879,7 +899,7 @@ async function openSettings() {
   if (document.querySelector('dialog[open]')) return;
   input.uncapture();
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sPinned').checked = !!set.pinned; $('sAgain').checked = !!set.reconnect; $('sBare').checked = !!set.borderless; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sPinned').checked = !!set.pinned; $('sAgain').checked = !!set.reconnect; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);
@@ -929,6 +949,7 @@ $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; };
 $('sPinned').onchange = e => put('pinned', e.target.checked);
 $('sAgain').onchange = e => put('reconnect', e.target.checked);
 $('sBare').onchange = e => put('borderless', e.target.checked);
+$('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
 $('sAi').onchange = e => { put('ai', e.target.checked); aiSays(); };
 for (const r of document.querySelectorAll('[name=source]')) r.onchange = () => { put('source', r.value); sourceSays(); if (live && !isDroid()) $('ctlSays').textContent = 'ใช้ทางรับภาพใหม่เมื่อเชื่อมต่อครั้งถัดไป'; };
 $('sBt').onclick = () => { $('settings').close(); btOpen(); };
@@ -1074,7 +1095,9 @@ $('appInstall').onclick = async () => {
 host.onCoreRestart(open);
 host.onCaptureLost(() => input.uncapture());
 host.onPhones(p => { elsewhere = p; if (!live) refresh(); });
-host.onSettings(s => { set = s; layout = s.layout || []; }); // changed in another window
+let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
+function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
+host.onSettings(s => { set = s; layout = s.layout || []; glassSays(); layoutView(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
 elsewhere = await host.phones();
@@ -1083,6 +1106,7 @@ set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
 if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
 root.toggle('nobar', !!set.nobar);
+glassy = await host.glassy(); $('glassRow').hidden = !glassy; glassSays(); clear.onchange = glassSays;
 $('againStop').onclick = stopAgain;
 hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
 open();

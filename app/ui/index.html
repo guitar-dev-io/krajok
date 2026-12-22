@@ -28,8 +28,10 @@
 
 <div id="live">
   <div id="stageBox">
+    <div id="bezel" hidden></div>
     <canvas id="screen" tabindex="0" aria-label="หน้าจอมือถือ"></canvas>
     <div id="keymap" hidden></div>
+    <div id="cut" hidden></div>
     <div id="shots" aria-live="polite"></div>
     <div id="ai" hidden role="status"><span>AI กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
     <p id="wait">กำลังรอภาพ</p>
@@ -87,6 +89,7 @@
     <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
     <label class="row"><span>ให้หน้าต่างอยู่บนสุดเสมอ</span><input type="checkbox" id="sPinned"></label>
     <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
+    <label class="row" id="glassRow" hidden><span>หน้าต่างแบบกระจก มองเห็นพื้นหลังจางๆ</span><input type="checkbox" id="sGlass"></label>
     <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
   </section>
   <section>
@@ -127,6 +130,8 @@
   <label class="row"><span>ซูม</span><input type="range" id="vZoom" min="1" max="4" step="0.05"><output id="vZoomOut"></output></label>
   <label class="row"><span>อยู่บนสุดเสมอ</span><input type="checkbox" id="vPinned"></label>
   <label class="row"><span>แสดงแถบควบคุม</span><input type="checkbox" id="vBar"></label>
+  <label class="row"><span>กรอบเครื่อง</span><select id="vBezel"><option value="">ไม่มี</option></select></label>
+  <label class="row"><span>ภาพหน้าจอ</span><select id="vShotBg"><option value="">ภาพจอล้วน</option></select></label>
   <div class="acts"><button type="button" id="vRefit">พอดีกับภาพ</button><button type="button" id="vMini">หน้าต่างลอย</button><button type="button" id="vTile">จัดเรียงทุกเครื่อง</button><button type="button" id="vDiag">ตรวจการเชื่อมต่อ</button></div>
   <menu><button class="main" value="ok">เสร็จ</button></menu>
 </form></dialog>

@@ -6,6 +6,13 @@ const path = require('path');
 const ai = require('./ai.js'), args = require('./args.js');
 
 const mac = process.platform === 'darwin', win32 = process.platform === 'win32';
+// glass: the desktop shows through the window, blurred by the system (vibrancy on a Mac, acrylic on Windows 11)
+const glassy = mac || (win32 && +require('os').release().split('.')[2] >= 22621), glassOn = () => glassy && settings.glass !== false;
+const SOLID = '#151a1b', glassOf = on => (!on ? {} : mac ? { vibrancy: 'under-window', visualEffectState: 'active' } : { backgroundMaterial: 'acrylic' });
+function glass(win, on = glassOn()) {
+  if (mac) win.setVibrancy(on ? 'under-window' : null, { animationDuration: 120 }); else if (glassy) win.setBackgroundMaterial(on ? 'acrylic' : 'none');
+  win.setBackgroundColor(on ? '#00000000' : SOLID);
+}
 if (process.env.KRAJOK_USERDATA) app.setPath('userData', process.env.KRAJOK_USERDATA);
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
 let launch = args.parse(process.argv.slice(1)); // ways of input for this run; the settings stay as they are
@@ -57,7 +64,7 @@ function createWindow(given = launch) {
   const win = new BrowserWindow({
     width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Krajok',
     ...(last ? { x: last.x + 40, y: last.y + 40 } : {}),
-    backgroundColor: '#151a1b', autoHideMenuBar: true, frame: !bare,
+    backgroundColor: glassOn() ? '#00000000' : SOLID, ...glassOf(glassOn()), autoHideMenuBar: true, frame: !bare,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
   const v = { win, n, phone: null, live: false, launch: given, mouse: false, shape: '', side: 0, byUs: 0, mini: null, bare };
@@ -167,7 +174,7 @@ hv('launch', v => v.launch);
 /** What was chosen in the settings goes before what the command line said about the same thing. */
 const chosen = (k, { mouse, keyboard, pointer }) => ({ ...(k === 'input' ? { pointer } : { mouse, keyboard }), bad: [] });
 h('settings', () => settings);
-hv('set', (w, k, v) => { if (k === 'places') return; settings[k] = v; save(); tell('settings', settings, w); if (k === 'input' || k === 'pointer') w.launch = launch = chosen(k, w.launch); if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) if (!o.mini) o.win.setAlwaysOnTop(!!v); });
+hv('set', (w, k, v) => { if (k === 'places') return; settings[k] = v; save(); tell('settings', settings, w); if (k === 'input' || k === 'pointer') w.launch = launch = chosen(k, w.launch); if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) if (!o.mini) o.win.setAlwaysOnTop(!!v); if (k === 'glass') for (const o of views) glass(o.win); });
 h('copy', t => { if (typeof t === 'string') clipboard.writeText(t); });
 h('paste', () => clipboard.readText());
 hv('png', (v, data) => { const f = fresh(outDir('pictures'), called(v) + ' ' + stamp(), 'png'); fs.writeFileSync(f, Buffer.from(data)); made.add(f); return f; });
@@ -203,7 +210,7 @@ hv('fullscreen', ({ win }, on) => win.setFullScreen(on ?? !win.isFullScreen()));
 hv('live', (v, on) => { v.live = !!on; awake(); });
 // Fits the window around a w×h picture plus `side` px of toolbar; without a picture, the home size.
 // The place that this phone's window had before goes first, unless `anew` asks for the picture's own size.
-hv('fit', (v, w, h, side, anew) => {
+hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the picture takes, see frame.js
   const { win } = v;
   v.side = side || 0; v.shape = w && h ? (w > h ? 'wide' : 'tall') : '';
   if (v.mini) return w && h && small(v, w, h);
@@ -218,8 +225,8 @@ hv('fit', (v, w, h, side, anew) => {
   if (w && h) {
     const f = win.getContentBounds(), dw = b.width - f.width, dh = b.height - f.height;
     const maxW = area.width * .92 - dw - side, maxH = area.height * .9 - dh;
-    const k = Math.min(maxW / w, maxH / h, 1);
-    cw = Math.round(w * k) + side + dw; ch = Math.round(h * k) + dh;
+    const r = room || { ax: 0, ay: 0, m: 0 }, k = Math.min((maxW - 2 * r.m) / (w * (1 + r.ax)), (maxH - 2 * r.m) / (h + r.ay * w), 1);
+    cw = Math.round(w * k * (1 + r.ax) + 2 * r.m) + side + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + dh;
   }
   const x = Math.round(b.x + (b.width - cw) / 2), y = Math.round(b.y + (b.height - ch) / 2);
   put(v, {
@@ -325,6 +332,7 @@ h('tile', tile);
 hv('minimize', ({ win }) => win.minimize());
 hv('close', ({ win }) => win.close());
 hv('bare', v => v.bare);
+hv('glassy', () => glassy);
 
 app.on('second-instance', (_e, _argv, _dir, d) => { const l = d?.launch; createWindow(l && (l.mouse || l.keyboard || l.pointer || l.bad.length) ? l : launch); });
 app.whenReady().then(() => {
