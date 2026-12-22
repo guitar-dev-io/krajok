@@ -11,13 +11,15 @@ use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufRea
 pub(crate) mod pad;
 
 const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
-pub const VERSION: &str = "5.1"; // the server refuses any other
+pub const VERSION: &str = "5.2"; // the server refuses any other
 const PATH: &str = "/data/local/tmp/krajok-server.jar";
 /// App Mode: a display of its own, as large as the phone's (within max_size), without the phone's bars and home screen;
 /// what is on it ends with it, and the app goes on running.
 /// It takes the shape of its window (flex_display, RESIZE_DISPLAY), and Android's keyboard shows on it, not on the phone's own screen.
-fn app_display(size: Option<(u32, u32)>) -> String {
-    let size = size.map(|(w, h)| format!("{w}x{h}")).unwrap_or_default();
+/// `dpi`: the phone's own, as much smaller as the display is than its screen, so the app has the room it has on the phone
+/// (with a size alone the server takes 160, and everything is small).
+fn app_display(size: Option<(u32, u32)>, dpi: u32) -> String {
+    let size = size.map(|(w, h)| if dpi > 0 { format!("{w}x{h}/{dpi}") } else { format!("{w}x{h}") }).unwrap_or_default();
     format!(" new_display={size} vd_system_decorations=false vd_destroy_content=true flex_display=true display_ime_policy=local")
 }
 /// A flex display is the picture: each side is cut to max_size, not made smaller. So it is the phone's shape made to fit, upright
@@ -58,7 +60,14 @@ pub struct Want {
     pub audio: bool,
     /// the phone tells when something is copied
     pub clip: bool,
+    /// the sound plays on the phone too (audio_dup, Android 13 and later): what apps let be captured
+    pub dup: bool,
+    /// the picture keeps one orientation when the phone turns (capture_orientation): 0 turns with it, 1 as it was at the start,
+    /// 2 to 5 upright, 90°, 180° and 270°
+    pub lock: u8,
 }
+
+const LOCKS: [&str; 6] = ["", "@", "@0", "@90", "@180", "@270"];
 
 /// What the phone does with its screen and power while Kajok shows it: scrcpy's own options, which its server
 /// puts back as they were when it ends. The default is what Kajok always did: awake while charging, the screen turned on.
@@ -77,10 +86,12 @@ pub struct Power {
     pub dark: bool,
     /// the phone goes to sleep when this ends: the window asks for it only for the last one of the phone
     pub sleep: bool,
+    /// the phone shows where it is touched (show_touches), for those who watch
+    pub touches: bool,
 }
 
 impl Default for Power {
-    fn default() -> Self { Self { awake: true, active: false, wake: true, timeout: 0, dark: false, sleep: false } }
+    fn default() -> Self { Self { awake: true, active: false, wake: true, timeout: 0, dark: false, sleep: false, touches: false } }
 }
 
 impl Power {
@@ -91,6 +102,7 @@ impl Power {
         if self.active { s += " keep_active=true" }
         if !self.wake { s += " power_on=false" }
         if self.timeout > 0 { s += &format!(" screen_off_timeout={}", self.timeout.min(86_400) as u64 * 1000) }
+        if self.touches { s += " show_touches=true" }
         s
     }
 }
@@ -99,6 +111,7 @@ impl Power {
 fn settled(p: &Power, r: &str) -> bool {
     let l: Vec<&str> = r.lines().map(str::trim).collect();
     (!p.awake || l.first().is_some_and(|v| !v.is_empty() && *v != "0")) && (p.timeout == 0 || l.get(1) == Some(&(p.timeout.min(86_400) as u64 * 1000).to_string().as_str()))
+        && (!p.touches || l.get(2) == Some(&"1"))
 }
 
 impl Want {
@@ -120,6 +133,8 @@ impl Want {
         format!("scid={scid:08x} log_level=info tunnel_forward=true audio={}{} video_codec={} max_size={max} max_fps={fps} \
             video_bit_rate={rate} stay_awake=true clipboard_autosync={}", self.audio, if self.audio { " audio_codec=opus" } else { "" },
             if self.hevc { "h265" } else { "h264" }, self.clip)
+            + if self.audio && self.dup { " audio_source=playback audio_dup=true" } else { "" }
+            + &LOCKS.get(self.lock as usize).filter(|l| !l.is_empty()).map(|l| format!(" capture_orientation={l}")).unwrap_or_default()
     }
 
     /// What to try, best first: the last one is what every phone took before.
@@ -139,10 +154,12 @@ struct About {
     version: String,
     sdk: u32,
     screen: (u32, u32),
+    /// dots per inch of the screen as it is set (wm density); 0 where it did not tell
+    density: u32,
     uhid: bool,
 }
 
-const ABOUT: &str = "getprop ro.build.version.release; getprop ro.build.version.sdk; wm size; [ -w /dev/uhid ] && echo uhid";
+const ABOUT: &str = "getprop ro.build.version.release; getprop ro.build.version.sdk; wm size; wm density; [ -w /dev/uhid ] && echo uhid";
 
 fn about(s: &str) -> About {
     let l: Vec<&str> = s.lines().map(str::trim).collect();
@@ -151,7 +168,8 @@ fn about(s: &str) -> About {
         let (w, h) = l.strip_prefix("Override size:").or_else(|| l.strip_prefix("Physical size:"))?.trim().split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
     }).unwrap_or_default();
-    About { name: String::new(), version: l.first().copied().unwrap_or_default().into(), sdk: l.get(1).and_then(|v| v.parse().ok()).unwrap_or(0), screen, uhid: l.contains(&"uhid") }
+    let density = l.iter().rev().find_map(|l| l.strip_prefix("Override density:").or_else(|| l.strip_prefix("Physical density:"))?.trim().parse().ok()).unwrap_or(0);
+    About { name: String::new(), version: l.first().copied().unwrap_or_default().into(), sdk: l.get(1).and_then(|v| v.parse().ok()).unwrap_or(0), screen, density, uhid: l.contains(&"uhid") }
 }
 
 // ---- finding phones ----
@@ -480,7 +498,11 @@ impl Droid {
 
     async fn stream(hub: &Arc<Hub>, serial: &str, want: Want, about: &About, window_app: Option<String>, power: Power) -> Result<(Self, Arc<Notify>)> {
         let scid = uuid::Uuid::new_v4().as_u128() as u32 & 0x7fff_ffff;
-        let cmd = server(&(want.args(scid, about.screen) + &power.args() + &if window_app.is_some() { app_display(fit_display(about.screen.0.min(about.screen.1), about.screen.0.max(about.screen.1), want.max_side(about.screen))) } else { String::new() }));
+        let cmd = server(&(want.args(scid, about.screen) + &power.args() + &if window_app.is_some() {
+            let short = about.screen.0.min(about.screen.1);
+            let fit = fit_display(short, about.screen.0.max(about.screen.1), want.max_side(about.screen));
+            app_display(fit, fit.map_or(0, |(w, _)| (about.density as u64 * w as u64 / short.max(1) as u64) as u32))
+        } else { String::new() }));
         let out = adb::open(serial, &format!("exec:{cmd} 2>&1")).await?;
         let last = Arc::new(Mutex::new(String::new()));
         let denied = Arc::new(Notify::new());
@@ -757,7 +779,7 @@ impl Droid {
             // the screen and power through scrcpy's server: its options at the start, and SET_DISPLAY_POWER
             "power": true, "resize": own,
             "stream": true, "touch": true, "multi": true, "keys": true, "buttons": !own, "back": true, "clipboard": true, "launch": !own,
-            "quality": true, "audio": self.about.sdk >= 30 && !own, "pad": self.about.uhid && !own, "clip": true,
+            "quality": true, "audio": self.about.sdk >= 30 && !own, "dup": self.about.sdk >= 33 && !own, "lock": true, "pad": self.about.uhid && !own, "clip": true,
             // App Mode: Android 10 and later make a display for one app (scrcpy's new_display)
             "window": self.about.sdk >= 29 && !own } })
     }
@@ -793,7 +815,7 @@ impl Droid {
     pub async fn power(&self, what: &str, on: bool) -> Result<Value> {
         match what {
             "check" => {
-                let r = self.dump("settings get global stay_on_while_plugged_in; settings get system screen_off_timeout").await.unwrap_or_default();
+                let r = self.dump("settings get global stay_on_while_plugged_in; settings get system screen_off_timeout; settings get system show_touches").await.unwrap_or_default();
                 return Ok(json!({ "settled": settled(&self.power, &r) }));
             }
             "screen" => self.screen(on)?,
@@ -1246,8 +1268,9 @@ mod tests {
         assert_eq!(display_of("[server] INFO: Device: [Xiaomi]"), None);
         assert!(has_task("Display #229 (activities from top to bottom):\n  * Task{ac63b41 #28673 type=standard"));
         assert!(!has_task("Display #229 (activities from top to bottom):\nDisplay #0 (activities from top to bottom):"));
-        assert_eq!(app_display(fit_display(1200, 2608, 1920)), " new_display=880x1920 vd_system_decorations=false vd_destroy_content=true flex_display=true display_ime_policy=local");
-        assert!(app_display(fit_display(0, 0, 1920)).starts_with(" new_display= "));
+        assert_eq!(app_display(fit_display(1200, 2608, 1920), 352), " new_display=880x1920/352 vd_system_decorations=false vd_destroy_content=true flex_display=true display_ime_policy=local");
+        assert!(app_display(fit_display(0, 0, 1920), 0).starts_with(" new_display= "));
+        assert!(app_display(Some((880, 1920)), 0).starts_with(" new_display=880x1920 "));
         assert_eq!(fit_display(2560, 1920, 1920), Some((1920, 1440)));
         assert_eq!(fit_display(1000, 600, 1920), Some((1000, 600)), "within it: as asked");
     }
@@ -1255,8 +1278,9 @@ mod tests {
     #[test]
     fn power_as_scrcpy_reads_it() {
         assert_eq!(Power::default().args(), "", "nothing more for what Kajok always did");
-        assert_eq!(Power { awake: false, active: true, wake: false, timeout: 300, dark: true, sleep: true }.args(),
-            " stay_awake=false keep_active=true power_on=false screen_off_timeout=300000");
+        assert_eq!(Power { awake: false, active: true, wake: false, timeout: 300, dark: true, sleep: true, touches: true }.args(),
+            " stay_awake=false keep_active=true power_on=false screen_off_timeout=300000 show_touches=true");
+        assert!(settled(&Power { touches: true, ..Power::default() }, "7\n60000\n1") && !settled(&Power { touches: true, ..Power::default() }, "7\n60000\n0"));
         let p: Power = serde_json::from_str("{}").unwrap();
         assert_eq!(p, Power::default());
         assert!(settled(&p, "7\n60000\n") && !settled(&p, "0\n60000\n") && settled(&Power { awake: false, ..p }, "0\n60000"));
@@ -1272,7 +1296,9 @@ mod tests {
 
     #[test]
     fn chosen_stream() {
-        let w = Want { size: 720, fps: 60, mbps: 4.0, hevc: true, audio: true, clip: true };
+        let w = Want { size: 720, fps: 60, mbps: 4.0, hevc: true, audio: true, clip: true, ..Want::default() };
+        assert!(Want { audio: true, dup: true, lock: 3, ..Want::default() }.args(1, (0, 0)).ends_with(" audio_source=playback audio_dup=true capture_orientation=@90"));
+        assert!(!Want { audio: false, dup: true, lock: 9, ..Want::default() }.args(1, (0, 0)).contains("audio_dup"), "no sound, nothing to play twice");
         let a = w.args(1, (2400, 1080));
         for s in ["max_size=1600 ", "max_fps=60 ", "video_bit_rate=4000000 ", "video_codec=h265 ", "audio=true ", "clipboard_autosync=true"] { assert!(a.contains(s), "{s} in {a}") }
         assert!(w.args(1, (0, 0)).contains("max_size=1280 "));
@@ -1284,6 +1310,7 @@ mod tests {
     #[test]
     fn facts() {
         assert_eq!(about("14\n34\nPhysical size: 1440x3200\nOverride size: 1080x2400\nuhid\n"), About { version: "14".into(), sdk: 34, screen: (1080, 2400), uhid: true, ..About::default() });
+        assert_eq!(about("17\n37\nPhysical size: 1200x2608\nPhysical density: 560\nOverride density: 480\n").density, 480);
         assert_eq!(about("16\n"), About { version: "16".into(), ..About::default() });
     }
 

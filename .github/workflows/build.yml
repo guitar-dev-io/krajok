@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  SCRCPY: '5.1' # must match VERSION in core/src/android.rs; adb for macOS comes from its archives
+  SCRCPY: '5.2' # must match VERSION in core/src/android.rs; adb for macOS comes from its archives
   CARGO_TERM_COLOR: always
 
 jobs:

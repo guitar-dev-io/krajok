@@ -20,7 +20,7 @@ export class Input {
     this.keys = new Set();   // HID usages held
     this.held = new Map();   // game control -> finger id
     this.real = new Map();   // pointer id of a touch screen -> finger id
-    this.on = false; this.game = null; this.editing = false;
+    this.on = false; this.still = false; this.game = null; this.editing = false;
     cv.addEventListener('pointerdown', e => this.down(e));
     cv.addEventListener('pointermove', e => this.move(e));
     cv.addEventListener('pointerup', e => this.up(e));
@@ -45,6 +45,9 @@ export class Input {
   }
 
   get locked() { return document.pointerLockElement === this.cv; }
+  /** Taking input: with a phone open, and not only to be watched (view only). */
+  get on() { return this.live && !this.still; }
+  set on(v) { this.live = v; }
 
   /** The place under the mouse on the shown picture; null beside the picture. `held`: a finger that is down stays at the edge. */
   at(e, held) { return place(this.cv.getBoundingClientRect(), this.screen.w, this.screen.h, e.clientX, e.clientY, held); }

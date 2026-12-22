@@ -690,5 +690,17 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["เปลี่ยนขนาดจอของแอป", "Resizing the app's display"],
 ["แอปโปรด: เปิดได้จากหน้าแรกและรายการนี้", "Favourite: opens from the home screen and this list"],
 ["แอปโปรด", "Favourite"],
-["เปิดในหน้าต่างแยก", "Open in a window of its own"]
+["เปิดในหน้าต่างแยก", "Open in a window of its own"],
+["แสดงจุดที่แตะบนมือถือ สำหรับสอนหรือนำเสนอ", "Show touches on the phone, to teach or present"],
+["ให้เสียงออกที่มือถือด้วย (Android 13 ขึ้นไป บางแอปไม่ส่งเสียงให้)", "Play the sound on the phone too (Android 13 and later; some apps keep their sound to themselves)"],
+["แนวภาพเมื่อหมุนมือถือ", "When the phone turns"],
+["หมุนตามมือถือ", "The picture turns with it"],
+["ล็อกแนวตอนเริ่ม", "Keep the orientation it starts in"],
+["ล็อกแนวตั้ง", "Keep it upright"],
+["ล็อกแนวนอน (หมุนขวา)", "Keep it landscape (turned right)"],
+["ล็อกแนวนอน (หมุนซ้าย)", "Keep it landscape (turned left)"],
+["ดูอย่างเดียว ไม่ควบคุม", "View only, no control"],
+["ดูอย่างเดียว คลิกและพิมพ์จะไม่ถึงมือถือ ปุ่มบนแถบยังใช้ได้", "View only: clicks and typing do not reach the phone; the bar's buttons still work"],
+["ควบคุมได้ตามเดิม", "In control again"]
 ];
+

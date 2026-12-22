@@ -36,9 +36,16 @@ const until = async (f, what, ms = 8000) => { for (const t = Date.now(); Date.no
   await click(a, 'b-gear'); await a.waitForSelector('#settings[open] #sPower:not([hidden])');
   assert.equal(await a.textContent('#powerSays'), ''); assert(await a.isChecked('#pAwake') && !await a.isChecked('#pActive') && await a.isChecked('#gRestore'));
   await a.check('#pActive'); await a.selectOption('#pTimeout', '300');
-  const s2 = await until(() => { const s = servers().at(-1); return s !== s1 && power(s).screen_off_timeout && s; }, 'a stream with the new options');
+  let s2 = await until(() => { const s = servers().at(-1); return s !== s1 && power(s).screen_off_timeout && s; }, 'a stream with the new options');
   assert.deepEqual(power(s2), { stay_awake: 'true', keep_active: 'true', screen_off_timeout: '300000' }); assert(await until(() => ended(s1), 'the old server ends'));
   ok('keep active and a screen timeout: chosen in Settings, the stream starts again with them');
+
+  await a.check('#pTouches'); const s2t = await until(() => { const s = servers().at(-1); return s !== s2 && power(s).show_touches && s; }, 'a stream that shows touches');
+  assert.deepEqual(power(s2t), { stay_awake: 'true', keep_active: 'true', screen_off_timeout: '300000', show_touches: 'true' });
+  await a.uncheck('#pTouches'); const s2b = await until(() => { const s = servers().at(-1); return s !== s2t && s; }, 'touches no more'); assert(!power(s2b).show_touches);
+  await until(() => ended(s2t), 'the stream with touches ends');
+  ok('show touches: chosen in Settings, and put back by the server when it ends');
+  s2 = s2b;
 
   await a.check('#gDark'); await a.evaluate(() => document.getElementById('settings').close()); await wait(300);
   n = log().length; await click(a, 'b-game'); await until(() => displays(s2, n).length, 'dark for the game');

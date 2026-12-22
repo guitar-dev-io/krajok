@@ -123,6 +123,7 @@
     <label class="row"><span>ปิดหน้าจอมือถือเมื่อเริ่ม ยังเห็นภาพและควบคุมได้ <small class="tech">Turn Screen Off</small></span><input type="checkbox" id="pDark"></label>
     <label class="row"><span>ไม่เปิดหน้าจอมือถือเมื่อเริ่ม <small class="tech">No Power On</small></span><input type="checkbox" id="pNoWake"></label>
     <label class="row"><span>ให้มือถือหลับเมื่อปิดหน้าต่างสุดท้ายของเครื่อง <small class="tech">Power Off on Close</small></span><input type="checkbox" id="pSleep"></label>
+    <label class="row"><span>แสดงจุดที่แตะบนมือถือ สำหรับสอนหรือนำเสนอ <small class="tech">Show Touches</small></span><input type="checkbox" id="pTouches"></label>
     <label class="row"><span>จอดับเองหลังไม่ได้ใช้ <small class="tech">Screen Off Timeout</small></span><select id="pTimeout"><option value="0">ตามมือถือ</option><option value="30">30 วินาที</option><option value="60">1 นาที</option><option value="300">5 นาที</option><option value="600">10 นาที</option><option value="1800">30 นาที</option></select></label>
     <h4>ขณะเล่นเกม <small class="tech">Gaming</small></h4>
     <label class="row"><span>ไม่ให้จอดับขณะเล่นเกม <small class="tech">Keep Active</small></span><input type="checkbox" id="gActive"></label>
@@ -181,7 +182,9 @@
   </div>
   <label class="row" id="vSoundRow"><span>ส่งเสียงมือถือมาที่คอมพิวเตอร์</span><input type="checkbox" id="vSound"></label>
   <label class="row" id="vVolumeRow"><span>ระดับเสียง</span><input type="range" id="vVolume" min="0" max="1" step="0.01"></label>
+  <label class="row" id="vDupRow"><span>ให้เสียงออกที่มือถือด้วย (Android 13 ขึ้นไป บางแอปไม่ส่งเสียงให้)</span><input type="checkbox" id="vDup"></label>
   <label class="row" id="vClipRow"><span>ใช้คลิปบอร์ดร่วมกัน (มือถือจะเห็นทุกอย่างที่คัดลอก)</span><input type="checkbox" id="vClip"></label>
+  <label class="row" id="vLockRow"><span>แนวภาพเมื่อหมุนมือถือ</span><select id="vLock"><option value="0">หมุนตามมือถือ</option><option value="1">ล็อกแนวตอนเริ่ม</option><option value="2">ล็อกแนวตั้ง</option><option value="3">ล็อกแนวนอน (หมุนขวา)</option><option value="5">ล็อกแนวนอน (หมุนซ้าย)</option></select></label>
   <h3>หน้าต่าง</h3>
   <label class="row"><span>ขนาดภาพ</span><select id="vFit"><option value="">อัตโนมัติ</option><option value="fit">เต็มพื้นที่หน้าต่าง</option><option value="orig">ขนาดจริง</option></select></label>
   <label class="row"><span>ซูม</span><input type="range" id="vZoom" min="1" max="4" step="0.05"><output id="vZoomOut"></output></label>

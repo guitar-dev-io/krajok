@@ -1,7 +1,7 @@
 //! A mouse and a keyboard that Android's own kernel makes (UHID), so that input needs no permission to
 //! inject events. scrcpy's server opens the devices; the reports come from here.
 //!
-//! The messages, ids and the maps of the mouse and the keyboard are those of scrcpy 5.1, the version of the
+//! The messages, ids and the maps of the mouse and the keyboard are those of scrcpy 5.2, the version of the
 //! server that Krajok carries: app/src/control_msg.c, app/src/hid/hid_mouse.c and hid_keyboard.c.
 //! The third device, for Back, Home and the like, is Krajok's own, and so is the touch screen that can stand in
 //! for the mouse. That one is experimental: it is used only on a phone that says it took it for a touch screen.

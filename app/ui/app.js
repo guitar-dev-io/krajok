@@ -327,7 +327,7 @@ async function leave(why, lost) {
   afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
   for (const d of ['view', 'picture']) if ($(d).open) $(d).close();
-  setGame(false); input.uncapture(); input.on = false; live = null; eased = null; customFrame = draft = null;
+  setGame(false); input.uncapture(); input.on = false; input.still = false; press('still', false); live = null; eased = null; customFrame = draft = null;
   btStop(); stopNotes();
   call('airplay', { on: false }).catch(() => {}); const gone = call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
@@ -347,7 +347,7 @@ let eased = null, noSound = false, switching = null, net = null, slow = 0, hevc 
 /** What to ask the core for. Without a profile it is all zeros, and everything is as it always was. */
 function wanted() {
   const q = set.quality || {}, p = q.profile === 'custom' ? { size: +q.size || 0, fps: +q.fps || 0, mbps: +q.mbps || 0 } : PROFILES[q.profile] || { size: 0, fps: 0, mbps: 0 };
-  return { ...p, ...eased, hevc: !!q.hevc && hevc, audio: !!set.audio && !noSound && Sound.here, clip: !!set.clip };
+  return { ...p, ...eased, hevc: !!q.hevc && hevc, audio: !!set.audio && !noSound && Sound.here, clip: !!set.clip, dup: !!set.audioDup, lock: +set.lock || 0 };
 }
 /** Takes up a changed choice while the picture stays: the phone's server only reads it at its start.
  *  A choice made while a change is on its way is taken up by that one, and what comes back is when both are in. */
@@ -460,6 +460,8 @@ function viewOpen() {
   $('vSoundRow').hidden = !live?.caps.audio; $('vSound').checked = !!live?.stream?.audio;
   $('vVolumeRow').hidden = !hasSound(); $('vVolume').value = set.volume ?? 1;
   $('vClipRow').hidden = !live?.caps.clip; $('vClip').checked = !!set.clip;
+  $('vDupRow').hidden = !live?.caps.dup || !live?.stream?.audio; $('vDup').checked = !!set.audioDup;
+  $('vLockRow').hidden = !live?.caps.lock; $('vLock').value = String(+set.lock || 0);
   $('vFit').value = set.view || ''; $('vSide').value = barSide(); $('vPinned').checked = !!set.pinned; $('vBar').checked = !root.contains('nobar');
   setZoom(zoom); viewInfo(); frameOpen(); input.release();
   $('view').onclose = () => { if (live) $('screen').focus(); };
@@ -480,6 +482,8 @@ for (const id of ['vProfile', 'vSize', 'vFps', 'vMbps', 'vHevc']) $(id).onchange
 $('vAuto').onchange = saveQuality;
 $('vSound').onchange = () => { noSound = false; host.set('audio', set.audio = $('vSound').checked); restream().then(viewOpenAgain); };
 $('vClip').onchange = () => { host.set('clip', set.clip = $('vClip').checked); restream(); };
+$('vDup').onchange = () => { host.set('audioDup', set.audioDup = $('vDup').checked); restream(); };
+$('vLock').onchange = () => { host.set('lock', set.lock = +$('vLock').value); restream(); };
 const viewOpenAgain = () => { if ($('view').open) viewOpen(); };
 $('vVolume').oninput = () => { set.volume = +$('vVolume').value; set.muted = false; applyVolume(); };
 $('vVolume').onchange = () => { host.set('volume', set.volume); host.set('muted', false); };
@@ -966,7 +970,7 @@ const I = {
   bt: '<path d="m5 6 10 8-5 4V2l5 4L5 14"/>',
   list: '<rect x="3" y="3" width="5.5" height="5.5" rx="1.4"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.4"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.4"/><path d="M14.200 11.500v5.500M11.500 14.200H17"/>',
   home: '<circle cx="10" cy="10" r="7.5"/><rect x="7.3" y="7.3" width="5.4" height="5.4" rx="1.2"/>', apps: '<rect x="2.5" y="5" width="8" height="12" rx="1.8"/><path d="M13 4.5h2.7A1.8 1.8 0 0 1 17.5 6.300v8.400a1.8 1.8 0 0 1-1.8 1.800H13"/>',
-  lock: '<path d="M10 2.500v7M6 5a6.7 6.7 0 1 0 8 0"/>', dark: '<rect x="5" y="2.500" width="10" height="15" rx="2"/><path d="M8 7.500a3 3 0 1 0 4 3.800A3.300 3.300 0 0 1 8 7.500z" fill="currentColor"/>',
+  lock: '<path d="M10 2.500v7M6 5a6.7 6.7 0 1 0 8 0"/>', still: '<path d="M2 10s3-5.500 8-5.500S18 10 18 10s-3 5.500-8 5.500S2 10 2 10z"/><circle cx="10" cy="10" r="2.300"/>', dark: '<rect x="5" y="2.500" width="10" height="15" rx="2"/><path d="M8 7.500a3 3 0 1 0 4 3.800A3.300 3.300 0 0 1 8 7.500z" fill="currentColor"/>',
   wake: '<rect x="5" y="2.500" width="10" height="15" rx="2"/><circle cx="10" cy="10" r="2"/><path d="M10 5.500v1M10 13.500v1M6.500 10h1M12.500 10h1"/>', up: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM15 7.500v5M12.5 10h5"/>', down: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM12.5 10h5"/>',
   turn: '<rect x="3" y="8" width="8" height="9.5" rx="1.5"/><path d="M9 3h4a4 4 0 0 1 4 4v3M14.8 8 17 10.3 19.2 8"/>', type: '<rect x="1.8" y="4.5" width="16.4" height="11" rx="2"/><path d="M5 8h.01M8.3 8h.01M11.7 8h.01M15 8h.01M6 12h8"/>',
   sound: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM12.500 7.500a3.500 3.500 0 0 1 0 5M14.800 5a7 7 0 0 1 0 10"/>',
@@ -987,14 +991,14 @@ const bar = [
   ['up', 'เพิ่มเสียง', btn('volumeUp'), null, 'buttons'], ['down', 'ลดเสียง', btn('volumeDown'), null, 'buttons'], ['sound', 'เสียงที่คอมพิวเตอร์', () => toggleSound(), 'KeyX', 'audio'], ['turn', 'หมุนภาพ', () => { input.release(); screen.turn = (screen.turn + 90) % 360; screen.repaint(); }, 'KeyO'], ['view', 'ภาพและหน้าต่าง', () => viewOpen(), 'KeyJ'], 0,
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec() : startRec()), 'KeyR'], 0,
-  ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
+  ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], 0,
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
 ].map(b => b && ({ id: b[0], label: b[1], run: b[2], code: b[3], need: b[4] }));
 function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run(); }
 // What is used all the time stays in the bar; the rest is one click away in “More”, with its keys as before.
 const MAIN = ['back', 'home', 'apps', 0, 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
-const MENU = [['lock', 'dark', 'wake', 'up', 'down', 'sound', 'turn'], ['list', 'notify', 'game', 'edit'], ['bt', 'air'], ['more', 'full', 'gear']];
+const MENU = [['lock', 'dark', 'wake', 'up', 'down', 'sound', 'turn'], ['list', 'notify', 'still', 'game', 'edit'], ['bt', 'air'], ['more', 'full', 'gear']];
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
 const after = () => { if (!document.querySelector('dialog[open]')) $('screen').focus(); };
@@ -1069,6 +1073,12 @@ async function airplay() {
 
 let layout = [], sel = null;
 const nameOf = c => ({ Space: 'Space', Mouse0: 'คลิกซ้าย', Mouse1: 'คลิกกลาง', Mouse2: 'คลิกขวา', ShiftLeft: 'Shift', ControlLeft: 'Ctrl', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] ?? c?.replace(/^Key|^Digit/, '') ?? 'กดคีย์');
+/** View only: the picture, without a click or a key reaching the phone by mistake, as when it is shown to others. The bar's buttons still work. */
+function setStill(on) {
+  input.release(); input.uncapture(); pads.stop();
+  input.still = on; press('still', on);
+  toast(on ? 'ดูอย่างเดียว คลิกและพิมพ์จะไม่ถึงมือถือ ปุ่มบนแถบยังใช้ได้' : 'ควบคุมได้ตามเดิม');
+}
 function setGame(on) {
   if (on && !layout.length) { edit(true); return; }
   const was = !!input.game; input.setGame(on ? layout : null); press('game', on); placeKeys();

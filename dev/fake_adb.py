@@ -1,7 +1,7 @@
 """An adb server with one Android phone behind it, for tests only. usage: fake_adb.py <log> ; prints the port.
-Speaks the smart socket protocol and scrcpy 5.1's sockets: H.264 in its packets, and a log of the control messages."""
+Speaks the smart socket protocol and scrcpy 5.2's sockets: H.264 in its packets, and a log of the control messages."""
 import json, re, socket, struct, subprocess, sys, threading, time
-log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; displays = {}; settings = {'stay': '0', 'timeout': '60000'}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True, touch=True, lit=True)
+log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; displays = {}; settings = {'stay': '0', 'timeout': '60000', 'touches': '0'}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True, touch=True, lit=True)
 phones = {'SER1': 'SER1'}
 notes = []  # (pkg, title, text) in the shade  # serial that adb uses -> the phone's own
 raw = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=864x1920:r=60:d=8 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
@@ -99,7 +99,7 @@ def shell(s, c, me):
         return s.close()
     note('exec', c)
     if 'getprop ro.product' in c: s.sendall(('Xiaomi จำลอง\n25128PNA1G\n16\nXiaomi\n' + (phones.get(me, '') + '\n' if 'ro.serialno' in c else '')).encode())
-    elif 'getprop ro.build' in c: s.sendall(b'16\n36\nPhysical size: 1080x2400\nuhid\n')
+    elif 'getprop ro.build' in c: s.sendall(b'16\n36\nPhysical size: 1080x2400\nPhysical density: 440\nuhid\n')
     elif 'ro.serialno' in c: s.sendall(phones.get(me, '').encode() + b'\n')
     elif 'list_apps' in c: s.sendall(b'[server] INFO: List of apps:\n * Settings                       com.android.settings\n - LINE                           jp.naver.line.android\n')
     elif c.startswith('ps '): s.sendall(b'NAME\njp.naver.line.android\n')
@@ -114,17 +114,17 @@ def shell(s, c, me):
     elif c.startswith('dumpsys activity activities | grep -A1'):
         n = int(re.search(r'Display #(\d+)', c)[1]); d = displays.get(n)
         if d: s.sendall(f'Display #{n} (activities from top to bottom):\n'.encode() + (b'Display #0 (activities from top to bottom):\n' if d['empty'] else b'  * Task{1 #2 type=standard}\n'))
-    elif c.startswith('settings get global stay_on_while_plugged_in'): s.sendall(f"{settings['stay']}\n{settings['timeout']}\n".encode())
+    elif c.startswith('settings get global stay_on_while_plugged_in'): s.sendall(f"{settings['stay']}\n{settings['timeout']}\n{settings['touches']}\n".encode())
     elif 'wlan0' in c: s.sendall(b'3: wlan0\n    inet 192.168.1.77/24 brd x\n')
     elif 'scid=' in c:
-        assert 'Server 5.1 ' in c and 'jar' in files; time.sleep(.5)
+        assert 'Server 5.2 ' in c and 'jar' in files; time.sleep(.5)
         if 'video_codec=h265' in c: s.sendall(b'[server] ERROR: Could not create default video encoder for h265\n'); return s.close()
         scid = re.search('scid=([0-9a-f]{8})', c)[1]
         note('server', scid, 'new_display=' in c, 'vd_system_decorations=false' in c, 'audio=true' in c)  # App Mode: a display of its own
-        opt = dict(re.findall(r' (stay_awake|keep_active|power_on|screen_off_timeout)=(\S+)', c))  # the last of each counts, as in the server
+        opt = dict(re.findall(r' (stay_awake|keep_active|power_on|screen_off_timeout|show_touches|audio_source|audio_dup|capture_orientation)=(\S+)', c))  # the last of each counts, as in the server
         note('power', scid, opt)
         undo = {}  # as scrcpy's CleanUp: what it changed, put back when it ends; nothing if it was so already
-        for k, v in (('stay', '7' if opt.get('stay_awake') == 'true' else None), ('timeout', opt.get('screen_off_timeout'))):
+        for k, v in (('stay', '7' if opt.get('stay_awake') == 'true' else None), ('timeout', opt.get('screen_off_timeout')), ('touches', '1' if opt.get('show_touches') == 'true' else None)):
             if v is not None and settings[k] != v: undo[k] = settings[k]; settings[k] = v
         srv = servers['scrcpy_' + scid] = dict(id=scid, own='new_display=' in c, n=0, ready=threading.Event(), reset=False, land=False, uhid={}, out=s, audio='audio=true' in c, noaudio=False, t0=time.time()); servers['last'] = srv
         s.sendall(b'[server] INFO: Device: [Xiaomi]\n')

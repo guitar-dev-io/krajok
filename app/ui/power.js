@@ -14,7 +14,7 @@ const base = id => (id || '').split('#')[0];
 /** What to ask the core for, at the start of a stream. `sleep` is only for the last window of the phone. */
 export function powerWanted() {
   const p = P(), g = gaming() ? G() : {};
-  return { awake: p.awake !== false || !!g.awake, active: !!p.active || !!g.active, wake: !p.noWake, timeout: +p.timeout || 0, dark: darkWanted, sleep: !!p.sleep && !peers.length };
+  return { awake: p.awake !== false || !!g.awake, active: !!p.active || !!g.active, wake: !p.noWake, timeout: +p.timeout || 0, dark: darkWanted, sleep: !!p.sleep && !peers.length, touches: !!p.touches };
 }
 /** Whether a running stream has to start again for what is chosen now: the server reads these only at its start. */
 export const powerChanged = was => { const { dark: _d, sleep: _s, ...a } = powerWanted(), { dark: _e, sleep: _t, ...b } = was || {}; return JSON.stringify(a) !== JSON.stringify(b); };
@@ -62,7 +62,7 @@ export async function powerPeers(all) {
 
 // ---- settings ----
 
-const IDS = { pAwake: 'awake', pActive: 'active', pDark: 'dark', pNoWake: 'noWake', pSleep: 'sleep' }, GIDS = { gActive: 'active', gAwake: 'awake', gDark: 'dark', gRestore: 'restore' };
+const IDS = { pAwake: 'awake', pActive: 'active', pDark: 'dark', pNoWake: 'noWake', pSleep: 'sleep', pTouches: 'touches' }, GIDS = { gActive: 'active', gAwake: 'awake', gDark: 'dark', gRestore: 'restore' };
 export function powerSays() {
   const p = P(), g = G();
   for (const [id, k] of Object.entries(IDS)) $(id).checked = k === 'awake' ? p.awake !== false : !!p[k];
