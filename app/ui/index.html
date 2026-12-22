@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src ws://127.0.0.1:*">
+<title>Krajok</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="home">
+<main id="home">
+  <header>
+    <h1><span>กระจก</span><i aria-hidden="true">กระจก</i></h1>
+    <p>iPhone และ Android ของคุณ บนจอคอมพิวเตอร์</p>
+  </header>
+  <section id="devices" aria-live="polite"></section>
+  <section id="busy" hidden><div class="scan" aria-hidden="true"></div><p id="stage" role="status"></p><button id="cancel" class="quiet">ยกเลิก</button></section>
+  <section id="help" hidden></section>
+  <footer>
+    <button id="byAddress" class="quiet">ต่อด้วยที่อยู่ IP</button>
+    <button id="openSettings" class="quiet">ตั้งค่า</button>
+  </footer>
+</main>
+
+<div id="live">
+  <div id="stageBox">
+    <canvas id="screen" tabindex="0" aria-label="หน้าจอมือถือ"></canvas>
+    <div id="keymap" hidden></div>
+    <p id="wait">กำลังรอภาพ</p>
+  </div>
+  <section id="bt" hidden aria-live="polite"></section>
+  <nav id="bar" aria-label="แถบควบคุม"></nav>
+</div>
+
+<div id="editor" hidden>
+  <strong>วางปุ่มบนจอ</strong>
+  <button data-add="tap">เพิ่มปุ่มแตะ</button>
+  <button data-add="stick">เพิ่มจอยเดิน</button>
+  <button data-add="look">เพิ่มพื้นที่หันกล้อง</button>
+  <span id="editHint">ลากเพื่อย้าย หมุนล้อเมาส์เพื่อปรับขนาด คลิกแล้วกดคีย์ที่ต้องการ</span>
+  <button id="editDone" class="main">เสร็จ</button>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="settings"><form method="dialog">
+  <h2>ตั้งค่า</h2>
+  <label class="row"><span>ให้หน้าต่างอยู่บนสุดเสมอ</span><input type="checkbox" id="sPinned"></label>
+  <h3>AirPlay 60 FPS</h3>
+  <label class="row"><span>ที่อยู่โปรแกรม UxPlay</span><input type="text" id="sUx" placeholder="ค้นหาอัตโนมัติ"></label>
+  <menu><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="address"><form method="dialog">
+  <h2>ต่อด้วยที่อยู่ IP</h2>
+  <p>ใช้กับเครื่องที่เคยเสียบสายกับคอมพิวเตอร์นี้ และเปิด “ให้ต่อผ่าน WiFi ได้” แล้ว Android ให้ใส่พอร์ตด้วย เช่น 192.168.1.23:5555</p>
+  <label>ที่อยู่ของมือถือ<input type="text" id="addr" placeholder="192.168.1.23" autocomplete="off" spellcheck="false"></label>
+  <menu><button value="cancel" class="quiet" formnovalidate>ยกเลิก</button><button class="main" value="ok">เชื่อมต่อ</button></menu>
+</form></dialog>
+
+<dialog id="apps"><form method="dialog">
+  <h2 id="appsTitle">แอปในเครื่อง</h2>
+  <div class="find"><input type="text" id="appFind" placeholder="ค้นหาแอป" aria-label="ค้นหาแอป"><button type="button" id="appInstall">ติดตั้งไฟล์ .ipa</button></div>
+  <div id="appRows"></div>
+  <menu><button class="quiet" value="cancel">ปิด</button></menu>
+</form></dialog>
+
+<dialog id="typing"><form method="dialog">
+  <h2>พิมพ์ข้อความลงมือถือ</h2>
+  <label><span id="typeHint"></span><textarea id="typeText" rows="4"></textarea></label>
+  <menu><button value="cancel" class="quiet">ยกเลิก</button><button class="main" value="ok">ส่ง</button></menu>
+</form></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

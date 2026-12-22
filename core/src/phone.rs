@@ -1,0 +1,28 @@
+//! What is connected: an iPhone or an Android phone.
+
+use crate::{android::Droid, hub::Result, session::{Contact, Session}};
+use serde_json::Value;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub enum Phone {
+    Ios(Arc<Session>),
+    Android(Arc<Droid>),
+}
+use Phone::{Android, Ios};
+
+impl Phone {
+    pub fn keyframe(&self) { match self { Ios(s) => s.keyframe(), Android(d) => d.keyframe() } }
+    pub async fn close(&self) { match self { Ios(s) => s.close().await, Android(d) => d.close().await } }
+    pub fn describe(&self) -> Value { match self { Ios(s) => s.describe(), Android(d) => d.describe() } }
+    pub async fn apps(&self) -> Result<Value> { match self { Ios(s) => s.apps().await, Android(d) => d.apps().await } }
+    pub async fn app(&self, action: &str, id: &str) -> Result<()> { match self { Ios(s) => s.app(action, id).await, Android(d) => d.app(action, id).await } }
+    pub fn touch(&self, c: Vec<Contact>) -> Result<()> { match self { Ios(s) => s.touch(c), Android(d) => d.touch(c) } }
+    pub fn key(&self, u: u64, down: bool) -> Result<()> { match self { Ios(s) => s.key(u, down), Android(d) => d.key(u, down) } }
+    pub async fn button(&self, name: &str) -> Result<()> { match self { Ios(s) => s.button(name).await, Android(d) => d.button(name).await } }
+    /// Returns whether it was also pasted.
+    pub async fn text(&self, t: &str) -> Result<bool> { match self { Ios(s) => s.text(t).await, Android(d) => d.text(t).map(|_| true) } }
+    /// Input goes in without Bluetooth.
+    pub fn direct(&self) -> bool { match self { Ios(s) => s.caps.touch, Android(_) => true } }
+    pub fn clipboard(&self) -> bool { match self { Ios(s) => s.caps.clipboard, Android(_) => true } }
+}

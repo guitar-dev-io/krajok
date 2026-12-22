@@ -1,0 +1,224 @@
+// Mouse, wheel and keyboard to fingers and keys.
+const K = {};
+'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((c, i) => { K['Key' + c] = 4 + i; });
+'1234567890'.split('').forEach((c, i) => { K['Digit' + c] = 0x1e + i; });
+Object.assign(K, {
+  Enter: 0x28, Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Space: 0x2c, Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f, BracketRight: 0x30,
+  Backslash: 0x31, Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38, CapsLock: 0x39,
+  Home: 0x4a, PageUp: 0x4b, Delete: 0x4c, End: 0x4d, PageDown: 0x4e, ArrowRight: 0x4f, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52,
+  ControlLeft: 0xe0, ShiftLeft: 0xe1, AltLeft: 0xe2, MetaLeft: 0xe3, ControlRight: 0xe4, ShiftRight: 0xe5, AltRight: 0xe6, MetaRight: 0xe7,
+  NumpadEnter: 0x28, IntlBackslash: 0x64,
+});
+const clamp = v => Math.min(1, Math.max(0, v));
+
+export class Input {
+  constructor(cv, screen, send, opt) {
+    Object.assign(this, { cv, screen, send, opt });
+    this.f = new Map();      // finger id -> last place on the shown picture
+    this.keys = new Set();   // HID usages held
+    this.held = new Map();   // game control -> finger id
+    this.on = false; this.game = null; this.editing = false;
+    cv.addEventListener('pointerdown', e => this.down(e));
+    cv.addEventListener('pointermove', e => this.move(e));
+    cv.addEventListener('pointerup', e => this.up(e));
+    cv.addEventListener('pointercancel', e => this.up(e));
+    cv.addEventListener('contextmenu', e => e.preventDefault());
+    cv.addEventListener('wheel', e => this.wheel(e), { passive: false });
+    window.addEventListener('keydown', e => this.key(e, true));
+    window.addEventListener('keyup', e => this.key(e, false));
+    window.addEventListener('blur', () => this.release());
+    document.addEventListener('pointerlockchange', () => { if (!this.locked) this.lookEnd(); opt.onLock(this.locked); });
+  }
+
+  get locked() { return document.pointerLockElement === this.cv; }
+
+  at(e) {
+    const r = this.cv.getBoundingClientRect();
+    return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
+  }
+
+  touch(list) { // [id, x, y, down]
+    if (!list.length) return;
+    this.send({ op: 'touch', c: list.map(([id, x, y, down]) => {
+      down ? this.f.set(id, [x, y]) : this.f.delete(id);
+      const [px, py] = this.screen.toPhone(clamp(x), clamp(y));
+      return { id, x: px, y: py, down };
+    }) });
+  }
+
+  down(e) {
+    if (!this.on || this.editing) return;
+    this.cv.focus();
+    if (this.pick) { if (e.button === 0) { const p = this.pick; this.pick = null; p(this.screen.toPhone(...this.at(e))); } return; }
+    if (!this.opt.can('touch')) return this.opt.unsupported('การแตะหน้าจอ');
+    if (this.locked) return this.control('Mouse' + e.button, true);
+    if (e.button === 2) return this.opt.button(this.opt.alt());
+    if (e.button === 1) { e.preventDefault(); return this.opt.button('switcher'); }
+    if (e.button !== 0) return;
+    this.scrollEnd();
+    try { this.cv.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
+    const [x, y] = this.at(e);
+    this.drag = true; this.pinch = e.altKey && this.opt.can('multi');
+    this.touch(this.pinch ? [[0, x, y, true], [1, 1 - x, 1 - y, true]] : [[0, x, y, true]]);
+  }
+
+  move(e) {
+    if (!this.on) return;
+    if (this.locked) return this.look(e.movementX, e.movementY);
+    if (!this.drag) {
+      if (this.opt.pointer() && !this.editing) { const [px, py] = this.screen.toPhone(...this.at(e)); this.send({ op: 'hover', x: px, y: py }); }
+      return;
+    }
+    const [x, y] = this.at(e);
+    this.touch(this.pinch ? [[0, x, y, true], [1, 1 - x, 1 - y, true]] : [[0, x, y, true]]);
+  }
+
+  up(e) {
+    if (this.locked) return this.control('Mouse' + e.button, false);
+    if (!this.drag || (e.type === 'pointerup' && e.button !== 0)) return;
+    const [x, y] = this.at(e);
+    this.drag = false;
+    this.touch(this.pinch ? [[0, x, y, false], [1, 1 - x, 1 - y, false]] : [[0, x, y, false]]);
+  }
+
+  // The wheel is a finger that drags by the same distance and lifts when the wheel rests.
+  wheel(e) {
+    e.preventDefault();
+    if (!this.on || this.drag || this.locked || this.editing) return;
+    if (!this.opt.can('touch')) return this.opt.unsupported('การเลื่อนหน้าจอ');
+    const r = this.cv.getBoundingClientRect(), unit = e.deltaMode === 1 ? 20 : 1;
+    if (this.opt.pointer() && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { // a mouse of its own has a wheel
+      this.spin = (this.spin || 0) - e.deltaY * unit / 24;
+      const n = Math.trunc(this.spin), [x, y] = this.screen.toPhone(...this.at(e));
+      if (n) { this.spin -= n; this.send({ op: 'wheel', x, y, n }); }
+      return;
+    }
+    const dx = -e.deltaX * unit / r.width, dy = -e.deltaY * unit / r.height;
+    let s = this.scroll;
+    if (!s) {
+      const [x, y] = this.at(e);
+      s = this.scroll = { x: Math.min(.95, Math.max(.05, x)), y: Math.min(.92, Math.max(.08, y)) };
+      this.touch([[0, s.x, s.y, true]]);
+    }
+    s.x += dx; s.y += dy;
+    if (s.x < .02 || s.x > .98 || s.y < .03 || s.y > .97) return this.scrollEnd(); // out of room: the next step starts again
+    this.touch([[0, s.x, s.y, true]]);
+    clearTimeout(s.t);
+    s.t = setTimeout(() => this.scrollEnd(), 90);
+  }
+
+  scrollEnd() {
+    const s = this.scroll;
+    if (!s) return;
+    clearTimeout(s.t); this.scroll = null;
+    this.touch([[0, clamp(s.x), clamp(s.y), false]]);
+  }
+
+  typing(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.closest?.('dialog')); }
+
+  key(e, down) {
+    const cmd = this.opt.mac ? e.metaKey : e.ctrlKey;
+    if (down && cmd && e.shiftKey && this.opt.shortcut(e.code)) { e.preventDefault(); this.releaseKeys(); return; }
+    if (!this.on || this.editing || this.typing(e.target) || document.querySelector('dialog[open]')) return;
+    if (this.opt.mac && cmd && ['KeyQ', 'KeyH', 'KeyM'].includes(e.code)) return;
+    if (!this.opt.mac && e.altKey && e.code === 'F4') return;
+    if (this.game && !cmd) {
+      if (e.code === 'Backquote') { e.preventDefault(); if (down && !e.repeat) this.locked ? document.exitPointerLock() : this.cv.requestPointerLock(); return; }
+      if (e.repeat ? this.bound(e.code) : this.control(e.code, down)) { e.preventDefault(); return; }
+    }
+    // a button that has the focus keeps Space, Enter and Tab
+    if (e.target.tagName === 'BUTTON' && ['Space', 'Enter', 'NumpadEnter', 'Tab'].includes(e.code)) return;
+    e.preventDefault();
+    if (cmd && e.code === 'KeyV') { if (down && !e.repeat) { this.releaseKeys(); this.opt.paste(); } return; }
+    if (e.repeat && !this.opt.repeats()) return; // an iPhone repeats keys by itself
+    let u = K[e.code];
+    if (!u) return;
+    if (!this.opt.can('keys')) { if (down && u < 0xe0) this.opt.unsupported('คีย์บอร์ด'); return; }
+    if (!this.opt.mac && (u === 0xe0 || u === 0xe4)) u += 3; // Ctrl on Windows does what Command does
+    if (down ? this.keys.has(u) && !e.repeat : !this.keys.has(u)) return;
+    down ? this.keys.add(u) : this.keys.delete(u);
+    this.send({ op: 'key', u, d: down });
+    if (this.opt.mac && !down && (u === 0xe3 || u === 0xe7)) this.releaseKeys(); // macOS hides the key-ups under Command
+  }
+
+  // ---- game controls: { type: 'tap'|'stick'|'look', x, y, r, key, keys:[up,left,down,right] } ----
+
+  bound(code) { return this.game.some(c => c.type === 'stick' ? c.keys.includes(code) : c.type === 'tap' && c.key === code); }
+
+  finger() { for (let i = 1; i < 5; i++) if (!this.f.has(i)) return i; return -1; }
+
+  control(code, down) {
+    if (!this.game) return false;
+    let hit = false;
+    for (const c of this.game) {
+      if (c.type === 'tap' && c.key === code) {
+        hit = true;
+        if (down && !this.held.has(c)) {
+          const id = this.finger();
+          if (id > 0) { this.held.set(c, id); this.touch([[id, c.x, c.y, true]]); }
+        } else if (!down && this.held.has(c)) {
+          const id = this.held.get(c); this.held.delete(c); this.touch([[id, c.x, c.y, false]]);
+        }
+      } else if (c.type === 'stick' && c.keys.includes(code)) {
+        hit = true;
+        c.on ??= new Set();
+        down ? c.on.add(code) : c.on.delete(code);
+        this.stick(c);
+      }
+    }
+    return hit;
+  }
+
+  stick(c) {
+    const has = i => (c.on.has(c.keys[i]) ? 1 : 0);
+    let dx = has(3) - has(1), dy = has(2) - has(0);
+    const len = Math.hypot(dx, dy) || 1, aspect = this.screen.w / this.screen.h || 1;
+    dx = dx / len * c.r; dy = dy / len * c.r * aspect; // r is a share of the width
+    const id = this.held.get(c);
+    if (!c.on.size) { if (id) { this.held.delete(c); this.touch([[id, c.x, c.y, false]]); } return; }
+    if (id) return this.touch([[id, c.x + dx, c.y + dy, true]]);
+    const n = this.finger();
+    if (n < 0) return;
+    this.held.set(c, n);
+    this.touch([[n, c.x, c.y, true]]); // games want the stick to start in the middle
+    setTimeout(() => { if (this.held.get(c) === n) this.stick(c); }, 16);
+  }
+
+  look(mx, my) {
+    const c = this.game?.find(k => k.type === 'look');
+    if (!c || (!mx && !my)) return;
+    const r = this.cv.getBoundingClientRect(), k = c.speed ?? 1;
+    let s = this.lookAt;
+    if (!s) {
+      const id = this.finger();
+      if (id < 0) return;
+      s = this.lookAt = { id, x: c.x, y: c.y };
+      this.touch([[id, s.x, s.y, true]]);
+    }
+    s.x += mx / r.width * k; s.y += my / r.height * k;
+    if (Math.abs(s.x - c.x) > c.r || Math.abs(s.y - c.y) > c.r * 1.2 || s.x < .01 || s.x > .99 || s.y < .01 || s.y > .99) return this.lookEnd();
+    this.touch([[s.id, s.x, s.y, true]]);
+    clearTimeout(s.t);
+    s.t = setTimeout(() => this.lookEnd(), 250);
+  }
+
+  lookEnd() {
+    const s = this.lookAt;
+    if (!s) return;
+    clearTimeout(s.t); this.lookAt = null;
+    this.touch([[s.id, s.x, s.y, false]]);
+  }
+
+  releaseKeys() { for (const u of this.keys) this.send({ op: 'key', u, d: false }); this.keys.clear(); }
+
+  // Nothing may stay pressed on the phone when the window stops listening.
+  release() {
+    this.releaseKeys();
+    clearTimeout(this.scroll?.t); clearTimeout(this.lookAt?.t);
+    this.scroll = this.lookAt = null; this.drag = false; this.held.clear();
+    this.game?.forEach(c => c.on?.clear());
+    this.touch([...this.f].map(([id, [x, y]]) => [id, x, y, false]));
+  }
+
+  setGame(g) { this.release(); if (!g && this.locked) document.exitPointerLock(); this.game = g; }
+}

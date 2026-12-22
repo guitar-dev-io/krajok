@@ -1,0 +1,5 @@
+#!/bin/bash
+# zig as the linker for rustc; drops flags zig does not know
+T=$ZT; a=(); for x in "$@"; do case "$x" in --target=*|-lgcc_eh|-lgcc|-lmsvcrt|-lmingw32|-lmingwex|-nolibc|--unwindlib=none|-l:libpthread.a|-Wl,--disable-auto-image-base|-Wl,--dynamicbase|-Wl,--high-entropy-va|-Wl,-dead_strip_dylibs|-Wl,--no-undefined-version) ;; -arch|arm64|x86_64) ;; *) a+=("$x");; esac; done
+case $T in *macos*) a+=(-F/tmp/sdk -L/tmp/sdk);; esac
+exec python3 -m ziglang cc -target $T "${a[@]}"

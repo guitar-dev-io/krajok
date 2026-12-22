@@ -1,0 +1,165 @@
+//! Joins the window (one websocket) to whatever is connected.
+
+use crate::{airplay::AirPlay, phone::Phone, rtp::{self, Frame}};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}};
+use tokio::sync::mpsc;
+
+/// An error for the window. `code` picks the help that it shows.
+#[derive(Debug, Clone)]
+pub struct Error {
+    pub code: Option<&'static str>,
+    pub msg: String,
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub fn err(msg: impl Into<String>) -> Error {
+    Error { code: None, msg: msg.into() }
+}
+pub fn problem(code: &'static str, msg: impl Into<String>) -> Error {
+    Error { code: Some(code), msg: msg.into() }
+}
+pub fn unsupported(what: &str) -> Error {
+    problem("unsupported", format!("Unsupported Feature: {what}"))
+}
+impl From<idevice::IdeviceError> for Error {
+    fn from(e: idevice::IdeviceError) -> Self {
+        match e {
+            idevice::IdeviceError::DeviceLocked | idevice::IdeviceError::PasswordProtected => problem("locked", "iPhone ล็อกอยู่ ปลดล็อกแล้วลองใหม่"),
+            e => err(e.to_string()),
+        }
+    }
+}
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        err(e.to_string())
+    }
+}
+
+pub struct Client {
+    pub ctl: mpsc::UnboundedSender<String>,
+    pub video: mpsc::Sender<Vec<u8>>,
+    pub wait_key: AtomicBool,
+}
+
+#[derive(Default)]
+pub struct Hub {
+    pub client: Mutex<Option<Arc<Client>>>,
+    pub session: Mutex<Option<Phone>>,
+    pub air: Mutex<Option<AirPlay>>,
+    use_air: AtomicBool,
+    /// pictures that arrived, also those that show nothing new
+    pub pictures: AtomicUsize,
+}
+
+impl Hub {
+    fn client(&self) -> Option<Arc<Client>> {
+        self.client.lock().unwrap().clone()
+    }
+
+    pub fn session(&self) -> Result<Phone> {
+        self.session.lock().unwrap().clone().ok_or_else(|| problem("closed", "ยังไม่ได้เชื่อมต่อ"))
+    }
+
+    pub fn event(&self, name: &str, data: impl Into<Value>) {
+        if let Some(c) = self.client() {
+            let _ = c.ctl.send(json!({ "ev": name, "data": data.into() }).to_string());
+        }
+    }
+    pub fn stage(&self, s: &str) {
+        self.event("stage", s);
+    }
+
+    /// The connection ended by itself.
+    pub fn lost(self: &Arc<Self>, why: &str) {
+        self.event("lost", why);
+        let h = self.clone();
+        tokio::spawn(async move { h.disconnect().await });
+    }
+
+    pub async fn disconnect(&self) {
+        let s = self.session.lock().unwrap().take();
+        if let Some(s) = s {
+            s.close().await;
+        }
+    }
+
+    pub fn prefer_air(&self, on: bool) {
+        self.use_air.store(on, SeqCst);
+        self.restart_video();
+        if on && let Some(c) = self.client() {
+            c.wait_key.store(false, SeqCst); // it begins with its only key frame
+        }
+    }
+
+    /// The window decodes from the next key frame on.
+    /// AirPlay has a single key frame, so there is nothing to wait for.
+    pub fn restart_video(&self) {
+        if self.use_air.load(SeqCst) { return }
+        if let Some(c) = self.client() {
+            c.wait_key.store(true, SeqCst);
+        }
+        self.ask_key();
+    }
+
+    pub fn ask_key(&self) {
+        if !self.use_air.load(SeqCst)
+            && let Ok(s) = self.session()
+        {
+            s.keyframe();
+        }
+    }
+
+    /// Waits until the picture shows what the phone shows now. A row of screenshots can be over a second
+    /// behind: the one being taken may be from before, and only the one after it is surely not.
+    pub async fn settle(&self) {
+        let start = self.pictures.load(SeqCst);
+        for _ in 0..if self.use_air.load(SeqCst) { 2 } else { 80 } {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            if self.pictures.load(SeqCst) >= start + 2 { break }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    }
+
+    pub fn frame(&self, f: Frame) {
+        if !self.use_air.load(SeqCst) {
+            self.push(f);
+        }
+    }
+
+    pub fn on_air(&self) -> bool {
+        self.use_air.load(SeqCst)
+    }
+
+    /// AirPlay cannot be asked for a key frame: every picture counts, so this waits for the window.
+    pub async fn push_all(&self, f: Frame) {
+        if let Some(c) = self.client() {
+            let _ = c.video.send(pack(&f)).await;
+        }
+    }
+
+    fn push(&self, f: Frame) {
+        if f.codec != rtp::JPEG && f.codec != rtp::PNG { self.pictures.fetch_add(1, SeqCst); }
+        let Some(c) = self.client() else { return };
+        if c.wait_key.load(SeqCst) {
+            if !f.key {
+                return self.ask_key();
+            }
+            c.wait_key.store(false, SeqCst);
+        }
+        let still = f.codec == rtp::JPEG || f.codec == rtp::PNG;
+        if c.video.try_send(pack(&f)).is_err() && !still {
+            // the window is not keeping up: skip ahead rather than build up delay
+            c.wait_key.store(true, SeqCst);
+            self.ask_key();
+        }
+    }
+}
+
+fn pack(f: &Frame) -> Vec<u8> {
+    let mut b = Vec::with_capacity(6 + f.data.len());
+    b.extend_from_slice(&[f.codec, f.key as u8]);
+    b.extend_from_slice(&f.ts.to_be_bytes());
+    b.extend_from_slice(&f.data);
+    b
+}

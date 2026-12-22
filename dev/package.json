@@ -1,0 +1,1 @@
+{"private":true,"devDependencies":{"@electron/packager":"*","electron":"45.8.2"},"dependencies":{"playwright-core":"^1.66.1"}}
