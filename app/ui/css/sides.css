@@ -1,0 +1,29 @@
+/* The toolbar at another side than the right. After glass.css: where the bar no longer has an edge, it has no line there either. */
+
+/* on the left a column the other way round, at the top or bottom a row that wraps */
+.bar-left #live { flex-direction: row-reverse }
+.bar-left #bar, .bar-left #bt { border-left: 0; border-right: 1px solid var(--line) }
+.bar-top #live { flex-direction: column-reverse }
+.bar-bottom #live { flex-direction: column }
+.bar-top #bar, .bar-bottom #bar {
+  width: auto; height: auto; min-height: 54px; padding: 4px 8px; border-left: 0; overflow: hidden;
+  flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: center; row-gap: 2px;
+}
+.bar-top #bar { border-bottom: 1px solid var(--line) }
+.bar-bottom #bar { border-top: 1px solid var(--line) }
+.bar-top #bar hr, .bar-bottom #bar hr { width: 0; height: 26px; border-top: 0; border-left: 1px solid var(--line); margin: 0 5px }
+.bar-top #fps, .bar-bottom #fps { margin: 0; padding: 0 6px }
+.bar-top #fps b, .bar-bottom #fps b { display: inline; margin-right: 3px }
+.bar-top #bar #b-mode, .bar-bottom #bar #b-mode { margin: 0 }
+.bar-top #bt, .bar-bottom #bt { position: absolute; right: 0; top: 0; bottom: 0; z-index: 4; border-left: 1px solid var(--line) } /* over the picture */
+.bar-top #bt { top: var(--barh, 54px) }
+.bar-bottom #bt { bottom: var(--barh, 54px) }
+.bare.bar-top #bar { padding-right: 84px } /* the window's own buttons are at the top right */
+
+
+/* out of the way: it comes back at its own edge */
+.nobar.bar-left #bar { right: auto; left: 0; transform: translateX(calc(4px - 100%)) }
+.nobar.bar-top #bar, .nobar.bar-bottom #bar { left: 0; right: 0; width: auto }
+.nobar.bar-top #bar { top: 0; bottom: auto; transform: translateY(calc(4px - 100%)) }
+.nobar.bar-bottom #bar { top: auto; bottom: 0; transform: translateY(calc(100% - 4px)) }
+.nobar.bar-left #bar:hover, .nobar.bar-top #bar:hover, .nobar.bar-bottom #bar:hover, .nobar #bar:focus-within { transform: none; opacity: 1 }

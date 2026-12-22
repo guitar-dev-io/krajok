@@ -1,0 +1,110 @@
+/* Dialogs: their rows and choices, settings, apps, a picture taken, and the frame's own. */
+
+dialog { max-height: 94vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--pane); color: var(--ink); padding: 22px 24px; width: min(480px, 92vw) }
+dialog::backdrop { background: rgba(8, 12, 12, .5) }
+dialog h2 { margin: 0 0 6px; font-size: 19px }
+dialog h3 { font-size: 15px; margin: 20px 0 4px }
+dialog p { margin: 4px 0; color: var(--soft) }
+dialog .note { font-size: 14px }
+dialog .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+dialog .acts button { padding: 5px 12px; font-size: 14px }
+dialog input[type=text], textarea { border: 1px solid var(--line); background: var(--ground); border-radius: 7px; padding: 7px 10px }
+dialog input[type=number] { border: 1px solid var(--line); background: var(--ground); border-radius: 7px; padding: 6px 8px; width: 100% }
+#address label input, #typing textarea { display: block; width: 100%; margin-top: 6px; resize: vertical }
+menu { display: flex; justify-content: flex-end; gap: 8px; margin: 20px 0 0; padding: 0 }
+/* a dialog keeps its buttons in sight however tall it is */
+dialog form > menu { position: sticky; bottom: -22px; margin: 20px -24px -22px; padding: 12px 24px; background: var(--pane); border-top: 1px solid var(--line); z-index: 1 }
+
+/* a row: what it is, and the control for it */
+.row { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 5px 0 }
+.row input[type=range] { width: 150px }
+.row output { font-variant-numeric: tabular-nums; color: var(--soft) }
+.row input[type=text] { width: 210px; grid-column: span 2 }
+.row select { grid-column: span 2 }
+.two, .three { display: grid; gap: 10px; margin: 6px 0; grid-template-columns: 1.6fr 1fr }
+.three { grid-template-columns: repeat(3, 1fr) }
+.two input { width: 100% }
+.two label, .three label { font-size: 14px; color: var(--soft) }
+
+/* choices as buttons, all in sight: the <select> under them keeps the value, in its row, and takes no room */
+.row select.under { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; grid-column: auto }
+.row:has(select.under) { grid-template-columns: 1fr; gap: 2px; padding-bottom: 0; position: relative }
+.pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px }
+.pick button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 12px; box-shadow: none;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--btn, transparent); color: var(--ink); font-size: 14px; line-height: 1.25;
+}
+.pick button small { font-size: 11.5px; color: var(--soft) }
+.pick button[role=radio][aria-checked=true] { border-color: var(--act); background: var(--glass); color: var(--act); font-weight: 600; box-shadow: inset 0 0 0 1px var(--act) }
+.pick button[aria-checked=true] small { color: var(--act); font-weight: 400 }
+.pick.dots button { flex-direction: row; align-items: center; gap: 7px; padding: 5px 11px 5px 7px }
+.pick.dots i { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18) }
+
+/* a choice with words under it, as a card */
+.ways { display: grid; gap: 8px; margin: 10px 0 }
+.way { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 11px 14px; cursor: pointer }
+.way:has(:checked) { border-color: var(--act); background: var(--glass) }
+.way:has(:focus-visible) { outline: 2px solid var(--act); outline-offset: 2px }
+.way input { margin: 0; outline: none }
+.way em { font-style: normal; font-size: 13px; color: var(--act) }
+.way span { grid-column: 2 / -1; color: var(--soft); font-size: 14px }
+
+/* settings: only the form scrolls, and the footer stays at the bottom */
+#settings { width: min(560px, 94vw); padding: 0; max-height: min(92vh, 820px); overflow: hidden }
+#settings[open] { display: flex }
+#settings form { overflow: auto; padding: 22px 24px 0; flex: 1 }
+#settings section { padding: 14px 0 16px; border-top: 1px solid var(--line) }
+#settings h2 + section { border-top: 0 }
+#settings h3 { margin: 0 0 4px; font-size: 16px }
+#settings .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px }
+#settings dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 8px 0 0; font-size: 14px }
+dt { color: var(--soft) }
+dd { margin: 0; overflow-wrap: anywhere }
+#settings menu { position: sticky; bottom: 0; align-items: center; background: var(--pane); border-top: 1px solid var(--line); margin: 0 -24px; padding: 12px 24px }
+#settings menu small { margin-right: auto; color: var(--soft) }
+#sVer a { color: inherit }
+#sVer button.link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; box-shadow: none }
+#sVer button.link.new { color: var(--act); font-weight: 600 }
+.path { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; padding: 5px 0 }
+.path code { grid-column: 1 / -1; grid-row: 2; font: 12.5px ui-monospace, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere }
+.path button { padding: 4px 12px; font-size: 14px }
+
+/* the phone's apps */
+#apps { width: min(600px, 94vw) }
+.find { display: flex; gap: 8px; margin: 8px 0 }
+.find input { flex: 1; min-width: 0 }
+#appRows { height: min(52vh, 420px); overflow: auto; border-block: 1px solid var(--line) }
+.app { display: flex; gap: 6px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--line) }
+.app span { flex: 1; min-width: 0 }
+.app b, .app small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.app small { color: var(--soft); font-size: 12px }
+.app button { padding: 3px 11px; font-size: 14px }
+
+/* a picture taken, large */
+#picture { width: max-content; max-width: 94vw; padding: 16px 18px }
+#viewImg { display: block; margin: auto; max-width: 100%; max-height: 66vh; border-radius: 8px; cursor: grab }
+#picture p { text-align: center; font-size: 14px }
+#picture menu { flex-wrap: wrap; margin-top: 12px }
+
+/* the view, Wi-Fi pairing, and what is wrong with a connection */
+#vInfo { font-variant-numeric: tabular-nums }
+#qr { min-height: 40px }
+#apkCode:not(:empty) { margin-top: 10px }
+#qr canvas, #apkCode canvas { display: block; width: 210px; height: 210px; border-radius: 8px; image-rendering: pixelated }
+#diagRows { border-block: 1px solid var(--line) }
+#diagRows small { white-space: normal }
+#diagRows i { font-style: normal; font-size: 13px; border-radius: 5px; padding: 2px 9px }
+
+/* the device frame's dialog */
+#fPreview { display: block; margin: 8px auto; max-width: 100%; background: repeating-conic-gradient(#8882 0 25%, #0000 0 50%) 0 0 / 16px 16px; border-radius: 8px }
+label.file { display: inline-block; cursor: pointer; border: 1px solid var(--line); background: var(--pane); border-radius: 7px; padding: 5px 12px; font-size: 14px }
+label.file input { display: none }
+#fCheck.bad { color: #d33 }
+#fWho { font-weight: 400; color: var(--soft) }
+
+@media (max-width: 560px) {
+  .row { grid-template-columns: 1fr auto }
+  .row input { grid-column: 1 / -1 }
+  .row input[type=checkbox] { grid-column: auto }
+  .row input:not([type=checkbox]) { width: 100% }
+}
