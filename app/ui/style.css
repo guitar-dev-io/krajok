@@ -14,11 +14,9 @@ button:disabled{opacity:.45;cursor:default}
 
 #home{height:100%;overflow:auto;display:flex;flex-direction:column;padding:44px 48px 20px;gap:26px;max-width:860px;margin:auto}
 .live #home,.home #live{display:none}
-h1{font-size:46px;line-height:1.35;font-weight:700;margin:0;position:relative;width:max-content}
-h1 span,h1 i{display:block}
-/* the name stands on a mirror */
-h1 i{font-style:normal;position:absolute;left:0;top:78%;transform:scaleY(-1);opacity:.3;-webkit-mask:linear-gradient(transparent 38%,#000);pointer-events:none}
-header p{margin:30px 0 0;color:var(--soft);font-size:16px}
+h1{margin:0;width:max-content;line-height:0}
+h1 img{width:210px;height:60px}
+header p{margin:12px 0 0;color:var(--soft);font-size:16px}
 #devices{display:flex;flex-direction:column;gap:10px}
 .dev{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:center;background:var(--pane);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
 .dev b{font-size:18px;overflow-wrap:anywhere}.dev small{color:var(--soft);font-size:14px;display:block}
@@ -193,10 +191,9 @@ label.file{display:inline-block;cursor:pointer;border:1px solid var(--line);back
 dialog form>menu{position:sticky;bottom:-22px;margin:20px -24px -22px;padding:12px 24px;background:var(--pane);border-top:1px solid var(--line);z-index:1}
 .glass dialog form>menu{background:var(--thick)}
 
-/* glass: darker small text, so it reads over any desktop; the mirrored name would read as noise on frosted grey */
+/* glass: darker small text, so it reads over any desktop */
 .glass{--soft:#3e4a49}
 @media (prefers-color-scheme:dark){.glass{--soft:#c0cccb}}
-.glass h1 i{display:none}.glass header p{margin-top:12px}
 
 /* a Mac window whose glass reaches the top: a strip for the window's buttons, held to move the window */
 #drag{display:none}

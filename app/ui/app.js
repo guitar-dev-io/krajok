@@ -734,7 +734,7 @@ async function ledSet(on) {
 function ledOpen() {
   if (!ledHere() || !isDroid()) return;
   btShow(true);
-  btPanel('ปรับเทียบจุดชี้ของ Android', ['เมาส์ UHID บอกได้แค่ว่าขยับไปเท่าไร Krajok จึงต้องวัดระยะก่อน ด้วยการคลิก 3 ครั้ง ระหว่างนี้จะไม่มีการกดอะไรบนมือถือ', 'วางมือถือแนวตั้ง และใช้สาย USB จะแม่นที่สุด ถ้าเปลี่ยนความเร็วเคอร์เซอร์หรือขนาดหน้าจอบน Android ภายหลัง ให้ปรับเทียบใหม่'],
+  btPanel('ปรับเทียบจุดชี้ของ Android', ['เมาส์ UHID บอกได้แค่ว่าขยับไปเท่าไร Kajok จึงต้องวัดระยะก่อน ด้วยการคลิก 3 ครั้ง ระหว่างนี้จะไม่มีการกดอะไรบนมือถือ', 'วางมือถือแนวตั้ง และใช้สาย USB จะแม่นที่สุด ถ้าเปลี่ยนความเร็วเคอร์เซอร์หรือขนาดหน้าจอบน Android ภายหลัง ให้ปรับเทียบใหม่'],
     ['เริ่มปรับเทียบ', () => btTune(), 'main'], ['ใช้แบบจับเมาส์แทน', () => { btShow(false); setPointer('relative'); }], hide);
 }
 /** For the settings: measure again. */
@@ -789,7 +789,7 @@ function btDraw() {
   if (bt.on && isDroid()) return btPanel('คลิกได้ตรงตำแหน่งแล้ว', 'คลิกคือแตะ ลากคือปัด และหมุนล้อคือเลื่อน จุดชี้ต้องเดินไปก่อนจึงช้ากว่าการแตะโดยตรงเล็กน้อย', ['ปรับจุดชี้ใหม่', () => btTune()], [...hide, 'main']);
   if (bt.on) return btPanel('ควบคุมผ่าน Bluetooth อยู่', 'คลิกคือแตะ ลากคือปัด หมุนล้อคือเลื่อน และพิมพ์จากคีย์บอร์ดได้เลย', ['ปรับจุดชี้ใหม่', () => btCheck(btSaved()?.curve ?? null)], off, [...hide, 'main']);
   const why = {
-    denied: ['อนุญาต Bluetooth ให้ Krajok', 'ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → Bluetooth แล้วเปิดสวิตช์ Krajok จากนั้นกดลองอีกครั้ง'],
+    denied: ['อนุญาต Bluetooth ให้ Kajok', 'ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → Bluetooth แล้วเปิดสวิตช์ Kajok (อาจขึ้นชื่อว่า Krajok) จากนั้นกดลองอีกครั้ง'],
     off: ['Bluetooth ของ Mac ปิดอยู่', 'เปิด Bluetooth บน Mac แล้วจะทำต่อให้เอง'], error: ['ใช้ Bluetooth ไม่ได้', bt.why || ''],
   }[bt.state];
   if (why) return btPanel(why[0], why[1], ['ลองอีกครั้ง', () => btStart(), 'main'], off);
@@ -975,7 +975,7 @@ $('moreMenu').addEventListener('toggle', e => {
 });
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 $('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
-// ---- a newer Krajok on GitHub ----
+// ---- a newer Kajok on GitHub ----
 async function checkUpdate(asked) {
   const b = $('sUpdate');
   try {
@@ -983,7 +983,7 @@ async function checkUpdate(asked) {
     if (!u) return;
     $('sDev').textContent = u.devName;
     if (u.newer) { b.textContent = `ดาวน์โหลด ${u.version}`; b.classList.add('new'); } else if (asked) b.textContent = u.version ? `ล่าสุดแล้ว (${u.version})` : 'ยังไม่มีเวอร์ชันบน GitHub';
-    if (u.tell || (asked && u.newer)) toast(`มี Krajok ${u.version} แล้ว (ที่ใช้อยู่ ${u.current})`, ['ดาวน์โหลด', () => host.getUpdate()], 15000);
+    if (u.tell || (asked && u.newer)) toast(`มี Kajok ${u.version} แล้ว (ที่ใช้อยู่ ${u.current})`, ['ดาวน์โหลด', () => host.getUpdate()], 15000);
   } catch (e) { if (asked) b.textContent = 'ตรวจไม่ได้: ' + e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
 }
 $('sUpdate').onclick = () => ($('sUpdate').classList.contains('new') ? host.getUpdate() : checkUpdate(true));
@@ -1008,7 +1008,7 @@ setInterval(() => {
 
 async function airplay() {
   const isOn = $('b-air').getAttribute('aria-pressed') === 'true';
-  try { await call('airplay', { on: !isOn, name: number > 1 ? `Krajok ${number}` : 'Krajok', on2: number > 1, mute: !!set.muted, text: set.uxplay || '' }); } catch (e) {
+  try { await call('airplay', { on: !isOn, name: number > 1 ? `Kajok ${number}` : 'Kajok', on2: number > 1, mute: !!set.muted, text: set.uxplay || '' }); } catch (e) {
     if (e.code !== 'nouxplay') return toast(e.message, null, 9000);
     toast(e.message, ['เลือกไฟล์', async () => {
       const f = await host.pick('โปรแกรม uxplay');
@@ -1125,7 +1125,7 @@ async function openSettings() {
   aiSays();
   const [a, c] = await Promise.all([host.about(), call('about').catch(() => null)]);
   pathsSay(c);
-  $('sVerText').textContent = 'Krajok ' + a.version; $('sDev').textContent = a.devName; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
+  $('sVerText').textContent = 'Kajok ' + a.version; $('sDev').textContent = a.devName; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
   $('usbSays').textContent = c && !c.usbLive ? 'ภาพนิ่งต่อเนื่อง ส่วน iOS 27 เป็นภาพสด' : 'ภาพสด 60 FPS ไม่ต้องเปิดสะท้อนหน้าจอบน iPhone' + ($('sCam').hidden ? '' : ' ตอนนี้ Mac ยังไม่อนุญาตกล้อง จึงได้แค่ภาพนิ่ง');
   facts = c ? [['adb', c.adb || (c.adbOn ? 'ใช้ตัวที่โปรแกรมอื่นเปิดไว้' : 'ไม่พบ ให้ติดตั้ง Android platform-tools')], ['scrcpy server', c.scrcpy]] : []; drawFacts();
 }
@@ -1175,8 +1175,8 @@ for (const [id, key, title] of [['pShot', 'shotDir', 'โฟลเดอร์�
   $(id + 'Back').onclick = () => { put(key, ''); pathsSay(); };
 }
 $('pDroid').onchange = e => { const v = e.target.value.trim(); if (v && !v.startsWith('/')) { toast('โฟลเดอร์ในมือถือต้องขึ้นต้นด้วย / เช่น /sdcard/Download'); e.target.value = set.droidDir || ''; return; } put('droidDir', v); };
-$('pAdbPick').onclick = async () => { const f = await host.pick('โปรแกรม adb', mac ? null : ['exe']); if (f) { put('adb', f); pathsSay(); toast('ปิดและเปิด Krajok ใหม่จึงจะใช้ adb ตัวนี้'); } };
-$('pAdbBack').onclick = () => { put('adb', ''); pathsSay(); toast('ปิดและเปิด Krajok ใหม่จึงจะกลับไปหา adb เอง'); };
+$('pAdbPick').onclick = async () => { const f = await host.pick('โปรแกรม adb', mac ? null : ['exe']); if (f) { put('adb', f); pathsSay(); toast('ปิดและเปิด Kajok ใหม่จึงจะใช้ adb ตัวนี้'); } };
+$('pAdbBack').onclick = () => { put('adb', ''); pathsSay(); toast('ปิดและเปิด Kajok ใหม่จึงจะกลับไปหา adb เอง'); };
 $('sLang').onchange = async e => { put('lang', e.target.value); setLang(await host.lang()); };
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
@@ -1206,8 +1206,8 @@ const aiSize = () => { const s = $('screen'), k = Math.min(1, AI_SIDE / Math.max
 const aiPlace = (x, y) => { const [w, h] = aiSize(); if (!(x >= 0 && x <= w && y >= 0 && y <= h)) throw new Error(`The point is outside the picture, which is ${w}x${h}`); return [x / w, y / h]; };
 function aiTouch() {
   if (can('touch')) return;
-  if (uhid().mouse) throw new Error('This phone is controlled with a UHID mouse now, which cannot tap at a given place. Ask the user to choose Native Touch or Direct Pointer in the settings of Krajok, if the phone allows it');
-  throw new Error(isDroid() ? 'This phone cannot be tapped now' : `iOS ${live.ios} can be seen but not tapped yet. Ask the user to press the Bluetooth button in Krajok and pair the iPhone`);
+  if (uhid().mouse) throw new Error('This phone is controlled with a UHID mouse now, which cannot tap at a given place. Ask the user to choose Native Touch or Direct Pointer in the settings of Kajok, if the phone allows it');
+  throw new Error(isDroid() ? 'This phone cannot be tapped now' : `iOS ${live.ios} can be seen but not tapped yet. Ask the user to press the Bluetooth button in Kajok and pair the iPhone`);
 }
 const aiTools = {
   async list_phones({ open: shown }) {
@@ -1276,7 +1276,7 @@ const aiTools = {
     return { text: l.slice(0, 200).map(a => `${a.id} ${a.name}${a.running ? ' (running)' : ''}`).join('\n') || 'No app matches' };
   },
   async open_app({ id }) {
-    if (!can('launch')) throw new Error('This phone does not let Krajok start apps now');
+    if (!can('launch')) throw new Error('This phone does not let Kajok start apps now');
     await call('app', { name: 'launch', text: String(id) }); return { text: 'Started' };
   },
 };

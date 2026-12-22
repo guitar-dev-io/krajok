@@ -20,7 +20,7 @@ const log = () => fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').slice(0,
   let r = await use('list_phones'); assert(r.bad && r.text.includes('not open')); ok('nothing gets in before the user allows it');
 
   await w.waitForSelector('.dev:has-text("Xiaomi")', { timeout: 9000 }); await w.click('#openSettings'); await w.waitForSelector('#aiSays:has-text("ยังไม่ได้ติดตั้งใน Claude Code, Codex")'); await wait(400);
-  assert((await w.textContent('#droidFacts')).includes('5.1')); assert.equal(await w.textContent('#sVer'), 'Krajok ' + require('../app/package.json').version); await w.screenshot({ path: tmp + '/1.png' });
+  assert((await w.textContent('#droidFacts')).includes('5.1')); assert.equal(await w.textContent('#sVer'), 'Kajok ' + require('../app/package.json').version); await w.screenshot({ path: tmp + '/1.png' });
   await w.click('#aiIn'); await w.waitForSelector('#aiSays:has-text("ติดตั้งแล้วใน Claude Code, Codex")'); assert(await w.isChecked('#sAi')); await w.locator('#aiSays').scrollIntoViewIfNeeded(); await w.screenshot({ path: tmp + '/2.png' });
   assert.deepEqual(JSON.parse(fs.readFileSync(tmp + '/.claude.json')), { keep: 1, mcpServers: { krajok: { command: core, args: ['mcp', tmp + '/data/mcp.json'] } } }); assert(fs.readFileSync(tmp + '/.codex/config.toml', 'utf8').includes('[mcp_servers.krajok]')); ok('settings, and one press adds it to the AI programs');
   await w.fill('#sScroll', '2'); await w.dispatchEvent('#sScroll', 'change'); assert.equal(await w.textContent('#oScroll'), '2×'); await w.click('#settings button.main');

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src ws://127.0.0.1:*">
-<title>Krajok</title>
+<title>Kajok</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="home">
@@ -11,7 +11,7 @@
   <div id="edge"></div>
   <div id="drag"></div>
   <header>
-    <h1><span>กระจก</span><i aria-hidden="true">กระจก</i></h1>
+    <h1><picture><source srcset="brand/logo-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="brand/logo-on-light.svg" alt="Kajok" width="210" height="60" draggable="false"></picture></h1>
     <p>iPhone และ Android ของคุณ บนจอคอมพิวเตอร์</p>
   </header>
   <section id="devices" aria-live="polite"></section>
@@ -59,7 +59,7 @@
   <h2>ตั้งค่า</h2>
   <section id="sIos">
     <h3>iPhone</h3>
-    <p id="iWhy">เลือกทางที่ Krajok รับภาพจาก iPhone</p>
+    <p id="iWhy">เลือกทางที่ Kajok รับภาพจาก iPhone</p>
     <div class="ways" role="radiogroup" aria-labelledby="iWhy">
       <label class="way"><input type="radio" name="source" value="usb"><b>ผ่านสาย USB</b><em>ค่าเริ่มต้น</em><span id="usbSays"></span></label>
       <label class="way"><input type="radio" name="source" value="air"><b>AirPlay ผ่าน UxPlay</b><span>รับภาพผ่าน WiFi ด้วยโปรแกรม UxPlay ที่คุณติดตั้งไว้ ครั้งแรกยังต้องเสียบสายเพื่อจับคู่</span></label>
@@ -103,11 +103,11 @@
     <div class="path"><span>วิดีโอที่อัด</span><code id="pRec"></code><button type="button" id="pRecPick">เปลี่ยน</button><button type="button" class="quiet" id="pRecBack" hidden>ใช้ที่เดิม</button></div>
     <label class="row"><span>โฟลเดอร์ในมือถือ Android ที่รับไฟล์ที่ลากมาวาง</span><input type="text" id="pDroid" placeholder="/sdcard/Download" spellcheck="false"></label>
     <div class="path"><span>โปรแกรม adb</span><code id="pAdb"></code><button type="button" id="pAdbPick">เลือก</button><button type="button" class="quiet" id="pAdbBack" hidden>หาเอง</button></div>
-    <p class="note">เปลี่ยน adb แล้ว ปิดและเปิด Krajok ใหม่จึงจะใช้ตัวใหม่</p>
+    <p class="note">เปลี่ยน adb แล้ว ปิดและเปิด Kajok ใหม่จึงจะใช้ตัวใหม่</p>
   </section>
   <section>
     <h3>ให้ AI ควบคุมมือถือ <small class="tech">MCP</small></h3>
-    <p>Claude และ Codex จะดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือที่เปิดอยู่ใน Krajok ได้ ภาพหน้าจอจะถูกส่งให้ AI ที่คุณใช้</p>
+    <p>Claude และ Codex จะดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือที่เปิดอยู่ใน Kajok ได้ ภาพหน้าจอจะถูกส่งให้ AI ที่คุณใช้</p>
     <label class="row"><span>อนุญาตให้ AI ควบคุม</span><input type="checkbox" id="sAi"></label>
     <div class="acts"><button type="button" id="aiIn">ติดตั้ง</button><button type="button" id="aiOut">ถอนออก</button></div>
     <p id="aiSays" role="status"></p>
