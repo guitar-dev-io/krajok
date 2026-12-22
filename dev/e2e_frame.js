@@ -2,12 +2,12 @@
 // screen and none on the frame, its buttons, a turned phone, a resized window, and captures in the frame.
 const { _electron } = require('playwright-core');
 const { spawn } = require('child_process');
-const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
+const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokframe-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSON.parse);
 const made = []; // what the test saved: taken away at the end
-let dirs; // where the app saves: Electron knows the names of these folders on each system
-const newest = (since, ext) => made[made.push(dirs.flatMap(d => { try { return fs.readdirSync(d).map(f => path.join(d, f)); } catch { return []; } })
+const newest = (since, ext) => made[made.push([tmp, os.homedir()].flatMap(h => ['Pictures', 'Movies'].map(k => path.join(h, k, 'Krajok')))
+  .flatMap(d => { try { return fs.readdirSync(d).map(f => path.join(d, f)); } catch { return []; } })
   .filter(f => f.endsWith(ext) && path.basename(f).startsWith('Xiaomi จำลอง') && fs.statSync(f).mtimeMs >= since).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]) - 1];
 const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20), b[25]]; }; // width, height, color type (6: with alpha)
 (async () => {
@@ -16,10 +16,9 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   try {
-    dirs = (await app.evaluate(({ app: a }) => [a.getPath('pictures'), a.getPath('videos')])).map(d => path.join(d, 'Krajok'));
     await tell('test:authorize'); await w.waitForSelector('.dev:has-text("Xiaomi จำลอง")', { timeout: 8000 });
     await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(2500);
     const at = async (x, y) => { const b = await w.locator('#screen').boundingBox(); return [b.x + x * b.width, b.y + y * b.height]; };
@@ -122,7 +121,7 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
     await wait(1500); assert.equal(await w.getAttribute('#b-rec', 'aria-pressed'), 'true', 'still recording');
     n = log().length; [x, y] = await tapX(.5, .5); assert(Math.abs(x - 432) < 4 && Math.abs(y - 960) < 6, 'taps on Wi-Fi');
     await w.click('#b-rec'); await wait(1500);
-    const clips = dirs.flatMap(d => { try { return fs.readdirSync(d).map(f => path.join(d, f)); } catch { return []; } })
+    const clips = [tmp, os.homedir()].map(h => path.join(h, 'Movies/Krajok')).flatMap(d => { try { return fs.readdirSync(d).map(f => path.join(d, f)); } catch { return []; } })
       .filter(f => path.basename(f).startsWith('Xiaomi จำลอง') && fs.statSync(f).mtimeMs >= t1);
     made.push(...clips); assert.equal(clips.length, 2, clips.join()); assert(clips.every(f => fs.statSync(f).size > 10000));
     ok('cable out: on to Wi-Fi in the same window, taps there, the recording goes on in a second file');

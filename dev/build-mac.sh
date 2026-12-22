@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Krajok for macOS on this Mac, into out/ at the top of the repo.
+# Builds Kajok for macOS on this Mac, into out/ at the top of the repo.
 #   dev/build-mac.sh            both Apple silicon and Intel
 #   dev/build-mac.sh arm64      only one of them (arm64 or x64)
 #   dev/build-mac.sh --open     opens the app when done (with arm64 or x64, that one)
@@ -29,7 +29,7 @@ triple() { [ "$1" = arm64 ] && echo aarch64-apple-darwin || echo x86_64-apple-da
 scrcpy=$(sed -n 's/^pub const VERSION: &str = "\([^"]*\)".*/\1/p' core/src/android.rs)
 version=$(node -p "require('./app/package.json').version")
 
-say "Krajok $version, scrcpy $scrcpy: ${arches[*]}"
+say "Kajok $version, scrcpy $scrcpy: ${arches[*]}"
 
 say "core"
 for a in "${arches[@]}"; do

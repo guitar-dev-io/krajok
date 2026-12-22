@@ -14,11 +14,9 @@ button:disabled{opacity:.45;cursor:default}
 
 #home{height:100%;overflow:auto;display:flex;flex-direction:column;padding:44px 48px 20px;gap:26px;max-width:860px;margin:auto}
 .live #home,.home #live{display:none}
-h1{font-size:46px;line-height:1.35;font-weight:700;margin:0;position:relative;width:max-content}
-h1 span,h1 i{display:block}
-/* the name stands on a mirror */
-h1 i{font-style:normal;position:absolute;left:0;top:78%;transform:scaleY(-1);opacity:.3;-webkit-mask:linear-gradient(transparent 38%,#000);pointer-events:none}
-header p{margin:30px 0 0;color:var(--soft);font-size:16px}
+h1{margin:0;width:max-content;line-height:0}
+h1 img{width:210px;height:60px}
+header p{margin:12px 0 0;color:var(--soft);font-size:16px}
 #devices{display:flex;flex-direction:column;gap:10px}
 .dev{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:center;background:var(--pane);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
 .dev b{font-size:18px;overflow-wrap:anywhere}.dev small{color:var(--soft);font-size:14px;display:block}
@@ -193,10 +191,9 @@ label.file{display:inline-block;cursor:pointer;border:1px solid var(--line);back
 dialog form>menu{position:sticky;bottom:-22px;margin:20px -24px -22px;padding:12px 24px;background:var(--pane);border-top:1px solid var(--line);z-index:1}
 .glass dialog form>menu{background:var(--thick)}
 
-/* glass: darker small text, so it reads over any desktop; the mirrored name would read as noise on frosted grey */
+/* glass: darker small text, so it reads over any desktop */
 .glass{--soft:#3e4a49}
 @media (prefers-color-scheme:dark){.glass{--soft:#c0cccb}}
-.glass h1 i{display:none}.glass header p{margin-top:12px}
 
 /* a Mac window whose glass reaches the top: a strip for the window's buttons, held to move the window */
 #drag{display:none}
@@ -225,3 +222,20 @@ select.under{position:absolute;top:0;left:0;width:1px;height:1px;opacity:0;point
 :lang(en) small.tech{display:none} /* the English name is the text itself */
 .path{display:grid;grid-template-columns:1fr auto auto;gap:4px 8px;align-items:center;padding:5px 0}.path code{grid-column:1/-1;grid-row:2;font:12.5px ui-monospace,Menlo,monospace;color:var(--soft);overflow-wrap:anywhere}
 .path button{padding:4px 12px;font-size:14px}
+
+/* the toolbar at another side: on the left a column the other way round, at the top or bottom a row */
+.bar-left #live{flex-direction:row-reverse}.bar-left #bar{border-left:0;border-right:1px solid var(--line)}.bar-left #bt{border-left:0;border-right:1px solid var(--line)}
+.bar-top #live{flex-direction:column-reverse}.bar-bottom #live{flex-direction:column}
+.bar-top #bar,.bar-bottom #bar{width:auto;height:auto;min-height:54px;flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:center;padding:4px 8px;row-gap:2px;overflow:hidden;border-left:0}
+.bar-top #bar{border-bottom:1px solid var(--line)}.bar-bottom #bar{border-top:1px solid var(--line)}
+.bar-top #bar hr,.bar-bottom #bar hr{width:0;height:26px;border-top:0;border-left:1px solid var(--line);margin:0 5px}
+.bar-top #fps,.bar-bottom #fps{margin:0;padding:0 6px}.bar-top #fps b,.bar-bottom #fps b{display:inline;margin-right:3px}
+.bar-top #bar #b-mode,.bar-bottom #bar #b-mode{margin:0}
+.bar-top #bt,.bar-bottom #bt{position:absolute;right:0;top:0;bottom:0;z-index:4;border-left:1px solid var(--line)}
+.bar-top #bt{top:var(--barh,54px)}.bar-bottom #bt{bottom:var(--barh,54px)}
+.bar-top #toast{top:calc(var(--barh,54px) + 10px)}.inset.bar-top #toast{top:calc(var(--barh,54px) + 38px)}
+.bare.bar-top #bar{padding-right:84px} /* the window's own buttons are at the top right */
+/* hidden, it comes back at its own edge */
+.nobar.bar-left #bar{right:auto;left:0;transform:translateX(calc(4px - 100%))}
+.nobar.bar-top #bar,.nobar.bar-bottom #bar{left:0;right:0;width:auto}.nobar.bar-top #bar{top:0;bottom:auto;transform:translateY(calc(4px - 100%))}.nobar.bar-bottom #bar{top:auto;bottom:0;transform:translateY(calc(100% - 4px))}
+.nobar.bar-left #bar:hover,.nobar.bar-top #bar:hover,.nobar.bar-bottom #bar:hover,.nobar #bar:focus-within{transform:none;opacity:1}

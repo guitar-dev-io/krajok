@@ -10,7 +10,7 @@ const log = () => fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').slice(0,
   await new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write('000etest:authorize')); s.on('data', () => { s.destroy(); r(); }); });
   fs.mkdirSync(tmp + '/.codex'); fs.mkdirSync(tmp + '/data'); fs.writeFileSync(tmp + '/data/settings.json', '{"lang":"th"}'); fs.writeFileSync(tmp + '/.claude.json', '{"keep":1}');
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, CODEX_HOME: '', KRAJOK_USERDATA: tmp + '/data', USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + iport, ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: core } });
+    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, CODEX_HOME: '', KRAJOK_USERDATA: tmp + '/data', USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + iport, ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: core } });
   const w = await app.firstWindow(), errs = []; for (const x of [w]) { x.on('pageerror', e => errs.push(e.message)); x.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); }
   const ai = spawn(core, ['mcp', tmp + '/data/mcp.json']), wants = new Map(); let n = 0;
   rl.createInterface({ input: ai.stdout }).on('line', l => { const m = JSON.parse(l); wants.get(m.id)(m.result ?? m); });
@@ -20,7 +20,7 @@ const log = () => fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').slice(0,
   let r = await use('list_phones'); assert(r.bad && r.text.includes('not open')); ok('nothing gets in before the user allows it');
 
   await w.waitForSelector('.dev:has-text("Xiaomi")', { timeout: 9000 }); await w.click('#openSettings'); await w.waitForSelector('#aiSays:has-text("ยังไม่ได้ติดตั้งใน Claude Code, Codex")'); await wait(400);
-  assert((await w.textContent('#droidFacts')).includes('5.1')); assert((await w.textContent('#sVer')).startsWith('Krajok ' + require('../app/package.json').version)); await w.screenshot({ path: tmp + '/1.png' });
+  assert((await w.textContent('#droidFacts')).includes('5.1')); assert.equal(await w.textContent('#sVerText'), 'Kajok ' + require('../app/package.json').version); await w.screenshot({ path: tmp + '/1.png' });
   await w.click('#aiIn'); await w.waitForSelector('#aiSays:has-text("ติดตั้งแล้วใน Claude Code, Codex")'); assert(await w.isChecked('#sAi')); await w.locator('#aiSays').scrollIntoViewIfNeeded(); await w.screenshot({ path: tmp + '/2.png' });
   assert.deepEqual(JSON.parse(fs.readFileSync(tmp + '/.claude.json')), { keep: 1, mcpServers: { krajok: { command: core, args: ['mcp', tmp + '/data/mcp.json'] } } }); assert(fs.readFileSync(tmp + '/.codex/config.toml', 'utf8').includes('[mcp_servers.krajok]')); ok('settings, and one press adds it to the AI programs');
   await w.fill('#sScroll', '2'); await w.dispatchEvent('#sScroll', 'change'); assert.equal(await w.textContent('#oScroll'), '2×'); await w.click('#settings button.main');

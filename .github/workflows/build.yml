@@ -1,4 +1,4 @@
-# Builds Krajok for macOS (Apple silicon and Intel) and Windows x64 on every push and pull request.
+# Builds Kajok for macOS (Apple silicon and Intel) and Windows x64 on every push and pull request.
 # The zips are kept as artifacts of the run. Pushing a tag v* also puts them in a GitHub release:
 #   git tag v1.5.0 && git push origin v1.5.0
 name: build
@@ -116,4 +116,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "Krajok ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes

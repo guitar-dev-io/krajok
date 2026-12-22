@@ -80,7 +80,7 @@ impl Bt {
 
     fn send(&self, c: Cmd) -> Result<()> {
         if !self.ready.load(SeqCst) {
-            return Err(problem("btwait", "iPhone ยังไม่ได้ต่อ Bluetooth กับ Krajok"));
+            return Err(problem("btwait", "iPhone ยังไม่ได้ต่อ Bluetooth กับ Kajok"));
         }
         self.tx.send(c).map_err(|_| err("ช่องทาง Bluetooth ปิดไปแล้ว"))
     }

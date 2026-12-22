@@ -6,6 +6,9 @@ const path = require('path');
 const ai = require('./ai.js'), args = require('./args.js');
 
 const mac = process.platform === 'darwin', win32 = process.platform === 'win32';
+// The app is shown as Kajok. productName, the bundle id, the file names and the folders keep the old name, Krajok:
+// the settings (userData), the single instance and what other programs point to hang on them.
+app.setAboutPanelOptions({ applicationName: 'Kajok', credits: 'Mirror. Control. Connect.' });
 // glass: the desktop shows through the window, blurred by the system (vibrancy on a Mac, acrylic on Windows 11)
 const glassy = mac || (win32 && +require('os').release().split('.')[2] >= 22621), glassOn = () => glassy && settings.glass !== false;
 const TOP = 28, SOLID = '#151a1b', glassOf = on => (!on ? {} : mac ? { vibrancy: 'under-window', visualEffectState: 'active' } : { backgroundMaterial: 'acrylic' });
@@ -62,12 +65,12 @@ function createWindow(given = launch) {
   const last = BrowserWindow.getFocusedWindow()?.getBounds();
   const bare = !!settings.borderless, inset = mac && !bare && glassOn(); // glass reaches the top of the window, under the window's buttons
   const win = new BrowserWindow({
-    width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Krajok',
+    width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Kajok',
     ...(last ? { x: last.x + 40, y: last.y + 40 } : {}),
     backgroundColor: glassOn() ? '#00000000' : SOLID, ...glassOf(glassOn()), autoHideMenuBar: true, frame: !bare, ...(inset ? { titleBarStyle: 'hiddenInset' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  const v = { win, n, phone: null, live: false, launch: given, mouse: false, shape: '', side: 0, byUs: 0, mini: null, bare, inset };
+  const v = { win, n, phone: null, live: false, launch: given, mouse: false, shape: '', side: [0, 0], byUs: 0, mini: null, bare, inset };
   v.ready = new Promise(r => { v.isReady = r; });
   views.add(v);
   startCore(v);
@@ -98,7 +101,7 @@ function remember(v) {
     const { win } = v;
     if (win.isDestroyed() || !v.live || v.mini || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return;
     const b = win.getBounds();
-    settings.places = { ...settings.places, [place(v)]: { ...b, width: b.width - v.side } }; // the toolbar's width can change
+    settings.places = { ...settings.places, [place(v)]: { ...b, width: b.width - v.side[0], height: b.height - v.side[1] } }; // the toolbar's size and side can change
     save();
   }, 400);
 }
@@ -108,7 +111,7 @@ function placed(v) {
   if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
   const a = screen.getDisplayMatching(b).workArea;
   const seen = Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) > 80 && b.y >= a.y - 20 && b.y < a.y + a.height - 60;
-  return seen ? { ...b, width: b.width + v.side } : null;
+  return seen ? { ...b, width: b.width + v.side[0], height: b.height + v.side[1] } : null;
 }
 const tell = (name, data, but) => { for (const v of views) if (v !== but) v.win.webContents.send(name, data); };
 // A window that lent the computer's mouse to its phone takes it back.
@@ -122,14 +125,15 @@ const T = (th, en) => (langNow() === 'en' ? en : th);
 function menu() {
   if (!mac) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Krajok', submenu: [{ role: 'about', label: T('เกี่ยวกับ Krajok', 'About Krajok') }, { type: 'separator' }, { label: T('ตั้งค่า…', 'Settings…'), accelerator: 'Cmd+,', click: () => { const v = [...views].find(o => o.win.isFocused()) || [...views][0]; v?.win.webContents.send('open-settings'); } }, { type: 'separator' }, { role: 'hide', label: T('ซ่อน Krajok', 'Hide Krajok') }, { role: 'quit', label: T('ออกจาก Krajok', 'Quit Krajok') }] },
+    { label: 'Kajok', submenu: [{ role: 'about', label: T('เกี่ยวกับ Kajok', 'About Kajok') }, { type: 'separator' }, { label: T('ตั้งค่า…', 'Settings…'), accelerator: 'Cmd+,', click: () => { const v = [...views].find(o => o.win.isFocused()) || [...views][0]; v?.win.webContents.send('open-settings'); } }, { type: 'separator' }, { role: 'hide', label: T('ซ่อน Kajok', 'Hide Kajok') }, { role: 'quit', label: T('ออกจาก Kajok', 'Quit Kajok') }] },
     { label: T('หน้าต่าง', 'Window'), submenu: [{ label: T('เปิดอีกเครื่อง', 'Open another phone'), accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() }, { label: T('จัดเรียงทุกเครื่อง', 'Arrange all phones'), click: () => tile() }, { type: 'separator' }, { role: 'minimize', label: T('ย่อ', 'Minimize') }, { role: 'togglefullscreen', label: T('เต็มจอ', 'Full screen') }] },
   ]));
 }
 
 // Where captures go: the folder chosen in the settings, or Krajok in the system's own Pictures and Movies.
 const OWN = { pictures: 'shotDir', videos: 'recDir' };
-const plainDir = kind => path.join(app.getPath(kind), 'Krajok');
+// KRAJOK_HOME, in the tests: their own Pictures and Movies, not the ones of the person at the computer
+const plainDir = kind => path.join(process.env.KRAJOK_HOME ? path.join(process.env.KRAJOK_HOME, kind === 'pictures' ? 'Pictures' : 'Movies') : app.getPath(kind), 'Krajok');
 const outDir = kind => {
   for (const d of [settings[OWN[kind]], plainDir(kind)].filter(Boolean)) {
     try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch { /* a drive that is gone: the usual one */ }
@@ -155,7 +159,7 @@ const hv = (name, f) => ipcMain.handle(name, (e, ...a) => { const v = [...views]
 hv('endpoint', v => v.endpoint);
 hv('number', v => v.n);
 h('new-window', () => { createWindow(); });
-hv('phone', (v, id, name) => { clearTimeout(v.t); v.shape = ''; v.phone = id || null; v.name = name; v.win.setTitle(name ? name + ' · Krajok' : 'Krajok'); phones(); });
+hv('phone', (v, id, name) => { clearTimeout(v.t); v.shape = ''; v.phone = id || null; v.name = name; v.win.setTitle(name ? name + ' · Kajok' : 'Kajok'); phones(); });
 h('show-phone', id => { const v = [...views].find(o => o.phone === id); if (!v) return false; if (v.win.isMinimized()) v.win.restore(); v.win.focus(); return true; });
 hv('phones', v => [...views].filter(o => o !== v && o.phone).map(o => o.phone));
 // The computer is one mouse: one window at a time has it. A polite one does not take it from another.
@@ -220,11 +224,11 @@ const links = {
 h('link', k => { if (links[k]) shell.openExternal(links[k]); });
 hv('fullscreen', ({ win }, on) => win.setFullScreen(on ?? !win.isFullScreen()));
 hv('live', (v, on) => { v.live = !!on; awake(); });
-// Fits the window around a w×h picture plus `side` px of toolbar; without a picture, the home size.
+// Fits the window around a w×h picture plus the toolbar, `side`: [width, height] it takes (a number: its width); without a picture, the home size.
 // The place that this phone's window had before goes first, unless `anew` asks for the picture's own size.
 hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the picture takes, see frame.js
   const { win } = v;
-  v.side = side || 0; v.shape = w && h ? (w > h ? 'wide' : 'tall') : '';
+  v.side = Array.isArray(side) ? side : [side || 0, 0]; const [sw, sh] = v.side; v.shape = w && h ? (w > h ? 'wide' : 'tall') : '';
   if (v.mini) return w && h && small(v, w, h);
   if (win.isFullScreen() || win.isMaximized()) return;
   if (v.shape) {
@@ -236,9 +240,9 @@ hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the pict
   let cw = 820, ch = 640;
   if (w && h) {
     const f = win.getContentBounds(), dw = b.width - f.width, dh = b.height - f.height + (v.inset ? TOP : 0);
-    const maxW = area.width * .92 - dw - side, maxH = area.height * .9 - dh;
+    const maxW = area.width * .92 - dw - sw, maxH = area.height * .9 - dh - sh;
     const r = room || { ax: 0, ay: 0, m: 0 }, k = Math.min((maxW - 2 * r.m) / (w * (1 + r.ax)), (maxH - 2 * r.m) / (h + r.ay * w), 1);
-    cw = Math.round(w * k * (1 + r.ax) + 2 * r.m) + side + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + dh;
+    cw = Math.round(w * k * (1 + r.ax) + 2 * r.m) + sw + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + sh + dh;
   }
   const x = Math.round(b.x + (b.width - cw) / 2), y = Math.round(b.y + (b.height - ch) / 2);
   put(v, {
@@ -265,7 +269,7 @@ hv('ai-reply', (_v, id, r) => waiting.get(id)?.(r));
 hv('ready', v => v.isReady());
 async function aiRun(tool, a) {
   const all = [...views], id = typeof a.phone === 'string' ? a.phone : '';
-  if (!all.length) return { error: 'Krajok has no open window' };
+  if (!all.length) return { error: 'Kajok has no open window' };
   if (tool === 'list_phones') return inWindow(all[0], tool, { open: all.filter(v => v.phone).map(v => v.phone) });
   let v = id && all.find(o => o.phone === id);
   if (tool === 'connect_phone') {
@@ -277,18 +281,19 @@ async function aiRun(tool, a) {
   if (!v && open.length !== 1) return { error: open.length ? 'Several phones are open. Say which one with `phone`: ' + open.map(o => o.phone).join(', ') : 'No phone is open. Use list_phones, then connect_phone' };
   return inWindow(v || open[0], tool, a);
 }
-const aiList = () => ai.clients(app.getPath('home'), process.env, process.platform);
+// KRAJOK_HOME: the tests' own home, so they never touch the real files of Claude and Codex (on a Mac, app.getPath('home') does not follow HOME)
+const aiList = () => ai.clients(process.env.KRAJOK_HOME || app.getPath('home'), process.env, process.platform);
 const aiArgs = () => [corePath(), ['mcp', aiFile()]];
 h('ai-status', () => ai.status(aiList(), ...aiArgs()));
 h('ai-install', () => {
   // macOS runs a program that was not moved out of Downloads from a place that changes each time
-  if (corePath().includes('/AppTranslocation/')) return ['ย้าย Krajok ไปไว้ในโฟลเดอร์ Applications แล้วเปิดใหม่ก่อน'];
+  if (corePath().includes('/AppTranslocation/')) return ['ย้าย Kajok (ไฟล์ Krajok.app) ไปไว้ในโฟลเดอร์ Applications แล้วเปิดใหม่ก่อน'];
   return ai.install(aiList(), ...aiArgs());
 });
 h('ai-remove', () => ai.remove(aiList()));
 h('about', () => ({ version: app.getVersion(), camera: mac ? systemPreferences.getMediaAccessStatus('camera') : null, dev: OWNER, devName: settings.devName || OWNER }));
 
-// ---- a newer Krajok on GitHub: told about, never put in by itself ----
+// ---- a newer Kajok on GitHub: told about, never put in by itself ----
 
 const OWNER = 'guitar-dev-io', REPO = OWNER + '/krajok';
 const later = (a, b) => { const x = a.split('.').map(n => +n || 0), y = b.split('.').map(n => +n || 0); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };

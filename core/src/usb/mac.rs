@@ -133,7 +133,7 @@ pub struct Capture {
 
 async fn permission(hub: &Hub) -> Result<()> {
     let media = unsafe { AVMediaTypeVideo }.ok_or_else(|| err("AVFoundation"))?;
-    let no = || problem("camera", "macOS ยังไม่อนุญาตกล้องให้ Krajok ภาพสดผ่านสายจึงใช้ไม่ได้ เปิดได้ที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → กล้อง");
+    let no = || problem("camera", "macOS ยังไม่อนุญาตกล้องให้ Kajok ภาพสดผ่านสายจึงใช้ไม่ได้ เปิดได้ที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → กล้อง");
     match unsafe { AVCaptureDevice::authorizationStatusForMediaType(media) } {
         AVAuthorizationStatus::Authorized => Ok(()),
         AVAuthorizationStatus::NotDetermined => {

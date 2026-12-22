@@ -10,7 +10,7 @@ const ok = t => console.log('ok  ' + t);
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ lang: 'th', uxplay: __dirname + '/fake_uxplay.sh' }));
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_CORE: process.env.CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
+    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_CORE: process.env.CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), errs = [];
   w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const toast = () => w.textContent('#toast');
@@ -22,12 +22,13 @@ const ok = t => console.log('ok  ' + t);
   assert.deepEqual(s, { c: { stream: false, touch: false, keys: false, buttons: false, clipboard: false, launch: true, live: false }, w: 750, h: 1334, k: 3 }); ok('iOS 16 screenshots, ' + await w.textContent('#fps b') + ' FPS from a phone that gives 8');
   assert((await toast()).includes('Bluetooth')); await w.screenshot({ path: tmp + '/2.png' });
   const b = await w.locator('#screen').boundingBox();
-  await w.mouse.click(b.x + 50, b.y + 300); await wait(150); assert((await toast()).startsWith('Unsupported Feature: ควบคุมผ่าน Bluetooth')); await wait(3100);
-  await w.keyboard.press('a'); await wait(150); assert((await toast()).startsWith('Unsupported Feature: ควบคุมผ่าน Bluetooth')); await wait(3100);
-  await w.click('#b-home'); await wait(150); assert((await toast()).startsWith('Unsupported Feature: ควบคุมผ่าน Bluetooth'));
+  // nothing to tap with yet: the toast at the start says why, and what cannot be used looks so; a click is no error
+  await w.evaluate(() => { document.getElementById('toast').textContent = ''; });
+  await w.mouse.click(b.x + 50, b.y + 300); await w.keyboard.press('a'); await w.click('#b-home'); await wait(400);
+  assert(await w.evaluate(() => document.getElementById('b-home').classList.contains('off'))); { const t = await toast(); assert(process.platform === 'darwin' ? !t.includes('Unsupported') : t.startsWith('Unsupported Feature: ควบคุมผ่าน Bluetooth'), t); } // off the Mac there is no Bluetooth, and a click says so
   for (const [op, m] of [['touch', { c: [{ id: 0, x: .5, y: .5, down: true }] }], ['key', { u: 4, d: true }], ['button', { name: 'home' }], ['text', { text: 'x' }]]) {
     const e = await w.evaluate(([op, m]) => op === 'touch' || op === 'key' ? Promise.resolve({ code: 'unsupported' }) : krajok.call(op, m).then(() => null, e => ({ code: e.code })), [op, m]);
-    assert.equal(e?.code, 'unsupported');
+    assert(['unsupported', 'btwait'].includes(e?.code), op + ' ' + e?.code); // btwait: it would go over Bluetooth, which is not paired yet
   } ok('unsupported features are refused by the window and by the core');
   await w.click('#b-shot'); await w.waitForSelector('.shot img'); await w.screenshot({ path: tmp + '/shot1.png' });
   await app.evaluate(({ BrowserWindow }) => { const c = BrowserWindow.getAllWindows()[0].webContents; globalThis.drags = []; c.startDrag = d => globalThis.drags.push([d.file, d.icon.getSize()]); });
@@ -54,6 +55,6 @@ const ok = t => console.log('ok  ' + t);
   assert.deepEqual(sent, [[1, true], [1, true], [2, true], [2, false], [1, false], [5, true], [5, false]]); ok('game controls, two fingers at once, and keys');
   await w.click('#b-out'); await wait(700); assert.equal(await w.getAttribute('body', 'class'), 'home'); await w.waitForSelector('.dev .go'); await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); ok('disconnect and connect again');
   fake.kill(); await w.waitForSelector('body.home', { timeout: 25000 }); ok('a phone that goes away ends the session');
-  await app.close(); await wait(5000); assert.equal(execSync('pgrep -xc krajok-core || true').toString().trim(), '0'); assert.deepEqual(errs, []); ok('no page errors');
+  await app.close(); await wait(5000); assert.equal(execSync(`pgrep -f ${JSON.stringify((process.env.CORE || path.join(__dirname, '../core/target/release/krajok-core')).replace(/.$/, '[$&]'))} || true`) /* [e]: not the shell that asks */.toString().trim(), ''); /* the core this test started, not a Kajok in use */ assert.deepEqual(errs, []); ok('no page errors');
   console.log(execSync(`find ${tmp} -name 'iPhone*' -print0 | xargs -0 -n1 ffprobe -v error -show_entries stream=codec_name,width,height -of csv`).toString().trim()); console.log(tmp);
 })().catch(e => { console.error('FAIL', e); console.log(tmp); process.exit(1); });
