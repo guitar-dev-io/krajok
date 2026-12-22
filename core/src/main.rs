@@ -40,6 +40,8 @@ struct Req {
     mute: bool,
     text: String,
     name: String,
+    /// where on the phone a file goes
+    to: String,
     udid: String,
     x: f64,
     y: f64,
@@ -224,6 +226,7 @@ impl App {
             "volume" => { h.session()?.volume(q.x); Value::Null }
             "apps" => h.session()?.apps().await?,
             "notifications" => h.session()?.notifications().await?,
+            "push" => h.session()?.push(&q.text, &q.to).await?.into(),
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
             o => return Err(err(format!("unknown op {o:?}"))),
         })

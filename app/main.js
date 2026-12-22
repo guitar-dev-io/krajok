@@ -39,7 +39,7 @@ function corePath() {
 
 function startCore(v) {
   v.endpoint = new Promise((resolve, reject) => {
-    const core = v.core = spawn(corePath(), [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const core = v.core = spawn(corePath(), [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, ...(settings.adb && { KRAJOK_ADB: settings.adb }) } });
     let buf = '';
     core.stdout.on('data', d => {
       buf += d;
@@ -127,10 +127,14 @@ function menu() {
   ]));
 }
 
+// Where captures go: the folder chosen in the settings, or Krajok in the system's own Pictures and Movies.
+const OWN = { pictures: 'shotDir', videos: 'recDir' };
+const plainDir = kind => path.join(app.getPath(kind), 'Krajok');
 const outDir = kind => {
-  const d = path.join(app.getPath(kind), 'Krajok');
-  fs.mkdirSync(d, { recursive: true });
-  return d;
+  for (const d of [settings[OWN[kind]], plainDir(kind)].filter(Boolean)) {
+    try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch { /* a drive that is gone: the usual one */ }
+  }
+  throw new Error('เขียนไฟล์ในโฟลเดอร์ที่เลือกไม่ได้');
 };
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
 const fresh = (dir, name, ext) => { let f = path.join(dir, `${name}.${ext}`); for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${name} ${i}.${ext}`); return f; };
@@ -176,6 +180,11 @@ hv('launch', v => v.launch);
 /** What was chosen in the settings goes before what the command line said about the same thing. */
 const chosen = (k, { mouse, keyboard, pointer }) => ({ ...(k === 'input' ? { pointer } : { mouse, keyboard }), bad: [] });
 h('settings', () => settings);
+h('dirs', () => ({ shot: settings.shotDir || plainDir('pictures'), rec: settings.recDir || plainDir('videos'), shotOwn: !!settings.shotDir, recOwn: !!settings.recDir }));
+hv('pick-dir', async (v, title, at) => {
+  const r = await dialog.showOpenDialog(v.win, { title, defaultPath: at, properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
 h('lang', () => langNow());
 hv('set', (w, k, v) => { if (k === 'places') return; settings[k] = v; save(); tell('settings', settings, w); if (k === 'lang') menu(); if (k === 'input' || k === 'pointer') w.launch = launch = chosen(k, w.launch); if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) if (!o.mini) o.win.setAlwaysOnTop(!!v); if (k === 'glass') for (const o of views) glass(o.win); });
 h('copy', t => { if (typeof t === 'string') clipboard.writeText(t); });

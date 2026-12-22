@@ -13,6 +13,7 @@ fn port() -> u16 {
 fn find() -> Option<PathBuf> {
     let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
     let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
+    if let Some(p) = var("KRAJOK_ADB").filter(|p| p.is_file()) { return Some(p) } // chosen in the settings
     let mut dirs: Vec<PathBuf> = ["ANDROID_HOME", "ANDROID_SDK_ROOT"].iter().filter_map(|v| var(v)).map(|d| d.join("platform-tools")).collect();
     dirs.extend(var("HOME").map(|d| d.join("Library/Android/sdk/platform-tools")));
     dirs.extend(var("LOCALAPPDATA").map(|d| d.join(r"Android\Sdk\platform-tools")));

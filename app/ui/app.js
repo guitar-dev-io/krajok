@@ -1124,6 +1124,7 @@ async function openSettings() {
   $('settings').showModal();
   aiSays();
   const [a, c] = await Promise.all([host.about(), call('about').catch(() => null)]);
+  pathsSay(c);
   $('sVerText').textContent = 'Krajok ' + a.version; $('sDev').textContent = a.devName; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
   $('usbSays').textContent = c && !c.usbLive ? 'ภาพนิ่งต่อเนื่อง ส่วน iOS 27 เป็นภาพสด' : 'ภาพสด 60 FPS ไม่ต้องเปิดสะท้อนหน้าจอบน iPhone' + ($('sCam').hidden ? '' : ' ตอนนี้ Mac ยังไม่อนุญาตกล้อง จึงได้แค่ภาพนิ่ง');
   facts = c ? [['adb', c.adb || (c.adbOn ? 'ใช้ตัวที่โปรแกรมอื่นเปิดไว้' : 'ไม่พบ ให้ติดตั้ง Android platform-tools')], ['scrcpy server', c.scrcpy]] : []; drawFacts();
@@ -1161,6 +1162,21 @@ $('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
 $('sAgain').onchange = e => put('reconnect', e.target.checked);
 $('sUpdates').onchange = e => put('updates', e.target.checked);
+// ---- where files go, and which adb ----
+async function pathsSay(c) {
+  const d = await host.dirs();
+  $('pShot').textContent = d.shot; $('pShotBack').hidden = !d.shotOwn;
+  $('pRec').textContent = d.rec; $('pRecBack').hidden = !d.recOwn;
+  $('pDroid').value = set.droidDir || '';
+  $('pAdb').textContent = set.adb || (c?.adb ? c.adb + ' (หาเอง)' : 'ยังไม่พบ'); $('pAdbBack').hidden = !set.adb;
+}
+for (const [id, key, title] of [['pShot', 'shotDir', 'โฟลเดอร์เก็บภาพที่จับ'], ['pRec', 'recDir', 'โฟลเดอร์เก็บวิดีโอ']]) {
+  $(id + 'Pick').onclick = async () => { const f = await host.pickDir(title, $(id).textContent); if (f) { put(key, f); pathsSay(); } };
+  $(id + 'Back').onclick = () => { put(key, ''); pathsSay(); };
+}
+$('pDroid').onchange = e => { const v = e.target.value.trim(); if (v && !v.startsWith('/')) { toast('โฟลเดอร์ในมือถือต้องขึ้นต้นด้วย / เช่น /sdcard/Download'); e.target.value = set.droidDir || ''; return; } put('droidDir', v); };
+$('pAdbPick').onclick = async () => { const f = await host.pick('โปรแกรม adb', mac ? null : ['exe']); if (f) { put('adb', f); pathsSay(); toast('ปิดและเปิด Krajok ใหม่จึงจะใช้ adb ตัวนี้'); } };
+$('pAdbBack').onclick = () => { put('adb', ''); pathsSay(); toast('ปิดและเปิด Krajok ใหม่จึงจะกลับไปหา adb เอง'); };
 $('sLang').onchange = async e => { put('lang', e.target.value); setLang(await host.lang()); };
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
@@ -1317,7 +1333,7 @@ async function sendFile(path, name) {
   }
   if (!isDroid()) return toast('iPhone รับได้เฉพาะไฟล์แอป .ipa ที่เซ็นแล้ว', null, 7000);
   toast(`กำลังส่ง ${name}`, null, 120000);
-  try { await call('app', { name: 'push', text: path }); toast(`ส่ง ${name} ไปที่โฟลเดอร์ Download ในมือถือแล้ว`); } catch (e) { toast(`ส่ง ${name} ไม่สำเร็จ: ${e.message}`, null, 9000); }
+  try { const dir = await call('push', { text: path, to: set.droidDir || '' }); toast(`ส่ง ${name} ไปที่ ${dir} ในมือถือแล้ว`); } catch (e) { toast(`ส่ง ${name} ไม่สำเร็จ: ${e.message}`, null, 9000); }
 }
 let ownDrag = 0;
 const withFiles = e => e.dataTransfer?.types.includes('Files');

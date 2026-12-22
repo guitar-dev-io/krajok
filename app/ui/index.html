@@ -98,6 +98,14 @@
     <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
   </section>
   <section>
+    <h3>ที่เก็บไฟล์และโปรแกรม</h3>
+    <div class="path"><span>ภาพที่จับ</span><code id="pShot"></code><button type="button" id="pShotPick">เปลี่ยน</button><button type="button" class="quiet" id="pShotBack" hidden>ใช้ที่เดิม</button></div>
+    <div class="path"><span>วิดีโอที่อัด</span><code id="pRec"></code><button type="button" id="pRecPick">เปลี่ยน</button><button type="button" class="quiet" id="pRecBack" hidden>ใช้ที่เดิม</button></div>
+    <label class="row"><span>โฟลเดอร์ในมือถือ Android ที่รับไฟล์ที่ลากมาวาง</span><input type="text" id="pDroid" placeholder="/sdcard/Download" spellcheck="false"></label>
+    <div class="path"><span>โปรแกรม adb</span><code id="pAdb"></code><button type="button" id="pAdbPick">เลือก</button><button type="button" class="quiet" id="pAdbBack" hidden>หาเอง</button></div>
+    <p class="note">เปลี่ยน adb แล้ว ปิดและเปิด Krajok ใหม่จึงจะใช้ตัวใหม่</p>
+  </section>
+  <section>
     <h3>ให้ AI ควบคุมมือถือ <small class="tech">MCP</small></h3>
     <p>Claude และ Codex จะดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือที่เปิดอยู่ใน Krajok ได้ ภาพหน้าจอจะถูกส่งให้ AI ที่คุณใช้</p>
     <label class="row"><span>อนุญาตให้ AI ควบคุม</span><input type="checkbox" id="sAi"></label>

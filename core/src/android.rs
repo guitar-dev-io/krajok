@@ -847,26 +847,30 @@ impl Droid {
                 let b = tokio::fs::read(id).await?;
                 done(adb::run(&self.serial, &format!("cmd package install -r -S {}", b.len()), &b).await?)
             }
-            // a file dropped on the window: into Download, where the phone's own apps look
-            "push" => {
-                let m = tokio::fs::metadata(id).await?;
-                if !m.is_file() { return Err(err("ส่งได้เฉพาะไฟล์ ไม่ใช่โฟลเดอร์")) }
-                if m.len() > 2 << 30 { return Err(err("ไฟล์ใหญ่เกิน 2 GB")) }
-                let name: String = std::path::Path::new(id).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                    .chars().map(|c| if matches!(c, '/' | '\'' | '"' | '\\' | '\n' | '\r' | '`' | '$') { '_' } else { c }).collect();
-                if name.is_empty() || name.starts_with('.') { return Err(err("ชื่อไฟล์นี้ใช้ไม่ได้")) }
-                let to = format!("/sdcard/Download/{name}");
-                adb::push(&self.serial, &to, &tokio::fs::read(id).await?).await?;
-                // so that the gallery and the files app see it now
-                let _ = adb::quick(&self.serial, &format!("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{to}'"), 5).await;
-                Ok(())
-            }
             _ => Err(err(format!("unknown action {action}"))),
         }
     }
 }
 
 impl Droid {
+    /// A file dropped on the window, into `dir` on the phone (Download unless chosen), where the phone's own apps look.
+    pub async fn push(&self, file: &str, dir: &str) -> Result<String> {
+        let m = tokio::fs::metadata(file).await?;
+        if !m.is_file() { return Err(err("ส่งได้เฉพาะไฟล์ ไม่ใช่โฟลเดอร์")) }
+        if m.len() > 2 << 30 { return Err(err("ไฟล์ใหญ่เกิน 2 GB")) }
+        let unsafe_char = |c: char| matches!(c, '\'' | '"' | '\\' | '\n' | '\r' | '`' | '$');
+        let name: String = std::path::Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            .chars().map(|c| if c == '/' || unsafe_char(c) { '_' } else { c }).collect();
+        if name.is_empty() || name.starts_with('.') { return Err(err("ชื่อไฟล์นี้ใช้ไม่ได้")) }
+        let dir = match dir.trim().trim_end_matches('/') { "" => "/sdcard/Download", d => d };
+        if !dir.starts_with('/') || dir.chars().any(unsafe_char) || dir.split('/').any(|p| p == "..") { return Err(err("โฟลเดอร์ในมือถือต้องขึ้นต้นด้วย / เช่น /sdcard/Download")) }
+        let to = format!("{dir}/{name}");
+        adb::push(&self.serial, &to, &tokio::fs::read(file).await?).await?;
+        // so that the gallery and the files app see it now
+        let _ = adb::quick(&self.serial, &format!("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{to}'"), 5).await;
+        Ok(dir.to_owned())
+    }
+
     /// What the phone shows in its notification shade, read the way `dumpsys` prints it: no app on the phone.
     pub async fn notifications(&self) -> Result<Value> {
         let r = timeout(Duration::from_secs(6), adb::run(&self.serial, "dumpsys notification --noredact", &[])).await.map_err(|_| err("Android ไม่ตอบ"))??;

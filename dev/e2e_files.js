@@ -20,10 +20,22 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     // a file: into Download, named safely, and the gallery told
     const doc = path.join(tmp, "รูป 'ทดสอบ'.jpg"); fs.writeFileSync(doc, Buffer.alloc(150000, 7));
     let n = log().length; await w.evaluate(f => krajok.sendFile(f, f.split('/').pop()), doc);
-    await until(async () => (await toast()).includes('ไปที่โฟลเดอร์ Download'), 'sent');
+    await until(async () => (await toast()).includes('ไปที่ /sdcard/Download ในมือถือแล้ว'), 'sent');
     const push = log().slice(n).find(l => l[0] === 'push'); assert.deepEqual(push.slice(1), ['/sdcard/Download/รูป _ทดสอบ_.jpg,33188', 150000]);
     assert(log().slice(n).some(l => l[0] === 'exec' && l[1].includes("MEDIA_SCANNER_SCAN_FILE -d 'file:///sdcard/Download/รูป _ทดสอบ_.jpg'")));
     ok('a file goes to Download, its name made safe for the shell, and the gallery is told');
+    // where things go, as chosen in the settings: a folder on the phone, and one for the captures
+    await w.click('#b-menu'); await w.click('#b-gear'); await w.waitForSelector('#settings[open]');
+    assert((await w.textContent('#pShot')).endsWith('Krajok')); assert(await w.isHidden('#pShotBack'));
+    await w.fill('#pDroid', 'DCIM'); await w.dispatchEvent('#pDroid', 'change'); await until(async () => (await toast()).includes('ต้องขึ้นต้นด้วย /'), 'refused');
+    await w.fill('#pDroid', '/sdcard/DCIM/Krajok/'); await w.dispatchEvent('#pDroid', 'change');
+    const shots = path.join(tmp, 'my shots'); await w.evaluate(d => host.set('shotDir', d), shots); await w.click('#settings menu .main');
+    n = log().length; await w.evaluate(f => krajok.sendFile(f, f.split('/').pop()), doc);
+    await until(async () => (await toast()).includes('ไปที่ /sdcard/DCIM/Krajok ในมือถือแล้ว'), 'sent there');
+    assert.equal(log().slice(n).find(l => l[0] === 'push')[1], '/sdcard/DCIM/Krajok/รูป _ทดสอบ_.jpg,33188');
+    await w.click('#b-shot'); await until(() => fs.existsSync(shots) && fs.readdirSync(shots).some(f => f.endsWith('.png')), 'a capture in the chosen folder');
+    await w.evaluate(() => { host.set('shotDir', ''); host.set('droidDir', ''); }); await wait(200);
+    ok('the folder on the phone and the one for captures, as chosen; a folder that is not a path is refused');
     // an app is installed
     const apk = path.join(tmp, 'game.apk'); fs.writeFileSync(apk, Buffer.alloc(4000, 1));
     n = log().length; await w.evaluate(f => krajok.sendFile(f, 'game.apk'), apk);
@@ -55,6 +67,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
 
     // in English: the page, what comes on it later, and the core's messages; and back to Thai
     await w.click('#b-menu'); await w.click('#b-gear'); await w.click('label:has(#sLang) .pick [data-v="en"]'); await wait(300);
+    for (const d of ['settings']) assert(await w.evaluate(id => { const e = document.getElementById(id); return e.scrollHeight <= e.clientHeight + 1; }, d), d + ': only its form scrolls');
     assert.equal(await w.textContent('#settings h2'), 'Settings'); assert.equal(await w.getAttribute('#b-shot', 'aria-label'), 'Screenshot');
     await w.click('#settings menu .main');
     await w.evaluate(f => krajok.sendFile(f, 'x'), tmp); await until(async () => (await toast()).includes('Sending x failed: Only files can be sent, not folders'), 'English toast');
