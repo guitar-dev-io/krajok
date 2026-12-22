@@ -37,6 +37,7 @@ export class Screen {
   constructor(canvas, { needKey, onSize, onError, onFirst }) {
     this.cv = canvas; this.g = canvas.getContext('2d', { alpha: false, desynchronized: true });
     Object.assign(this, { needKey, onSize, onError, onFirst });
+    this.onPaint = null; // a recording in a frame draws each shown picture again, from this canvas
     this.crop = null; this.auto = 0; this.turn = 0;
     this.reset();
   }
@@ -133,6 +134,7 @@ export class Screen {
     g.setTransform(1, 0, 0, 1, W / 2, H / 2);
     g.rotate(r * Math.PI / 180);
     g.drawImage(f, 0, 0, w, h, -w / 2, -h / 2, w, h);
+    this.onPaint?.();
     if (!this.first) { this.first = true; this.onFirst(); }
   }
 

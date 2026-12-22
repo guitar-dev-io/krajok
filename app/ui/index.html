@@ -28,10 +28,11 @@
 
 <div id="live">
   <div id="stageBox">
-    <div id="bezel" hidden></div>
+    <canvas id="bezel" hidden aria-hidden="true"></canvas>
     <canvas id="screen" tabindex="0" aria-label="หน้าจอมือถือ"></canvas>
     <div id="keymap" hidden></div>
-    <div id="cut" hidden></div>
+    <canvas id="cut" hidden aria-hidden="true"></canvas>
+    <div id="hw" hidden></div>
     <div id="shots" aria-live="polite"></div>
     <div id="ai" hidden role="status"><span>AI กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
     <p id="wait">กำลังรอภาพ</p>
@@ -130,8 +131,25 @@
   <label class="row"><span>ซูม</span><input type="range" id="vZoom" min="1" max="4" step="0.05"><output id="vZoomOut"></output></label>
   <label class="row"><span>อยู่บนสุดเสมอ</span><input type="checkbox" id="vPinned"></label>
   <label class="row"><span>แสดงแถบควบคุม</span><input type="checkbox" id="vBar"></label>
-  <label class="row"><span>กรอบเครื่อง</span><select id="vBezel"><option value="">ไม่มี</option></select></label>
-  <label class="row"><span>ภาพหน้าจอ</span><select id="vShotBg"><option value="">ภาพจอล้วน</option></select></label>
+  <h3>กรอบเครื่อง <small id="fWho"></small></h3>
+  <label class="row"><span>แบบกรอบ</span><select id="fMode"></select></label>
+  <div id="fMore">
+    <label class="row" id="fModelRow"><span>รุ่น</span><select id="fModel"></select></label>
+    <label class="row" id="fFinishRow"><span>สี</span><select id="fFinish"></select></label>
+    <label class="row" id="fBackRow"><span>พื้นหลัง</span><select id="fBack"></select></label>
+    <label class="row"><span>เงา</span><input type="checkbox" id="fShadow"></label>
+    <label class="row" id="fKeysRow"><span>คลิกปุ่มบนตัวเครื่องได้</span><input type="checkbox" id="fKeys"></label>
+  </div>
+  <div id="fCustom" hidden>
+    <p class="note">PNG ที่ช่องจอโปร่งใส หรือ SVG ใช้ได้เฉพาะภาพที่คุณมีสิทธิ์ใช้</p>
+    <div class="acts"><label class="file">เลือกไฟล์กรอบ<input type="file" id="fFile" accept="image/png,image/svg+xml,.png,.svg"></label><span id="fName"></span></div>
+    <canvas id="fPreview" width="240" height="240" aria-label="ตัวอย่างกรอบ"></canvas>
+    <p id="fCheck" role="status"></p>
+    <div class="three" id="fBounds"><label>ซ้าย<input type="number" id="fX" min="0"></label><label>บน<input type="number" id="fY" min="0"></label><label>มุมโค้ง<input type="number" id="fR" min="0"></label>
+      <label>กว้าง<input type="number" id="fW" min="1"></label><label>สูง<input type="number" id="fH" min="1"></label></div>
+    <div class="acts"><button type="button" id="fApply" class="main">ใช้กรอบนี้</button></div>
+  </div>
+  <label class="row"><span>ภาพที่จับและวิดีโอ</span><select id="fExport"></select></label>
   <div class="acts"><button type="button" id="vRefit">พอดีกับภาพ</button><button type="button" id="vMini">หน้าต่างลอย</button><button type="button" id="vTile">จัดเรียงทุกเครื่อง</button><button type="button" id="vDiag">ตรวจการเชื่อมต่อ</button></div>
   <menu><button class="main" value="ok">เสร็จ</button></menu>
 </form></dialog>

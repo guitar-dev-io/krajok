@@ -91,7 +91,7 @@ def shell(s, c, me):
         if stuck.is_set(): time.sleep(30)
         return s.close()
     note('exec', c)
-    if 'getprop ro.product' in c: s.sendall('Xiaomi จำลอง\n25128PNA1G\n16\n'.encode())
+    if 'getprop ro.product' in c: s.sendall('Xiaomi จำลอง\n25128PNA1G\n16\nXiaomi\n'.encode())
     elif 'getprop ro.build' in c: s.sendall(b'16\n36\nPhysical size: 1080x2400\nuhid\n')
     elif 'ro.serialno' in c: s.sendall(phones.get(me, '').encode() + b'\n')
     elif 'list_apps' in c: s.sendall(b'[server] INFO: List of apps:\n * Settings                       com.android.settings\n - LINE                           jp.naver.line.android\n')

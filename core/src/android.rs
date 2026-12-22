@@ -93,17 +93,19 @@ fn about(s: &str) -> About {
 
 // ---- finding phones ----
 
-static NAMES: LazyLock<Mutex<HashMap<String, (String, String)>>> = LazyLock::new(Mutex::default);
+/// What a phone is called: (name, version, maker, model). The model lets the window draw the frame of that phone.
+type Named = (String, String, String, String);
+static NAMES: LazyLock<Mutex<HashMap<String, Named>>> = LazyLock::new(Mutex::default);
 
-async fn name_of(serial: &str) -> Option<(String, String)> {
+async fn name_of(serial: &str) -> Option<Named> {
     if let Some(n) = NAMES.lock().unwrap().get(serial) {
         return Some(n.clone());
     }
-    let cmd = "getprop ro.product.marketname; getprop ro.product.model; getprop ro.build.version.release";
+    let cmd = "getprop ro.product.marketname; getprop ro.product.model; getprop ro.build.version.release; getprop ro.product.manufacturer";
     let r = adb::quick(serial, cmd, 3).await.ok()?;
     let l: Vec<&str> = r.lines().map(str::trim).collect();
-    let [market, model, version] = l[..] else { return None };
-    let n = (if market.is_empty() { model } else { market }.to_owned(), version.to_owned());
+    let (market, model, version, maker) = match l[..] { [a, b, c, d, ..] => (a, b, c, d), [a, b, c] => (a, b, c, ""), _ => return None };
+    let n = (if market.is_empty() { model } else { market }.to_owned(), version.to_owned(), maker.to_owned(), model.to_owned());
     NAMES.lock().unwrap().insert(serial.into(), n.clone());
     Some(n)
 }
@@ -122,8 +124,9 @@ pub async fn list() -> Vec<Value> {
     futures_util::future::join_all(all.into_iter().map(|(serial, state)| async move {
         let conn = if serial.contains(':') || serial.contains("._tcp") { "Network" } else { "USB" };
         let mut v = json!({ "udid": format!("{PREFIX}{serial}"), "os": "android", "conn": conn, "name": "Android", "paired": false, "mode": "android" });
-        if state == "device" && let Some((name, version)) = name_of(&serial).await {
+        if state == "device" && let Some((name, version, maker, model)) = name_of(&serial).await {
             (v["name"], v["version"], v["paired"]) = (name.into(), version.into(), true.into());
+            (v["maker"], v["model"]) = (maker.into(), model.into());
         } else if state != "unauthorized" {
             return None; // offline, or still starting
         }

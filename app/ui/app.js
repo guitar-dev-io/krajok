@@ -3,7 +3,8 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Pads } from './pad.js';
 import { pointerOf, stateOf, PROVIDERS } from './pointer.js';
-import { FINISHES, BACKS, roomOf, dress, framed } from './frame.js';
+import { BACKS, MODES as FRAME_MODES, EXPORTS, layoutOf, layoutCustom, roomOf, dress, drawFrame, drawCut, Composer, backCss, fits, loadFrame, openFrame, choiceOf } from './frame.js';
+import { matchProfile, profileById, compatible, finishName } from './devices.js';
 
 const $ = id => document.getElementById(id), host = window.host, mac = host.platform === 'darwin';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -82,7 +83,9 @@ async function refresh() {
   devTimer = setTimeout(refresh, 2500);
 }
 let shownDevices = '', elsewhere = [], near = [];
+let listed = new Map(); // udid -> what the core said about it: an iPhone's ProductType, an Android's maker and model
 function devices(list, err) {
+  if (list) listed = new Map(list.map(d => [d.udid, d]));
   const key = JSON.stringify([list, err?.code, elsewhere, near, set.droids]);
   if (key === shownDevices) return; // keeps focus and clicks steady
   drawDevices(list, err);
@@ -174,6 +177,8 @@ async function connect(req, name, quiet) {
   try {
     live = { ...await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: asked = inputWanted(), ...req, stream: wanted() } }), at: Date.now() };
     stopAgain();
+    const row = listed.get(live.udid) || listed.get(id);
+    if (row) live = { ...live, model: live.model ?? row.model, maker: live.maker ?? row.maker };
     if (live.name) lastName = live.name;
     if (live.udid && (live.udid !== id || lastName !== name)) host.phone(live.udid, lastName);
     if (/^adb:.*:\d+$/.test(live.udid)) { // on Wi-Fi: found again without a cable
@@ -229,7 +234,7 @@ function enter() {
   else if (!live.caps.touch && btHere) {
     if (btSaved()) btStart(true); else toast(`iOS ${live.ios} แตะผ่านสายไม่ได้ แต่ควบคุมผ่าน Bluetooth ได้`, ['ตั้งค่า', () => btOpen()], 15000);
   } else if (!live.caps.touch) toast(`iOS ${live.ios} ดูภาพและจัดการแอปได้ แต่แตะหรือพิมพ์จากคอมพิวเตอร์ไม่ได้`, null, 9000);
-  setGame(false); $('screen').focus();
+  setGame(false); $('screen').focus(); useCustom();
   if (set.source === 'air' && can('air')) airplay();
   layoutView(); applyVolume(); pads.wake();
   host.paste().then(t => { lastClip = t; }); // what was there before stays on this computer
@@ -242,7 +247,7 @@ async function leave(why, lost) {
   if (!live) return;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
   for (const d of ['view', 'picture']) if ($(d).open) $(d).close();
-  setGame(false); input.uncapture(); input.on = false; live = null; eased = null;
+  setGame(false); input.uncapture(); input.on = false; live = null; eased = null; customFrame = draft = null;
   btStop();
   call('airplay', { on: false }).catch(() => {}); call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
@@ -273,7 +278,7 @@ async function restream() {
     try {
       const l = await call('connect', { args: { udid: live.udid, stream: w, input: asked } });
       if (!live) { call('disconnect').catch(() => {}); break; }
-      live = { ...l, input: live.input, at: Date.now() }; takeInput(l.input); // the way in stays as it was chosen
+      live = { ...l, input: live.input, model: live.model, maker: live.maker, at: Date.now() }; takeInput(l.input); // the way in stays as it was chosen
       if (l.stream.hevc !== w.hevc || l.stream.audio !== w.audio || l.stream.size !== w.size) toast('มือถือไม่รับค่าที่เลือกบางอย่าง ใช้ค่าที่รับได้แทน', null, 7000);
     } catch (e) { switching = false; return leave(e.message, e.code !== 'canceled'); }
   } while (JSON.stringify(w) !== JSON.stringify(wanted()));
@@ -321,21 +326,25 @@ window.addEventListener('focus', async () => {
 let zoom = 1, shape = 0;
 const viewMode = () => (root.contains('mini') ? 'fit' : set.view || (set.quality?.profile ? 'fit' : 'auto')); // a small picture should not shrink the view
 // the frame shows when the whole picture is in the window: not when it is zoomed, at its real size, or floating
-const framing = () => !!FINISHES[set.bezel] && !!screen.w && zoom === 1 && viewMode() !== 'orig' && !root.contains('mini');
-const roomNow = (w, h) => (framing() ? roomOf(w, h, !isDroid()) : null);
+const framing = () => frameSet().mode !== 'none' && !!screen.w && zoom === 1 && viewMode() !== 'orig' && !root.contains('mini');
+const shownLayout = () => (live && framing() ? layoutFor(frameSet()) : null);
+const roomNow = () => roomOf(shownLayout());
 function layoutView() {
-  const c = $('screen'), box = $('stageBox'), { w, h } = screen, mode = viewMode(), on = framing();
-  let k = 0;
-  if (on) { // the picture leaves room for its frame
-    const r = roomOf(w, h, !isDroid()), W = Math.min((box.offsetWidth - 2 * r.m) / (1 + r.ax), (box.offsetHeight - 2 * r.m) / (h / w + r.ay));
+  const c = $('screen'), box = $('stageBox'), { w, h } = screen, mode = viewMode(), L = shownLayout(), f = frameSet();
+  let k = 0, r = null;
+  if (L) { // the picture leaves room for its frame
+    r = roomOf(L);
+    const W = Math.min((box.offsetWidth - 2 * r.m) / (1 + r.ax), (box.offsetHeight - 2 * r.m) / (h / w + r.ay));
     k = Math.max(.01, Math.min(W / w, mode === 'auto' ? 1 : Infinity));
   } else if (w && (mode !== 'auto' || zoom !== 1)) {
     const all = Math.min(box.offsetWidth / w, box.offsetHeight / h);
     k = (mode === 'orig' ? 1 / devicePixelRatio : mode === 'fit' ? all : Math.min(1, all)) * zoom;
   }
   Object.assign(c.style, k ? { width: w * k + 'px', height: h * k + 'px', maxWidth: 'none', maxHeight: 'none' } : { width: '', height: '', maxWidth: '', maxHeight: '' });
-  box.classList.toggle('pan', !on && k > 0 && (w * k > box.offsetWidth + 1 || h * k > box.offsetHeight + 1));
-  dress(c, $('bezel'), $('cut'), on && live ? set.bezel : null, !isDroid());
+  Object.assign(c.style, r ? { left: r.dx * w * k + 'px', top: r.dy * w * k + 'px' } : { left: '', top: '' }); // the whole device in the middle
+  box.classList.toggle('pan', !L && k > 0 && (w * k > box.offsetWidth + 1 || h * k > box.offsetHeight + 1));
+  dress(c, { bezel: $('bezel'), cut: $('cut'), keys: $('hw') }, L, f.finish, { shadow: f.shadow, buttons: L && f.keys ? hwNow() : [], onButton: hwPress });
+  box.style.background = L && f.mode === 'presentation' ? backCss(f.back) : '';
   placeToast();
   placeKeys();
 }
@@ -366,8 +375,8 @@ function viewOpen() {
   $('vSoundRow').hidden = !live?.caps.audio; $('vSound').checked = !!live?.stream?.audio;
   $('vVolumeRow').hidden = !hasSound(); $('vVolume').value = set.volume ?? 1;
   $('vClipRow').hidden = !live?.caps.clip; $('vClip').checked = !!set.clip;
-  $('vFit').value = set.view || ''; $('vPinned').checked = !!set.pinned; $('vBezel').value = set.bezel || ''; $('vShotBg').value = set.shotBg || ''; $('vBar').checked = !root.contains('nobar');
-  setZoom(zoom); viewInfo(); input.release();
+  $('vFit').value = set.view || ''; $('vPinned').checked = !!set.pinned; $('vBar').checked = !root.contains('nobar');
+  setZoom(zoom); viewInfo(); frameOpen(); input.release();
   $('view').onclose = () => { if (live) $('screen').focus(); };
   if (!$('view').open) $('view').showModal();
 }
@@ -393,14 +402,113 @@ $('vFit').onchange = () => { host.set('view', set.view = $('vFit').value); setZo
 $('vZoom').oninput = () => setZoom(+$('vZoom').value);
 $('vPinned').onchange = () => host.set('pinned', set.pinned = $('vPinned').checked);
 $('vBar').onchange = () => hideBar(!$('vBar').checked);
-for (const [k, f] of Object.entries(FINISHES)) $('vBezel').append(el('option', { value: k, textContent: f.name }));
-for (const [k, f] of Object.entries(BACKS)) $('vShotBg').append(el('option', { value: k, textContent: 'มีกรอบ ' + f.name }));
-$('vBezel').onchange = () => { host.set('bezel', set.bezel = $('vBezel').value); layoutView(); refit(); };
-$('vShotBg').onchange = () => host.set('shotBg', set.shotBg = $('vShotBg').value);
 $('vRefit').onclick = () => { setZoom(1); refit(true); };
 $('vMini').onclick = () => { $('view').close(); mini(true); };
 $('vTile').onclick = () => { $('view').close(); tile(); };
 $('vDiag').onclick = () => { $('view').close(); diagnose(); };
+
+// ---- the device frame: chosen for each phone, changed while the picture goes on ----
+
+const frameSet = (key = phoneKey()) => choiceOf(set, key);
+function saveFrame(f) { const key = phoneKey(); if (key) host.set('frames', set.frames = { ...set.frames, [key]: f }); }
+let customFrame = null, draft = null; // the custom frame in use, and one being looked at before it is used
+const platform = () => (isDroid() ? 'android' : 'ios');
+const matchNow = () => matchProfile({ platform: platform(), model: live?.model, name: live?.name, maker: live?.maker, w: screen.w, h: screen.h, native: live?.screen });
+const profileNow = f => profileById(f.model) ?? matchNow().profile;
+/** The frame of mode around the picture now; null for none, or a custom frame that is not there. */
+function layoutFor(f, mode = f.mode) {
+  if (!screen.w || mode === 'none') return null;
+  if (mode === 'custom') return customFrame ? layoutCustom(customFrame, screen.w, screen.h, { rot: screen.rot }) : null;
+  return layoutOf(profileNow(f), screen.w, screen.h, { rot: screen.rot, mode: mode === 'minimal' ? 'minimal' : 'auto' });
+}
+/** What a capture is made of, as chosen; null for the picture alone. A video has no clear background. */
+function composer(video, f = frameSet()) {
+  if (f.export === 'screen') return null;
+  const L = layoutFor(f, f.mode === 'none' || (f.mode === 'custom' && !customFrame) ? 'auto' : f.mode);
+  return L && new Composer(L, f.finish, { back: f.export === 'back' ? f.back : null, shadow: f.shadow, even: video, clearAs: video ? '#000' : null, max: video ? 3840 : Infinity });
+}
+async function useCustom() {
+  const src = frameSet().custom?.src;
+  customFrame = draft = null;
+  if (src) try { customFrame = await openFrame(frameSet().custom); } catch { toast('เปิดกรอบที่เลือกไว้ไม่ได้'); }
+  layoutView();
+}
+
+// the buttons on the body go the way of those in the toolbar: what the phone cannot do is not offered
+const HW = { lock: 'lock', volumeUp: 'up', volumeDown: 'down', home: 'home', back: 'back', switcher: 'apps' };
+const hwBar = n => bar.find(b => b && b.id === HW[n]);
+const hwNow = () => Object.keys(HW).filter(n => can(hwBar(n).need) && live?.input?.buttons?.[n] !== 'no' && (n !== 'back' || isDroid()));
+function hwPress(n) { if (live) use(hwBar(n)); $('screen').focus(); }
+
+for (const [k, t] of Object.entries(FRAME_MODES)) $('fMode').append(el('option', { value: k, textContent: t }));
+for (const [k, b] of Object.entries(BACKS)) $('fBack').append(el('option', { value: k, textContent: b.name }));
+for (const [k, t] of Object.entries(EXPORTS)) $('fExport').append(el('option', { value: k, textContent: t }));
+function frameOpen() {
+  const f = frameSet(), m = matchNow(), p = profileNow(f), on = f.mode !== 'none';
+  $('fWho').textContent = !live ? '' : m.how === 'generic' ? '· ไม่รู้รุ่น ใช้กรอบทั่วไป' : `· ${m.profile.model}${m.how === 'resolution' ? ' (ดูจากขนาดจอ)' : ''}`;
+  $('fMode').value = f.mode;
+  const models = screen.w ? compatible(screen.w, screen.h, platform()) : [];
+  if (p && !p.generic && !models.includes(p)) models.unshift(p);
+  $('fModel').replaceChildren(el('option', { value: '', textContent: 'อัตโนมัติ (' + m.profile.model + ')' }), ...models.map(x => el('option', { value: x.id, textContent: x.model })));
+  $('fModel').value = profileById(f.model) ? f.model : '';
+  $('fFinish').replaceChildren(...p.supportedFinishes.map(k => el('option', { value: k, textContent: finishName(k) })));
+  $('fFinish').value = p.supportedFinishes.includes(f.finish) ? f.finish : p.supportedFinishes[0];
+  $('fBack').value = f.back; $('fShadow').checked = f.shadow; $('fKeys').checked = f.keys; $('fExport').value = f.export;
+  $('fMore').hidden = !on && f.export === 'screen';
+  $('fModelRow').hidden = $('fFinishRow').hidden = ['minimal', 'custom'].includes(f.mode) && f.export === 'screen';
+  $('fKeysRow').hidden = !['auto', 'presentation'].includes(f.mode);
+  $('fBackRow').hidden = f.mode !== 'presentation' && f.export !== 'back';
+  $('fCustom').hidden = f.mode !== 'custom';
+  if (f.mode === 'custom') customPreview();
+}
+function frameChange(patch) { saveFrame({ ...frameSet(), ...patch }); layoutView(); refit(); frameOpen(); }
+$('fMode').onchange = () => frameChange({ mode: $('fMode').value });
+$('fModel').onchange = () => frameChange({ model: $('fModel').value });
+$('fFinish').onchange = () => frameChange({ finish: $('fFinish').value });
+$('fBack').onchange = () => frameChange({ back: $('fBack').value });
+$('fShadow').onchange = () => frameChange({ shadow: $('fShadow').checked });
+$('fKeys').onchange = () => frameChange({ keys: $('fKeys').checked });
+$('fExport').onchange = () => frameChange({ export: $('fExport').value });
+
+// a frame of one's own: looked at first, with its screen found and checked against the picture
+$('fFile').onchange = async () => {
+  const file = $('fFile').files[0]; $('fFile').value = '';
+  if (!file) return;
+  try { draft = await openFrame(await loadFrame(file)); } catch (e) { draft = null; toast(e.message); }
+  customPreview();
+};
+function customPreview() {
+  const d = draft || customFrame, cv = $('fPreview'), g = cv.getContext('2d');
+  $('fName').textContent = d ? d.name + (d === customFrame ? ' (ใช้อยู่)' : '') : '';
+  for (const [id, v] of [['fX', d?.screen.x], ['fY', d?.screen.y], ['fW', d?.screen.w], ['fH', d?.screen.h], ['fR', d?.r]]) $(id).value = v ?? '';
+  $('fBounds').hidden = $('fApply').hidden = !d;
+  if (!d) { cv.width = cv.height = 0; $('fCheck').textContent = 'ยังไม่ได้เลือกไฟล์'; return; }
+  const w = screen.w || d.screen.w, h = screen.h || d.screen.h, L = layoutCustom(d, w, h, { rot: screen.rot }), k = Math.min(240 / L.W, 240 / L.H);
+  cv.width = Math.round(L.W * k); cv.height = Math.round(L.H * k);
+  g.setTransform(k, 0, 0, k, 0, 0); drawFrame(g, L);
+  g.save(); g.beginPath(); g.roundRect(L.screen.x, L.screen.y, L.screen.w, L.screen.h, L.screen.r); g.clip();
+  if (screen.first) g.drawImage($('screen'), L.screen.x, L.screen.y, L.screen.w, L.screen.h); else { g.fillStyle = '#345'; g.fill(); }
+  g.restore(); drawCut(g, L);
+  g.lineWidth = 2 / k; g.strokeStyle = '#0a84ff'; g.strokeRect(L.hole.x, L.hole.y, L.hole.w, L.hole.h);
+  const ok = fits(d.screen, w, h);
+  $('fCheck').className = ok ? '' : 'bad';
+  $('fCheck').textContent = `ช่องจอ ${d.screen.w}×${d.screen.h} ` + (ok ? `สัดส่วนตรงกับภาพมือถือ ${w}×${h}` : `สัดส่วนไม่ตรงกับภาพมือถือ ${w}×${h} จะมีขอบดำในช่องจอ ปรับช่องจอด้านล่างได้`);
+}
+for (const id of ['fX', 'fY', 'fW', 'fH', 'fR']) $(id).onchange = () => {
+  const d = draft || customFrame;
+  if (!d) return;
+  const n = (id, lo, hi) => Math.round(Math.min(hi, Math.max(lo, +$(id).value || 0)));
+  const x = n('fX', 0, d.W - 1), y = n('fY', 0, d.H - 1), w = n('fW', 1, d.W - x), h = n('fH', 1, d.H - y);
+  draft = { ...d, screen: { x, y, w, h }, r: n('fR', 0, Math.min(w, h) / 2) };
+  customPreview();
+};
+$('fApply').onclick = () => {
+  const d = draft || customFrame;
+  if (!d) return toast('เลือกไฟล์กรอบก่อน');
+  const { image: _, ...saved } = d;
+  customFrame = d; draft = null;
+  frameChange({ mode: 'custom', custom: saved });
+};
 
 // ---- wireless debugging, and what is wrong with a connection ----
 
@@ -540,6 +648,7 @@ function showCaps() {
   $('b-mode').hidden = !isDroid(); $('b-mode').textContent = modeName(); $('b-mode').title = 'โหมดควบคุมที่ใช้อยู่: ' + modeSays() + (live ? ' · ' + stateOf(pointerNow()) : '');
   $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-air').hidden = isDroid() || !!live?.caps.live; $('b-sound').hidden = !can('audio');
   press('bt', bt.on); press('sound', hasSound() && !set.muted);
+  if (live && frameSet().keys) layoutView();
 }
 function typeHint() { $('typeHint').textContent = isDroid() ? 'แตะช่องข้อความบนมือถือก่อน แล้วพิมพ์ที่นี่ได้ทุกภาษา' : live?.caps.clipboard ? 'แตะช่องข้อความบน iPhone ก่อน แล้วพิมพ์ที่นี่ได้ทุกภาษา' : 'แตะช่องข้อความบน iPhone ก่อน ผ่าน Bluetooth ส่งได้เฉพาะภาษาอังกฤษ และแป้นพิมพ์บน iPhone ต้องเป็น English (US)'; }
 async function btStart(polite) {
@@ -681,7 +790,7 @@ function btFail(e) { btPanel('ทดสอบจุดชี้ไม่สำ�
 let rec = null;
 async function shot() {
   if (!screen.first) return;
-  const pic = set.shotBg ? framed($('screen'), set.bezel || 'black', set.shotBg, !isDroid()) : $('screen'); // in its frame, on a background
+  const pic = composer(false)?.draw($('screen')) ?? $('screen'); // in its frame, on a background, as chosen
   const b = await new Promise(r => pic.toBlob(r, 'image/png'));
   const small = thumb(pic), f = await host.png(await b.arrayBuffer());
   card(f, small, b);
@@ -721,7 +830,10 @@ async function startRec() {
   if (rec || !screen.first) return;
   const track = live.stream?.audio ? sound.track() : null;
   const type = [...(track ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : []), 'video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.42E033', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
-  const r = rec = { chain: Promise.resolve(), stream: $('screen').captureStream(60) };
+  const comp = composer(true); // in a frame: each shown picture is drawn again, from the one decoder
+  if (comp) { comp.draw($('screen')); screen.onPaint = () => comp.draw($('screen')); }
+  const r = rec = { chain: Promise.resolve(), src: comp?.canvas ?? $('screen') };
+  r.stream = r.src.captureStream(60);
   if (track) r.stream.addTrack(track);
   try {
     r.id = await host.recOpen(type.startsWith('video/mp4') ? 'mp4' : 'webm');
@@ -729,12 +841,12 @@ async function startRec() {
     r.mr.ondataavailable = e => { if (e.data.size) r.chain = r.chain.then(async () => host.recData(r.id, await e.data.arrayBuffer())).catch(x => toast('เขียนไฟล์วิดีโอไม่ได้: ' + x.message)); };
     r.mr.start(1000); screen.repaint();
     r.t0 = Date.now(); press('rec', true);
-  } catch (e) { rec = null; sound.untrack(); if (r.id) host.recClose(r.id); toast('อัดหน้าจอไม่ได้: ' + e.message); }
+  } catch (e) { rec = null; screen.onPaint = null; sound.untrack(); if (r.id) host.recClose(r.id); toast('อัดหน้าจอไม่ได้: ' + e.message); }
 }
 async function stopRec() {
   const r = rec;
   if (!r?.mr) return;
-  rec = null; press('rec', false); r.small = thumb();
+  rec = null; press('rec', false); r.small = thumb(r.src); screen.onPaint = null;
   await new Promise(ok => { r.mr.onstop = ok; r.mr.stop(); });
   await r.chain;
   r.stream.getTracks().forEach(t => t.stop()); sound.untrack();
