@@ -165,6 +165,11 @@ mod real {
             _ => return Err(problem("aoagone", "ไม่พบมือถือในโหมด Accessory")),
         };
         let device = open(&info).await?;
+        // AOA asks for configuration 1. The system usually has set it; where it has not, set it here
+        #[cfg(not(windows))]
+        if device.active_configuration().is_err() {
+            let _ = device.set_configuration(1).await;
+        }
         let config = device.active_configuration().map_err(|e| err(format!("อ่าน USB descriptor ไม่ได้: {e}")))?;
         let (number, input, output) = config.interface_alt_settings()
             .filter(|i| accessory_interface(i.class(), i.subclass(), i.protocol()))
