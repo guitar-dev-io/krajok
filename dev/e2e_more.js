@@ -39,7 +39,7 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'; // the window's 
   await w.check('#vSound'); await until(() => /audio=true/.test(starts().at(-1)), 'sound asked for'); await until(() => ev(() => krajok.sound.played > 100), 'sound played', 15000);
   await wait(2500); const s = await ev(() => ({ d: krajok.sound.drift(), g: krajok.sound.gaps, n: krajok.sound.played })); assert(s.d !== null && Math.abs(s.d) < .25, JSON.stringify(s)); ok(`sound: ${s.n} packets, ${s.g} gaps, ${Math.round(s.d * 1000)} ms from the picture`);
   await w.click('#view menu .main'); await w.click('#b-rec'); await wait(3000); await w.click('#b-menu'); await w.click('#b-sound'); assert.equal(await ev(() => krajok.sound.gain.gain.value), 0); await w.click('#b-menu'); await w.click('#b-sound'); await w.click('#b-rec');
-  const dir = await app.evaluate(({ app: a }) => a.getPath('videos')) + '/Krajok'; const f = await until(() => fs.existsSync(dir) && fs.readdirSync(dir).filter(x => fs.statSync(dir + '/' + x).mtimeMs > Date.now() - 20000).map(x => dir + '/' + x).at(-1), 'a file'); await wait(800);
+  const dir = tmp + '/Movies/Krajok' /* KRAJOK_HOME: the test's own Movies */; const f = await until(() => fs.existsSync(dir) && fs.readdirSync(dir).filter(x => fs.statSync(dir + '/' + x).mtimeMs > Date.now() - 20000).map(x => dir + '/' + x).at(-1), 'a file'); await wait(800);
   const kinds = require('child_process').execSync(`ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "${f}"`).toString().trim().split('\n').sort(); assert.deepEqual(kinds, ['audio', 'video']); fs.unlinkSync(f); ok('mute, and a recording with sound');
 
   // clipboard, controller, touch screen

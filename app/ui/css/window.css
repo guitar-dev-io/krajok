@@ -1,0 +1,35 @@
+/* The window itself: the toast at its top, and how it is moved when the page draws its top or has no frame. */
+
+#toast {
+  --w: 100vw; position: fixed; left: 50%; top: 12px; z-index: 9; display: flex; gap: 10px; align-items: center;
+  width: max-content; max-width: min(calc(var(--w) - 28px), 440px); padding: 9px 8px 9px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5;
+  background: color-mix(in srgb, var(--pane) 90%, transparent); color: var(--ink); border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28), 0 1px 3px rgba(0, 0, 0, .18);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  transform: translate(-50%, calc(-100% - 24px)); opacity: 0; visibility: hidden;
+  transition: transform .22s cubic-bezier(.2, .9, .3, 1.1), opacity .16s, visibility 0s .22s;
+}
+#toast.on { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition: transform .22s cubic-bezier(.2, .9, .3, 1.1), opacity .16s }
+#toast span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+#toast button { flex: none; padding: 4px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; background: var(--act); border-color: var(--act); color: var(--on) }
+#toast button.x { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border-color: transparent; color: var(--soft) }
+#toast button.x:hover { background: var(--glass); color: var(--ink) }
+#toast .x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
+.bar-top #toast { top: calc(var(--barh, 54px) + 10px) } /* below a toolbar at the top */
+
+/* a Mac window whose glass reaches the top: a strip for the window's buttons, held to move the window */
+#drag { display: none }
+.inset #drag { display: block; position: fixed; left: 0; right: 0; top: 0; height: 28px; -webkit-app-region: drag; z-index: 2 }
+.inset #live { padding-top: 28px }
+.inset #toast { top: 36px }
+.inset.bar-top #toast { top: calc(var(--barh, 54px) + 38px) }
+.inset.mini #drag { display: none }
+.inset.mini #live { padding-top: 0 }
+
+/* a window without a frame is moved by its toolbar and by the head of the home page, and has buttons of its own */
+#edge { display: none }
+.bare #home header, .bare #bar { -webkit-app-region: drag }
+.bare button { -webkit-app-region: no-drag }
+.bare #edge { display: flex; position: fixed; right: 10px; top: 8px; gap: 2px }
+.bare #edge button { width: 36px; height: 32px; padding: 0; border: 0; background: none; display: grid; place-items: center }
+#edge svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round }

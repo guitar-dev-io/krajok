@@ -1,0 +1,52 @@
+/* What every part of the window starts from: the colours, the type, and the plain controls. */
+
+:root {
+  color-scheme: light dark;
+  --ground: #e9eeed; --pane: #f8faf9; --ink: #17201f; --soft: #566463; --line: #cbd5d3;
+  --act: #0c6b60; --on: #fff; --rec: #c8321f; --glass: rgba(12, 107, 96, .1);
+  font: 15px/1.6 "Sukhumvit Set", "Thonburi", "Leelawadee UI", "Noto Sans Thai", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #151a1b; --pane: #1e2526; --ink: #e8efee; --soft: #9dabaa; --line: #344041;
+    --act: #74d3c2; --on: #0d1f1c; --rec: #ff6b57; --glass: rgba(116, 211, 194, .13);
+  }
+}
+
+/* glass: the system blurs the desktop behind the window (vibrancy, acrylic); the page tints it and floats frosted panes
+   over it, with darker small text, so it reads over any desktop. What each part does with it is in glass.css. */
+.glass {
+  --ground: rgba(236, 242, 241, .5); --pane: rgba(251, 253, 253, .6); --line: rgba(23, 32, 31, .12);
+  --rim: rgba(255, 255, 255, .75); --btn: rgba(255, 255, 255, .42); --thick: rgba(246, 249, 249, .97); --soft: #3e4a49;
+  --lift: 0 18px 50px rgba(0, 0, 0, .2), 0 2px 6px rgba(0, 0, 0, .1);
+}
+@media (prefers-color-scheme: dark) {
+  .glass {
+    --ground: rgba(16, 21, 22, .5); --pane: rgba(40, 48, 49, .56); --line: rgba(255, 255, 255, .11);
+    --rim: rgba(255, 255, 255, .13); --btn: rgba(255, 255, 255, .07); --thick: rgba(34, 41, 42, .97); --soft: #c0cccb;
+    --lift: 0 18px 50px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
+  }
+}
+
+* { box-sizing: border-box }
+[hidden] { display: none !important } /* whatever else a rule says */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink) }
+.live #home, .home #live { display: none }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 2px }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 4s !important; transition: none !important } }
+
+button, input, textarea, select { font: inherit; color: inherit }
+button { border: 1px solid var(--line); background: var(--pane); border-radius: 7px; padding: 7px 16px; cursor: pointer; white-space: nowrap }
+button:hover { border-color: var(--soft) }
+button.main { background: var(--act); border-color: var(--act); color: var(--on); font-weight: 600 }
+button.quiet { background: none; border-color: transparent; color: var(--soft) }
+button.quiet:hover { color: var(--ink) }
+button:disabled { opacity: .45; cursor: default }
+input { accent-color: var(--act) }
+select { border: 1px solid var(--line); background: var(--ground); border-radius: 7px; padding: 6px 8px; max-width: 270px }
+
+/* the technical name beside a Thai one; in English the name is the text itself */
+small.tech { font-weight: 400; font-size: 12px; color: var(--soft); margin-left: 4px }
+:lang(en) small.tech { display: none }
+.good { color: var(--act); background: var(--glass) }
+.bad { color: var(--rec); border: 1px solid currentColor }

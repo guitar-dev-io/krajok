@@ -1,0 +1,64 @@
+/* A phone open: its picture, the frame around it, and what lies over it. */
+
+#live { position: relative; height: 100%; display: flex; background: #0b0e0e }
+#stageBox { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; overflow: hidden; isolation: isolate }
+#stageBox.pan { overflow: auto; place-items: safe center }
+#screen {
+  position: relative; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; display: block;
+  outline: none; touch-action: none; cursor: default; object-fit: contain;
+}
+#wait { position: absolute; color: #a9b7b5 }
+
+/* the device frame (frame.js): the body lies behind the picture; over it only the camera, and the buttons beside it */
+#bezel { position: absolute; z-index: -1; pointer-events: none }
+#cut { position: absolute; pointer-events: none }
+#hw { position: absolute; inset: 0; pointer-events: none }
+#hw .hw { position: absolute; pointer-events: auto; padding: 0; margin: 0; border: 0; min-width: 0; min-height: 0; background: transparent; cursor: pointer; box-shadow: none }
+#hw .hw:hover { background: rgba(127, 190, 255, .28) }
+#hw .hw:active { background: rgba(127, 190, 255, .5) }
+
+/* game controls over the picture, and the strip that places them */
+#keymap { position: absolute; pointer-events: none }
+.ctl {
+  position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; opacity: .6;
+  border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .75); background: rgba(10, 14, 14, .35);
+  color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 2px #000;
+}
+.ctl.look { border-radius: 10px; border-style: dashed }
+.editing .ctl { pointer-events: auto; cursor: move; opacity: 1 }
+.editing .ctl.sel { border-color: #74d3c2; box-shadow: 0 0 0 3px rgba(116, 211, 194, .45) }
+#editor {
+  position: fixed; left: 10px; right: 64px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  background: var(--pane); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px;
+}
+#editor button { padding: 4px 11px }
+#editHint { color: var(--soft); flex: 1 1 200px }
+
+/* the pictures just taken, small in a corner; smaller still beside a framed phone */
+#shots { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; z-index: 3 }
+.shot { position: relative; width: max-content; animation: shot .18s ease-out }
+.shot .open { display: block; padding: 3px; border-radius: 9px; background: var(--pane); box-shadow: 0 4px 18px rgba(0, 0, 0, .45) }
+.shot img { display: block; max-width: 120px; max-height: 130px; border-radius: 6px; cursor: grab }
+.shot img:active { cursor: grabbing }
+.framed .shot img { max-width: 76px; max-height: 84px }
+.shot.video .open::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30px; height: 30px; border-radius: 50%; pointer-events: none; background: rgba(10, 14, 14, .72) }
+.shot.video .open::before {
+  content: ""; position: absolute; inset: 0; margin: auto; z-index: 1; width: 0; height: 0; translate: 2px; pointer-events: none;
+  border: 7px solid transparent; border-left: 11px solid #fff; border-right: 0;
+}
+.shot > button:last-child { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 1; display: grid; place-items: center }
+@keyframes shot { from { transform: translateY(14px); opacity: 0 } }
+
+/* AI is at work */
+#ai {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 12px; align-items: center;
+  background: var(--act); color: var(--on); border-radius: 9px; padding: 6px 6px 6px 14px; white-space: nowrap;
+}
+#ai button { padding: 3px 12px; color: var(--ink) }
+
+/* a file held over the window */
+.dropping #stageBox::after {
+  content: attr(data-drop); position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 5;
+  border: 3px dashed var(--act); border-radius: 18px; background: color-mix(in srgb, var(--act) 18%, transparent);
+  color: #fff; font-size: 18px; font-weight: 600; text-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+}
