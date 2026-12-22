@@ -182,7 +182,6 @@ pub async fn ready(hub: &Hub, p: &Provider, udid: Option<&str>) -> Result<(u32, 
 pub struct Tunnel {
     pub adapter: AdapterHandle,
     pub rsd: RsdHandshake,
-    port: u16,
 }
 
 impl Tunnel {
@@ -191,10 +190,12 @@ impl Tunnel {
         let port = proxy.tunnel_info().server_rsd_port;
         let mut adapter = proxy.create_software_tunnel()?.to_async_handle();
         let rsd = RsdHandshake::new(adapter.connect(port).await?).await?;
-        Ok(Self { adapter, rsd, port })
+        Ok(Self { adapter, rsd })
     }
-    pub async fn refresh(&mut self) -> std::result::Result<(), IdeviceError> {
-        self.rsd = RsdHandshake::new(self.adapter.connect(self.port).await?).await?;
+    /// A new tunnel, to see the services that came with the developer image. Not a second handshake
+    /// through this one: iOS 27.2 resets the tunnel for that, and every connection after it fails.
+    pub async fn refresh(&mut self, p: &Provider) -> std::result::Result<(), IdeviceError> {
+        *self = Self::open(p).await?;
         Ok(())
     }
     pub fn has(&self, service: &str) -> bool {
@@ -215,8 +216,8 @@ pub async fn services(hub: &Hub, p: &Provider, ver: (u32, u32), tun: Option<&mut
                     &["Image.dmg", "Image.dmg.trustcache", "Image.dmg.cryptex_info", "Image.dmg.root_hash", "BuildManifest.plist"]).await?;
                 let a = Cryptex1Assets::load(&dir).await?;
                 when_unlocked!(hub, install_ddi(&mut t.adapter, &mut t.rsd, &a).await)?;
+                t.refresh(p).await?;
             }
-            t.refresh().await?;
         }
         (17.., Some(t)) => {
             if !mounted(p, "Personalized").await? {
@@ -229,8 +230,8 @@ pub async fn services(hub: &Hub, p: &Provider, ver: (u32, u32), tun: Option<&mut
                 when_unlocked!(hub, async {
                     ImageMounter::connect(&**p).await?.mount_personalized(&**p, image.clone(), trust.clone(), &manifest, None, chip).await
                 }.await)?;
+                t.refresh(p).await?;
             }
-            t.refresh().await?;
         }
         _ => {
             if !mounted(p, "Developer").await? {
