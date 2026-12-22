@@ -1,10 +1,10 @@
 //! One connected Android phone. The picture and the input go through scrcpy's server (Genymobile,
 //! Apache-2.0), a program that runs on the phone while it is connected and installs nothing.
 
-use crate::{adb, hub::{Hub, Result, err, problem}, rtp::{self, Frame}, session::Contact};
+use crate::{adb, hub::{Hub, Result, err, problem}, rtp::{self, Frame}, session::Contact, uhid::{self, Uhid, Want, Way, Ways}};
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}, time::{Duration, Instant}};
-use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::mpsc, task::JoinHandle, time::{sleep, timeout}};
+use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{Notify, mpsc}, task::JoinHandle, time::{sleep, timeout}};
 
 const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
 pub const VERSION: &str = "5.1"; // the server refuses any other
@@ -98,12 +98,36 @@ pub struct Droid {
     fingers: Mutex<HashSet<u8>>,
     keys: Mutex<HashMap<u64, u32>>, // held, with the number of repeats
     asked: Mutex<Option<Instant>>,
-    tasks: Vec<JoinHandle<()>>,
+    hub: Arc<Hub>,
+    mode: Mutex<Input>,
+    turn: tokio::sync::Mutex<()>, // one change of the mode at a time
+    tasks: Mutex<Vec<JoinHandle<()>>>,
+}
+
+/// How input gets into the phone. Whoever sends input holds the lock on it, so that a change of the mode comes between two events.
+#[derive(Default)]
+struct Input {
+    want: Want,
+    uhid: Uhid,
+    /// Android refused an injected event (INJECT_EVENTS)
+    denied: bool,
+    /// Android does not let its shell open /dev/uhid
+    blocked: bool,
+    /// whether Android lists the devices, and its buttons, once that is known
+    ready: Option<bool>,
+    ways: Option<Ways>,
+}
+impl Input {
+    fn describe(&self) -> Value {
+        let name = |on| if on { "uhid" } else { "sdk" };
+        json!({ "mouse": name(self.uhid.has_mouse()), "keyboard": name(self.uhid.has_keyboard()), "denied": self.denied, "blocked": self.blocked, "ready": self.ready, "buttons": self.ways })
+    }
+    fn way(&self, name: &str) -> Way { self.ways.as_ref().and_then(|w| w.get(name).copied()).unwrap_or(Way::Hid) }
 }
 
 impl Drop for Droid {
     fn drop(&mut self) {
-        self.tasks.iter().for_each(|t| t.abort()); // the server ends with its sockets
+        self.tasks.lock().unwrap().iter().for_each(|t| t.abort()); // the server ends with its sockets
     }
 }
 
@@ -114,7 +138,7 @@ impl Drop for Guard {
 }
 
 impl Droid {
-    pub async fn open(hub: &Arc<Hub>, serial: &str) -> Result<Arc<Self>> {
+    pub async fn open(hub: &Arc<Hub>, serial: &str, want: Want) -> Result<Arc<Self>> {
         hub.stage("กำลังเตรียม Android");
         if !adb::start().await { return Err(problem("noadb", "ไม่พบ adb")) }
         let version = adb::run(serial, "getprop ro.build.version.release", &[]).await?.trim().to_owned();
@@ -125,7 +149,8 @@ impl Droid {
             video_bit_rate=16000000 stay_awake=true clipboard_autosync=false"));
         let out = adb::open(serial, &format!("exec:{cmd} 2>&1")).await?;
         let last = Arc::new(Mutex::new(String::new()));
-        let mut g = Guard(vec![tokio::spawn(log(hub.clone(), out, last.clone()))]);
+        let denied = Arc::new(Notify::new());
+        let mut g = Guard(vec![tokio::spawn(log(hub.clone(), out, last.clone(), denied.clone()))]);
         let name = format!("localabstract:scrcpy_{scid:08x}");
         // it takes a moment until the server listens; a byte comes when it does
         let start = Instant::now();
@@ -156,13 +181,110 @@ impl Droid {
             let _ = pump(BufReader::with_capacity(1 << 18, video), &z, |f| h.frame(f)).await;
             h.lost("การเชื่อมต่อกับ Android หลุด");
         }));
-        Ok(Arc::new(Self {
-            serial: serial.into(), version, size, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(), tasks: std::mem::take(&mut g.0),
-        }))
+        let d = Arc::new(Self {
+            serial: serial.into(), version, size, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(),
+            hub: hub.clone(), mode: Mutex::default(), turn: Default::default(), tasks: Mutex::new(std::mem::take(&mut g.0)),
+        });
+        d.set_input(want).await;
+        let me = Arc::downgrade(&d);
+        d.tasks.lock().unwrap().push(tokio::spawn(async move {
+            denied.notified().await;
+            if let Some(d) = me.upgrade() { d.refused().await }
+        }));
+        Ok(d)
+    }
+
+    // ---- the way in: Android's own injection, or a mouse and a keyboard made by its kernel ----
+
+    /// What was asked for, as far as this phone goes along. The picture goes on meanwhile.
+    pub async fn set_input(self: &Arc<Self>, want: Want) -> Value {
+        let _turn = self.turn.lock().await;
+        self.mode.lock().unwrap().want = want;
+        self.apply().await
+    }
+
+    /// The event that was refused is not sent again: the user may not want it any more.
+    async fn refused(self: &Arc<Self>) {
+        let _turn = self.turn.lock().await;
+        self.mode.lock().unwrap().denied = true;
+        let v = self.apply().await;
+        self.hub.event("input", v);
+    }
+
+    async fn apply(self: &Arc<Self>) -> Value {
+        let (mut mouse, mut keyboard, fresh) = { let m = self.mode.lock().unwrap(); let (a, b) = m.want.uhid(m.denied); (a, b, !m.uhid.any()) };
+        let mut blocked = false;
+        if (mouse || keyboard) && fresh {
+            let r = timeout(Duration::from_secs(5), adb::run(&self.serial, uhid::PROBE, &[])).await;
+            blocked = !matches!(r, Ok(Ok(a)) if uhid::probed(&a));
+            if blocked { (mouse, keyboard) = (false, false) }
+        }
+        let mut m = self.mode.lock().unwrap();
+        if mouse && !m.uhid.has_mouse() { self.lift_fingers(m.denied) }
+        if keyboard && !m.uhid.has_keyboard() { self.lift_keys(m.denied) }
+        let was = (m.uhid.has_mouse(), m.uhid.has_keyboard());
+        let _ = self.send_all(m.uhid.set(mouse, keyboard));
+        m.blocked = blocked;
+        if was != (mouse, keyboard) {
+            (m.ready, m.ways) = (None, None);
+            if m.uhid.any() {
+                let me = Arc::downgrade(self);
+                let t = tokio::spawn(async move {
+                    for (wait, last) in [(300, false), (700, false), (1500, true)] {
+                        sleep(Duration::from_millis(wait)).await;
+                        let Some(d) = me.upgrade() else { return };
+                        if d.look((mouse, keyboard), last).await { return }
+                    }
+                });
+                self.tasks.lock().unwrap().push(t);
+            }
+        }
+        m.describe()
+    }
+
+    /// Asks Android what became of the devices. True when there is nothing more to find out.
+    async fn look(&self, of: (bool, bool), last: bool) -> bool {
+        let r = timeout(Duration::from_secs(5), adb::run(&self.serial, uhid::LOOK, &[])).await;
+        let mut m = self.mode.lock().unwrap();
+        if (m.uhid.has_mouse(), m.uhid.has_keyboard()) != of { return true } // it changed again
+        let version = self.version.split('.').next().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let Some((ready, ways)) = r.ok().and_then(|r| r.ok()).and_then(|r| uhid::ways(&r, &m.uhid, version)) else { return false };
+        if !ready && !last { return false } // Android may still be adding them
+        (m.ready, m.ways) = (Some(ready), Some(ways));
+        self.hub.event("input", m.describe());
+        ready
+    }
+
+    fn send_all(&self, all: Vec<Vec<u8>>) -> Result<()> { all.into_iter().try_for_each(|b| self.send(b)) }
+
+    /// Lifts what the injected input holds. A phone that refuses it never took it, and gets nothing.
+    fn lift_fingers(&self, denied: bool) {
+        if denied { self.fingers.lock().unwrap().clear() }
+        let up: Vec<_> = self.fingers.lock().unwrap().iter().map(|id| Contact { id: *id, x: 0.5, y: 0.5, down: false }).collect();
+        let _ = self.inject_touch(up);
+    }
+    fn lift_keys(&self, denied: bool) {
+        if denied { self.keys.lock().unwrap().clear() }
+        let held: Vec<_> = self.keys.lock().unwrap().keys().copied().collect();
+        for u in held { let _ = self.inject_key(u, false); }
+    }
+
+    /// Nothing may stay pressed on the phone when the window stops listening.
+    pub fn release(&self) {
+        let mut m = self.mode.lock().unwrap();
+        self.lift_fingers(m.denied);
+        self.lift_keys(m.denied);
+        let _ = self.send_all(m.uhid.release());
+    }
+
+    /// The UHID mouse: the buttons that are down, and how far it goes and scrolls.
+    pub fn mouse(&self, held: u8, by: [f64; 4]) -> Result<()> {
+        let mut m = self.mode.lock().unwrap();
+        self.send_all(m.uhid.mouse(held, by))
     }
 
     pub fn describe(&self) -> Value {
-        json!({ "mode": "android", "os": "android", "ios": self.version, "caps": {
+        json!({ "mode": "android", "os": "android", "ios": self.version, "input": self.mode.lock().unwrap().describe(), "caps": {
             "stream": true, "touch": true, "multi": true, "keys": true, "buttons": true, "back": true, "clipboard": true, "launch": true } })
     }
 
@@ -171,12 +293,10 @@ impl Droid {
     }
 
     pub async fn close(&self) {
-        let up: Vec<_> = self.fingers.lock().unwrap().iter().map(|id| Contact { id: *id, x: 0.5, y: 0.5, down: false }).collect();
-        let _ = self.touch(up);
-        let held: Vec<_> = self.keys.lock().unwrap().keys().copied().collect();
-        for u in held { let _ = self.key(u, false); }
+        self.release();
+        let _ = self.send_all(self.mode.lock().unwrap().uhid.set(false, false));
         sleep(Duration::from_millis(60)).await;
-        self.tasks.iter().for_each(|t| t.abort());
+        self.tasks.lock().unwrap().iter().for_each(|t| t.abort());
     }
 
     /// The encoder starts anew for this, so not more often than it can.
@@ -189,6 +309,12 @@ impl Droid {
     }
 
     pub fn touch(&self, all: Vec<Contact>) -> Result<()> {
+        let m = self.mode.lock().unwrap();
+        if m.uhid.has_mouse() { return Err(problem("uhid", "โหมด UHID แตะตามตำแหน่งไม่ได้")) } // a mouse knows no places
+        self.inject_touch(all)
+    }
+
+    fn inject_touch(&self, all: Vec<Contact>) -> Result<()> {
         let size = *self.size.lock().unwrap();
         for c in all {
             if !c.x.is_finite() || !c.y.is_finite() { return Err(err("bad touch")) }
@@ -207,6 +333,12 @@ impl Droid {
     }
 
     pub fn key(&self, usage: u64, down: bool) -> Result<()> {
+        let mut m = self.mode.lock().unwrap();
+        if m.uhid.has_keyboard() { return self.send_all(m.uhid.key(usage, down)) }
+        self.inject_key(usage, down)
+    }
+
+    fn inject_key(&self, usage: u64, down: bool) -> Result<()> {
         let Some(code) = keycode(usage) else { return Ok(()) };
         let mut k = self.keys.lock().unwrap();
         let repeat = if down {
@@ -222,16 +354,41 @@ impl Droid {
 
     pub async fn button(&self, name: &str) -> Result<()> {
         let code = match name { "home" => 3, "back" => 4, "switcher" => 187, "lock" => 26, "volumeUp" => 24, "volumeDown" => 25, _ => return Err(err(format!("unknown button {name}"))) };
+        if self.mode.lock().unwrap().uhid.any() {
+            return if self.press(name).await? { Ok(()) } else { Err(problem("nobutton", "Android เครื่องนี้ไม่รองรับปุ่มนี้ผ่าน UHID")) };
+        }
         self.send(key(0, code, 0, 0))?;
         sleep(Duration::from_millis(40)).await;
         self.send(key(1, code, 0, 0))
     }
 
-    /// Any language: through the clipboard, and pasted at once.
-    pub fn text(&self, s: &str) -> Result<()> {
+    /// A button of the UHID devices. False if this phone has no way for it: nothing is injected instead.
+    async fn press(&self, name: &str) -> Result<bool> {
+        let step = |f: &dyn Fn(&mut Uhid) -> Vec<Vec<u8>>| self.send_all(f(&mut self.mode.lock().unwrap().uhid));
+        let way = self.mode.lock().unwrap().way(name);
+        match way {
+            Way::No => return Ok(false),
+            Way::Keys(c) => step(&|u| u.chord(c))?,
+            Way::Hid => {
+                step(&|u| u.press(name, true))?;
+                sleep(Duration::from_millis(40)).await;
+                step(&|u| u.press(name, false))?;
+            }
+        }
+        Ok(true)
+    }
+
+    /// Any language: through the clipboard, and pasted at once. Returns whether it was pasted.
+    pub async fn text(&self, s: &str) -> Result<bool> {
+        let uhid = self.mode.lock().unwrap().uhid.any();
+        self.clipboard(s, !uhid)?;
+        if uhid { self.press("paste").await } else { Ok(true) }
+    }
+
+    fn clipboard(&self, s: &str, paste: bool) -> Result<()> {
         let mut end = s.len().min(200_000);
         while !s.is_char_boundary(end) { end -= 1 }
-        let mut b = vec![9, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        let mut b = vec![9, 0, 0, 0, 0, 0, 0, 0, 0, paste as u8];
         b.extend_from_slice(&(end as u32).to_be_bytes());
         b.extend_from_slice(&s.as_bytes()[..end]);
         self.send(b)
@@ -281,14 +438,14 @@ impl Droid {
 }
 
 /// What the server says. The last complaint explains a connection that fails.
-async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>) {
+async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>, denied: Arc<Notify>) {
     let mut l = BufReader::new(s).lines();
     let mut told = false;
     while let Ok(Some(s)) = l.next_line().await {
         hub.event("log", format!("scrcpy-server: {s}"));
         if s.contains("INJECT_EVENTS") && !told {
             told = true;
-            hub.event("warn", "มือถือไม่ยอมให้สั่งงาน เปิด “การแก้ไขจุดบกพร่อง USB (การตั้งค่าความปลอดภัย)” ในตัวเลือกสำหรับนักพัฒนา แล้วเชื่อมต่อใหม่");
+            denied.notify_one();
         }
         if s.contains("ERROR") || s.contains("Exception") { *last.lock().unwrap() = s }
     }

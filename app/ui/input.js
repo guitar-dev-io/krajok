@@ -1,4 +1,5 @@
 // Mouse, wheel and keyboard to fingers and keys.
+import { Capture } from './capture.js';
 const K = {};
 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((c, i) => { K['Key' + c] = 4 + i; });
 '1234567890'.split('').forEach((c, i) => { K['Digit' + c] = 0x1e + i; });
@@ -26,8 +27,18 @@ export class Input {
     cv.addEventListener('wheel', e => this.wheel(e), { passive: false });
     window.addEventListener('keydown', e => this.key(e, true));
     window.addEventListener('keyup', e => this.key(e, false));
-    window.addEventListener('blur', () => this.release());
-    document.addEventListener('pointerlockchange', () => { if (!this.locked) this.lookEnd(); opt.onLock(this.locked); });
+    window.addEventListener('blur', () => this.uncapture());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.uncapture(); });
+    // with a UHID mouse, the phone has a pointer of its own that only knows how far it is moved
+    this.capture = new Capture({
+      take: opt.take, clean: () => this.release(), changed: opt.onCapture,
+      lock: () => {
+        if (!document.hasFocus()) throw new Error('no focus');
+        return cv.requestPointerLock({ unadjustedMovement: true }).catch(e => { if (e.name === 'NotSupportedError') return cv.requestPointerLock(); throw e; }); // Android accelerates it by itself
+      },
+      unlock: () => { if (this.locked) document.exitPointerLock(); },
+    }, { mac: opt.mac });
+    document.addEventListener('pointerlockchange', () => { if (this.opt.uhid().mouse || this.capture.state !== 'free') return this.capture.locked(this.locked); if (!this.locked) this.lookEnd(); opt.onLock(this.locked); });
   }
 
   get locked() { return document.pointerLockElement === this.cv; }
@@ -50,6 +61,7 @@ export class Input {
     if (!this.on || this.editing) return;
     this.cv.focus();
     if (this.pick) { if (e.button === 0) { const p = this.pick; this.pick = null; p(this.screen.toPhone(...this.at(e))); } return; }
+    if (this.opt.uhid().mouse) { e.preventDefault(); this.clicked = !this.capture.held; return this.relative(e); }
     if (!this.opt.can('touch')) return this.opt.unsupported('การแตะหน้าจอ');
     if (this.locked) return this.control('Mouse' + e.button, true);
     if (e.button === 2) return this.opt.button(this.opt.alt());
@@ -64,6 +76,7 @@ export class Input {
 
   move(e) {
     if (!this.on) return;
+    if (this.opt.uhid().mouse) return this.relative(e);
     if (this.locked) return this.look(e.movementX, e.movementY);
     if (!this.drag) {
       if (this.opt.pointer() && !this.editing) { const [px, py] = this.screen.toPhone(...this.at(e)); this.send({ op: 'hover', x: px, y: py }); }
@@ -73,7 +86,18 @@ export class Input {
     this.touch(this.pinch ? [[0, x, y, true], [1, 1 - x, 1 - y, true]] : [[0, x, y, true]]);
   }
 
+  // Every event has all the buttons, so none stays down by itself.
+  relative(e, v = 0, h = 0) {
+    if (this.capture.held) this.send({ op: 'mouse', b: e.buttons & 31, x: e.type === 'pointermove' ? e.movementX : 0, y: e.type === 'pointermove' ? e.movementY : 0, v, h });
+  }
+
   up(e) {
+    if (this.opt.uhid().mouse) { // the click that takes the mouse is not one for the phone
+      if (this.capture.held) return this.relative(e);
+      if (this.on && !this.editing && this.clicked && e.type === 'pointerup' && !e.buttons) this.capture.take();
+      this.clicked = false;
+      return;
+    }
     if (this.locked) return this.control('Mouse' + e.button, false);
     if (!this.drag || (e.type === 'pointerup' && e.button !== 0)) return;
     const [x, y] = this.at(e);
@@ -84,6 +108,7 @@ export class Input {
   // The wheel is a finger that drags by the same distance and lifts when the wheel rests.
   wheel(e) {
     e.preventDefault();
+    if (this.on && this.opt.uhid().mouse) { const k = this.opt.speed() / (e.deltaMode ? 3 : 100); return this.relative(e, -e.deltaY * k, e.deltaX * k); } // in steps of a wheel
     if (!this.on || this.drag || this.locked || this.editing) return;
     if (!this.opt.can('touch')) return this.opt.unsupported('การเลื่อนหน้าจอ');
     const r = this.cv.getBoundingClientRect(), unit = (e.deltaMode === 1 ? 20 : 1) * this.opt.speed();
@@ -122,6 +147,12 @@ export class Input {
     if (!this.on || this.editing || this.typing(e.target) || document.querySelector('dialog[open]')) return;
     if (this.opt.mac && cmd && ['KeyQ', 'KeyH', 'KeyM'].includes(e.code)) return;
     if (!this.opt.mac && e.altKey && e.code === 'F4') return;
+    const uhid = this.opt.uhid();
+    if (uhid.mouse) {
+      const how = this.capture.key(e.code, down, e.repeat);
+      if (how === 'host') { e.preventDefault(); if (this.opt.mac && !down && e.code.startsWith('Meta')) this.releaseKeys(); return; } // macOS hides the key-ups under Command
+      if (how === 'ctrl' && K[e.code] && e.code !== 'KeyV' && !this.keys.has(0xe3)) { this.keys.add(0xe3); this.send({ op: 'key', u: 0xe3, d: true }); }
+    }
     if (this.game && !cmd) {
       if (e.code === 'Backquote') { e.preventDefault(); if (down && !e.repeat) this.locked ? document.exitPointerLock() : this.cv.requestPointerLock(); return; }
       if (e.repeat ? this.bound(e.code) : this.control(e.code, down)) { e.preventDefault(); return; }
@@ -134,6 +165,7 @@ export class Input {
     let u = K[e.code];
     if (!u) return;
     if (!this.opt.can('keys')) { if (down && u < 0xe0) this.opt.unsupported('คีย์บอร์ด'); return; }
+    if (uhid.keyboard && this.opt.mac && u === 0x39) { this.send({ op: 'key', u, d: true }); this.send({ op: 'key', u, d: false }); return; } // a Mac says down for on and up for off
     if (!this.opt.mac && (u === 0xe0 || u === 0xe4)) u += 3; // Ctrl on Windows does what Command does
     if (down ? this.keys.has(u) && !e.repeat : !this.keys.has(u)) return;
     down ? this.keys.add(u) : this.keys.delete(u);
@@ -218,7 +250,13 @@ export class Input {
     this.scroll = this.lookAt = null; this.drag = false; this.held.clear();
     this.game?.forEach(c => c.on?.clear());
     this.touch([...this.f].map(([id, [x, y]]) => [id, x, y, false]));
+    this.clicked = false;
+    const u = this.opt.uhid();
+    if (u.mouse || u.keyboard) this.send({ op: 'release' });
   }
+
+  // Before anything that needs the computer's mouse: a dialog, another window, the end.
+  uncapture() { if (this.capture.state === 'free') { this.capture.release(); this.release(); } else this.capture.release(); }
 
   setGame(g) { this.release(); if (!g && this.locked) document.exitPointerLock(); this.game = g; }
 }

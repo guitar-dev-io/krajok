@@ -1,6 +1,7 @@
 ==== scrcpy-server 5.1 (Apache-2.0) https://github.com/Genymobile/scrcpy
 Copyright (C) 2018 Genymobile, Copyright (C) 2018-2026 Romain Vimont
 Unmodified, from the project's release. The license text is below.
+The report maps of the UHID mouse and keyboard in core/src/uhid.rs are those of its app/src/hid.
 
 ==== adb (Apache-2.0) https://android.googlesource.com/platform/packages/modules/adb
 Copyright (C) The Android Open Source Project. Mac builds only, as shipped in scrcpy's release.

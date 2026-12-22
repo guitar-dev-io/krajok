@@ -61,6 +61,12 @@
   <section>
     <h3>Android</h3>
     <p id="droidSays"></p>
+    <div class="ways" role="radiogroup" aria-label="โหมดควบคุม Android">
+      <label class="way"><input type="radio" name="mode" value="auto"><b>Automatic</b><span>เริ่มด้วยการแตะโดยตรง แล้วเปลี่ยนเป็น UHID เองถ้ามือถือไม่ยอมรับ</span></label>
+      <label class="way"><input type="radio" name="mode" value="sdk"><b>Native Touch (SDK)</b><em>ค่าเริ่มต้น</em><span>แตะตามตำแหน่ง หลายนิ้ว และโหมดเกม</span></label>
+      <label class="way"><input type="radio" name="mode" value="uhid"><b>UHID Mouse &amp; Keyboard</b><span>มือถือเห็นเป็นเมาส์และคีย์บอร์ดจริง ไม่ต้องเปิดการตั้งค่าความปลอดภัยของ USB คลิกที่ภาพเพื่อจับเมาส์ กด Esc เพื่อปล่อย</span></label>
+    </div>
+    <p id="modeSays" role="status"></p>
     <dl id="droidFacts"></dl>
   </section>
   <section>

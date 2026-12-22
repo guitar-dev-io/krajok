@@ -11,6 +11,7 @@ mod mcp;
 mod phone;
 mod rtp;
 mod session;
+mod uhid;
 mod usb;
 
 use futures_util::{SinkExt, StreamExt};
@@ -42,6 +43,11 @@ struct Req {
     n: i64,
     p: [[f64; 2]; 3],
     aspect: f64,
+    /// the UHID mouse: buttons that are down, wheel up, wheel right
+    b: u8,
+    v: f64,
+    h: f64,
+    input: uhid::Want,
     curve: Option<bt::hid::Curve>,
     args: Connect,
 }
@@ -54,6 +60,7 @@ struct Connect {
     known: Vec<String>,
     /// The picture will come through AirPlay, so the cable is not asked for a live one.
     air: bool,
+    input: uhid::Want,
 }
 
 #[derive(Default)]
@@ -80,10 +87,10 @@ impl App {
         let hub = self.hub.clone();
         let t = spawn_local(async move {
             if let Some(serial) = r.udid.strip_prefix(android::PREFIX) {
-                android::Droid::open(&hub, serial).await.map(Phone::Android)
+                android::Droid::open(&hub, serial, r.input).await.map(Phone::Android)
             } else if r.addr.contains(':') {
                 let serial = android::by_address(r.addr.trim()).await?;
-                android::Droid::open(&hub, &serial).await.map(Phone::Android)
+                android::Droid::open(&hub, &serial, r.input).await.map(Phone::Android)
             } else if r.addr.is_empty() {
                 let (p, usb) = device::by_udid(&r.udid).await?;
                 Session::open(&hub, p, Some(&r.udid), false, usb && !r.air).await.map(Phone::Ios)
@@ -143,6 +150,9 @@ impl App {
             "hover" => { h.session()?; self.bt("จุดชี้")?.hover(q.x, q.y)?; Value::Null }
             "wheel" => { h.session()?; self.bt("เลื่อนหน้าจอ")?.wheel(q.x, q.y, q.n as i32)?; Value::Null }
             "key" => { let s = h.session()?; if s.direct() { s.key(q.u, q.d)? } else { self.bt("คีย์บอร์ด")?.key(q.u, q.d)? } Value::Null }
+            "mouse" => { h.session()?.mouse(q.b, [q.x, q.y, q.v, q.h])?; Value::Null }
+            "release" => { h.session()?.release(); Value::Null }
+            "input" => h.session()?.set_input(q.input).await?,
             "button" => { let s = h.session()?; if s.direct() { s.button(&q.name).await? } else { self.bt("ปุ่มของเครื่อง")?.button(&q.name)? } Value::Null }
             "text" => {
                 let s = h.session()?;
@@ -215,7 +225,7 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
             Ok(q) => q,
             Err(e) => { app.hub.event("log", format!("bad request: {e}")); continue }
         };
-        if matches!(q.op.as_str(), "touch" | "key" | "hover" | "wheel") {
+        if matches!(q.op.as_str(), "touch" | "key" | "hover" | "wheel" | "mouse" | "release") {
             // in order, and without a reply
             if let Err(e) = app.handle(q).await && e.code.is_none() {
                 app.hub.event("warn", e.msg);
@@ -236,6 +246,7 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
     let mut c = app.hub.client.lock().unwrap();
     if c.as_ref().is_some_and(|c| Arc::ptr_eq(c, &me)) {
         *c = None;
+        if let Ok(s) = app.hub.session() { s.release() }
     }
 }
 

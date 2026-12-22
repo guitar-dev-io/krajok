@@ -1,7 +1,7 @@
 """An adb server with one Android phone behind it, for tests only. usage: fake_adb.py <log> ; prints the port.
 Speaks the smart socket protocol and scrcpy 5.1's sockets: H.264 in its packets, and a log of the control messages."""
 import json, re, socket, struct, subprocess, sys, threading, time
-log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; state = ['unauthorized']
+log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; state = ['unauthorized']; may = dict(inject=True, uhid=True, recents=True)
 raw = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=864x1920:r=60:d=8 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 land = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=1920x864:r=60:d=4 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 def frames(b):
@@ -24,20 +24,34 @@ def full(s, n):
 def ok(s, d=None): s.sendall(b'OKAY' + (b'' if d is None else b'%04x' % len(d) + d))
 def fail(s, m): s.sendall(b'FAIL%04x' % len(m) + m); s.close()
 def video(s, srv):
-    s.sendall(b'\0'); srv['ready'].wait(10); s.sendall(b'Test'.ljust(64, b'\0') + b'h264')
+    srv['video'] = s; s.sendall(b'\0'); srv['ready'].wait(10); s.sendall(b'Test'.ljust(64, b'\0') + b'h264')
     while True:
         cfg, fr = (L if srv['land'] else P); w, h = (1920, 864) if srv['land'] else (864, 1920); srv['reset'] = False
         s.sendall(struct.pack('>III', 0x80000000, w, h) + struct.pack('>QI', 1 << 62, len(cfg)) + cfg)
         for i, (k, d) in enumerate(fr):
             if srv['reset']: break
             s.sendall(struct.pack('>QI', (1 << 61 if k else 0) | i * 16667, len(d)) + d); time.sleep(1 / 62)
+def inject(srv):
+    if may['inject'] or time.time() - srv.get('told', 0) < 3: return
+    srv['told'] = time.time(); srv['out'].sendall(b'[server] ERROR: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.\n[server] ERROR: Make sure you have enabled "USB debugging (Security Settings)" and then rebooted your device.\n')
+def getevent():
+    out = 'add device 1: /dev/input/event2\n  name:     "fts_ts"\n  events:\n    KEY (0001): 008f  014a\n    ABS (0003): 002f  : value 0, min 0, max 9, fuzz 0, flat 0, resolution 0\n  input props:\n    INPUT_PROP_DIRECT\n'
+    keys = {1: '0001  000e  001c', 2: '0110  0111  0112', 11: '0072  0073  0074  0087\n                009e  00ac' + ('  0244' if may['recents'] else '')}
+    for i, n in servers['last']['uhid'].items(): out += f'add device {i + 5}: /dev/input/event{i + 5}\n  name:     "{n}"\n  events:\n    KEY (0001): {keys[i]}\n    MSC (0004): 0004\n  input props:\n    <none>\n'
+    return out + '\n==layout\n# comment\nkey 1     ESCAPE\nkey 114   VOLUME_DOWN\nkey 115   VOLUME_UP\nkey 116   POWER\nkey 135   PASTE\nkey 158   BACK\nkey 172   HOME\nkey 580   APP_SWITCH\n'
 def control(s, srv):
     srv['ready'].set()
     while True:
         t = full(s, 1)[0]
-        if t == 0: note('key', *struct.unpack('>BIII', full(s, 13)))
-        elif t == 2: a, i, x, y, w, h, p, _, _ = struct.unpack('>BQIIHHHII', full(s, 31)); note('touch', a, i, x, y, w, h, p)
-        elif t == 9: q, p, n = struct.unpack('>QBI', full(s, 13)); note('text', p, full(s, n).decode())
+        if t == 0: note('key', *struct.unpack('>BIII', full(s, 13))); inject(srv)
+        elif t == 2: a, i, x, y, w, h, p, _, _ = struct.unpack('>BQIIHHHII', full(s, 31)); note('touch', a, i, x, y, w, h, p); inject(srv)
+        elif t == 9: q, p, n = struct.unpack('>QBI', full(s, 13)); note('text', p, full(s, n).decode()); p and inject(srv)
+        elif t == 12: # as ControlMessageReader.java reads it
+            i, v, p, n = struct.unpack('>HHHB', full(s, 7)); name = full(s, n).decode(); m = full(s, struct.unpack('>H', full(s, 2))[0]); note('uhid+', i, v, p, name, len(m))
+            if not may['uhid']: note('died'); srv['out'].close(); srv['video'].close(); return s.close()  # what the real server does
+            assert i not in srv['uhid']; srv['uhid'][i] = name
+        elif t == 13: i, n = struct.unpack('>HH', full(s, 4)); d = full(s, n); note('uhid', i, *d); assert i in srv['uhid']
+        elif t == 14: i, = struct.unpack('>H', full(s, 2)); note('uhid-', i); del srv['uhid'][i]
         elif t == 16: note('start', full(s, full(s, 1)[0]).decode())
         elif t == 17: note('reset'); srv['reset'] = True
         else: note('unknown', t)
@@ -50,10 +64,12 @@ def shell(s, c):
     elif 'package install' in c: n = int(re.search(r'-S (\d+)', c)[1]); note('apk', len(full(s, n))); s.sendall(b'Success\n')
     elif 'uiautomator' in c:
         s.sendall('Physical size: 1440x3200\nOverride size: 1080x2400\n<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" text="" content-desc="" bounds="[0,0][1080,2400]" clickable="false" resource-id=""><node class="android.widget.Button" text="ส่ง &amp; ปิด" content-desc="" clickable="true" resource-id="a:id/ok" bounds="[440,1100][640,1300]"/></node></hierarchy>'.encode())
+    elif 'krajok-uhid-ok' in c: s.sendall(b'krajok-uhid-ok\n' if may['uhid'] else b'')
+    elif 'getevent' in c: s.sendall(getevent().encode())
     elif 'wlan0' in c: s.sendall(b'3: wlan0\n    inet 192.168.1.77/24 brd x\n')
     elif 'scid=' in c:
         assert 'Server 5.1 ' in c and 'jar' in files; time.sleep(.5)
-        srv = servers['scrcpy_' + re.search('scid=([0-9a-f]{8})', c)[1]] = dict(n=0, ready=threading.Event(), reset=False, land=False); servers['last'] = srv
+        srv = servers['scrcpy_' + re.search('scid=([0-9a-f]{8})', c)[1]] = dict(n=0, ready=threading.Event(), reset=False, land=False, uhid={}, out=s); servers['last'] = srv
         s.sendall(b'[server] INFO: Device: [Xiaomi]\n')
         while s.recv(1): pass
     s.close()
@@ -66,6 +82,7 @@ def serve(s):
             if q == 'host:kill': note('kill'); return ok(s, b'')
             if q.startswith('host:transport:'): ok(s); continue
             if q == 'test:authorize': state[0] = 'device'; return ok(s, b'')
+            if q.startswith('test:may '): _, k, v = q.split(); may[k] = v == '1'; return ok(s, b'')
             if q == 'test:turn': servers['last']['land'] ^= True; servers['last']['reset'] = True; return ok(s, b'')
             if q.startswith('exec:'): ok(s); return shell(s, q[5:])
             if q == 'sync:':

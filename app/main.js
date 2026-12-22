@@ -3,15 +3,17 @@ const { app, BrowserWindow, ipcMain, clipboard, ClipboardItem, shell, systemPref
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const ai = require('./ai.js');
+const ai = require('./ai.js'), args = require('./args.js');
 
 const mac = process.platform === 'darwin', win32 = process.platform === 'win32';
 if (process.env.KRAJOK_USERDATA) app.setPath('userData', process.env.KRAJOK_USERDATA);
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
-if (!app.requestSingleInstanceLock()) app.quit();
+let launch = args.parse(process.argv.slice(1)); // ways of input for this run; the settings stay as they are
+if (launch.bad.length) console.error(`krajok: ${launch.bad.join(' ')} is not supported, use sdk or uhid`);
+if (!app.requestSingleInstanceLock({ launch })) app.quit();
 
 // One window per phone, each with a core of its own: what goes wrong with one phone leaves the others alone.
-// view: { win, core, endpoint, n, phone, live }
+// view: { win, core, endpoint, n, phone, live, launch, mouse }
 const views = new Set();
 let quitting = false;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
@@ -47,7 +49,7 @@ function startCore(v) {
   v.endpoint.catch(e => console.error(e.message));
 }
 
-function createWindow() {
+function createWindow(given = launch) {
   let n = 1;
   while ([...views].some(v => v.n === n)) n++;
   const last = BrowserWindow.getFocusedWindow()?.getBounds();
@@ -57,7 +59,7 @@ function createWindow() {
     backgroundColor: '#151a1b', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  const v = { win, n, phone: null, live: false };
+  const v = { win, n, phone: null, live: false, launch: given, mouse: false };
   v.ready = new Promise(r => { v.isReady = r; });
   views.add(v);
   startCore(v);
@@ -67,10 +69,13 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('page-title-updated', e => e.preventDefault()); // the title is the phone's name
+  for (const e of ['blur', 'minimize', 'hide']) win.on(e, () => free(v));
   win.on('closed', () => { views.delete(v); v.core?.stdin.end(); awake(); phones(); });
   return v;
 }
 const tell = (name, data, but) => { for (const v of views) if (v !== but) v.win.webContents.send(name, data); };
+// A window that lent the computer's mouse to its phone takes it back.
+const free = v => { if (v.mouse) { v.mouse = false; v.win.webContents.send('capture-lost'); } };
 /** Every window greys out the phones that another one has. */
 const phones = () => { for (const v of views) v.win.webContents.send('phones', [...views].filter(o => o !== v && o.phone).map(o => o.phone)); };
 
@@ -120,8 +125,17 @@ hv('bluetooth', async (v, on, polite) => {
   if (others.length) await new Promise(r => setTimeout(r, 600)); // until the other one is off the air
   return true;
 });
+hv('capture', async (v, on) => {
+  if (!on) { v.mouse = false; return true; }
+  if (v.win.isMinimized() || !v.win.isVisible()) return false;
+  for (const o of views) if (o !== v) free(o);
+  v.mouse = true;
+  await v.win.webContents.executeJavaScript('0', true); // Alt alone is no user gesture for the browser, which wants one
+  return v.mouse;
+});
+hv('launch', v => v.launch);
 h('settings', () => settings);
-hv('set', (w, k, v) => { settings[k] = v; save(); tell('settings', settings, w); if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) o.win.setAlwaysOnTop(!!v); });
+hv('set', (w, k, v) => { settings[k] = v; save(); tell('settings', settings, w); if (k === 'input') w.launch = launch = { bad: [] }; if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) o.win.setAlwaysOnTop(!!v); });
 h('paste', () => clipboard.readText());
 hv('png', (v, data) => { const f = fresh(outDir('pictures'), called(v) + ' ' + stamp(), 'png'); fs.writeFileSync(f, Buffer.from(data)); made.add(f); return f; });
 h('copy-image', async f => { if (own(f)) await clipboard.write([new ClipboardItem({ 'image/png': new Blob([fs.readFileSync(f)], { type: 'image/png' }) })]); });
@@ -213,7 +227,7 @@ h('ai-install', () => {
 h('ai-remove', () => ai.remove(aiList()));
 h('about', () => ({ version: app.getVersion(), camera: mac ? systemPreferences.getMediaAccessStatus('camera') : null }));
 
-app.on('second-instance', () => createWindow());
+app.on('second-instance', (_e, _argv, _dir, d) => { const l = d?.launch; createWindow(l && (l.mouse || l.keyboard || l.bad.length) ? l : launch); });
 app.whenReady().then(() => {
   load(); menu(); if (settings.ai) setAi(true); createWindow();
   app.on('activate', () => { if (!views.size) createWindow(); });

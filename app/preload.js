@@ -11,5 +11,6 @@ contextBridge.exposeInMainWorld('host', {
   onAi: f => i.on('ai', (_e, ...a) => f(...a)), onOpenSettings: f => i.on('open-settings', () => f()),
   number: call('number'), newWindow: call('new-window'), phone: call('phone'), phones: call('phones'), showPhone: call('show-phone'), bluetooth: call('bluetooth'),
   onPhones: f => i.on('phones', (_e, d) => f(d)), onSettings: f => i.on('settings', (_e, d) => f(d)), onBluetoothTaken: f => i.on('bluetooth-taken', () => f()),
+  launch: call('launch'), capture: call('capture'), onCaptureLost: f => i.on('capture-lost', () => f()),
   onCoreRestart: f => i.on('core-restarted', () => f()),
 });

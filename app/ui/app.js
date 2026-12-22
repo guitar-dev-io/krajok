@@ -3,7 +3,7 @@ import { Input } from './input.js';
 
 const $ = id => document.getElementById(id), host = window.host, mac = host.platform === 'darwin';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-let lastName = '', set = {}, ws, seq = 0, live = null, connecting = false, devTimer, lastReq = null;
+let lastName = '', set = {}, launch = {}, ws, seq = 0, live = null, connecting = false, devTimer, lastReq = null;
 const calls = new Map();
 
 // ---- the core ----
@@ -46,6 +46,7 @@ const on = {
   rotation: r => { screen.auto = r; input.release(); screen.repaint(); },
   warn: t => toast(t),
   bt: d => btEvent(d),
+  input: d => takeInput(d),
   lost: t => { if (live) leave(t); },
   log: t => console.info(t),
   airplay: a => {
@@ -134,7 +135,7 @@ async function connect(req, name) {
   screen.reset(); screen.crop = null; screen.auto = 0; screen.turn = 0; screen.upright = false;
   live = { caps: {} }; // the first pictures may arrive before the answer
   try {
-    live = await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', ...req } });
+    live = await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: wanted(), ...req } });
     enter();
   } catch (e) {
     live = null;
@@ -154,7 +155,7 @@ function enter() {
   input.on = true; host.live(true);
   if (screen.w) host.fit(screen.w, screen.h, sideOf(screen.w, screen.h));
   showCaps();
-  if (isDroid()) $('bt').hidden = true;
+  if (isDroid()) { $('bt').hidden = true; const d = live.input; live.input = null; takeInput(d); }
   else if (!live.caps.touch && btHere) {
     if (set.bt?.[phoneKey()]) btStart(true); else toast(`iOS ${live.ios} แตะผ่านสายไม่ได้ แต่ควบคุมผ่าน Bluetooth ได้`, ['ตั้งค่า', () => btOpen()], 15000);
   } else if (!live.caps.touch) toast(`iOS ${live.ios} ดูภาพและจัดการแอปได้ แต่แตะหรือพิมพ์จากคอมพิวเตอร์ไม่ได้`, null, 9000);
@@ -164,7 +165,7 @@ function enter() {
 async function leave(why) {
   if (!live) return;
   await stopRec();
-  setGame(false); input.release(); input.on = false; live = null;
+  setGame(false); input.uncapture(); input.on = false; live = null;
   btStop();
   call('airplay', { on: false }).catch(() => {}); call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
@@ -191,15 +192,44 @@ const screen = new Screen($('screen'), {
   onError: e => leave(e === 'hevc' ? 'การ์ดจอนี้ถอดรหัสภาพ HEVC ไม่ได้ อัปเดตไดรเวอร์การ์ดจอแล้วลองใหม่' : 'ถอดรหัสภาพไม่ได้: ' + e),
 });
 const input = new Input($('screen'), screen, send, {
-  mac, can, unsupported, repeats: isDroid, speed: () => set.scroll || 1, alt: () => (isDroid() ? 'back' : 'home'), pointer: () => bt.on && !live?.caps.touch,
+  mac, can, unsupported, repeats: () => isDroid() && !uhid().keyboard, uhid, take: on => host.capture(on), speed: () => set.scroll || 1, alt: () => (isDroid() ? 'back' : 'home'), pointer: () => bt.on && !live?.caps.touch,
   button: name => call('button', { name }).catch(e => toast(e.message)),
   paste: async () => { const t = await host.paste(); if (t) sendText(t); else toast('คลิปบอร์ดไม่มีข้อความ'); },
   shortcut: code => { const b = bar.find(x => x && x.code === code); if (!b || !live || document.querySelector('dialog[open]')) return false; use(b); return true; },
+  onCapture: (on, e) => {
+    press('mode', on);
+    if (on) toast('จับเมาส์แล้ว กด Esc เพื่อปล่อย', null, 3000); else if (e && live) toast('ยังจับเมาส์ไม่ได้ คลิกที่ภาพอีกครั้ง'); else if (live) toast('ปล่อยเมาส์แล้ว คลิกที่ภาพเพื่อจับอีกครั้ง', null, 2500);
+  },
   onLock: on => toast(on ? 'ล็อกเมาส์แล้ว กด ` เพื่อปล่อย' : 'ปล่อยเมาส์แล้ว'),
 });
-const sendText = t => call('text', { text: t }).then(r => { if (!r.pasted) toast('คัดลอกไว้ใน iPhone แล้ว แตะช่องข้อความค้างไว้แล้วเลือกวาง'); }).catch(e => toast(e.message));
+const sendText = t => call('text', { text: t }).then(r => { if (!r.pasted) toast(`คัดลอกไว้ใน ${isDroid() ? 'Android' : 'iPhone'} แล้ว แตะช่องข้อความค้างไว้แล้วเลือกวาง`); }).catch(e => toast(e.message));
 let saidAt = 0;
-function unsupported(what) { if (Date.now() - saidAt > 3000) { saidAt = Date.now(); if (btHere && live && !live.caps.touch && !bt.on && !/เกม/.test(what)) return bt.state === 'ready' ? undefined : btOpen(); toast(`Unsupported Feature: ${what} ใช้ไม่ได้บน ${osName()} ${live?.ios ?? ''}`); } }
+function unsupported(what) { if (Date.now() - saidAt > 3000) { saidAt = Date.now(); if (btHere && live && !live.caps.touch && !bt.on && !/เกม/.test(what)) return bt.state === 'ready' ? undefined : btOpen(); toast(uhid().mouse ? `Unsupported Feature: ${what} ใช้ไม่ได้ในโหมด UHID` : `Unsupported Feature: ${what} ใช้ไม่ได้บน ${osName()} ${live?.ios ?? ''}`); } }
+
+// ---- the way into an Android phone: injected touches (SDK), or a mouse and keyboard made by its kernel (UHID) ----
+
+const MODES = { sdk: 'SDK', auto: 'Automatic', uhid: 'UHID' };
+function uhid() { return { mouse: live?.input?.mouse === 'uhid', keyboard: live?.input?.keyboard === 'uhid' }; }
+// The command line goes before the settings, for this run.
+const wanted = () => { const m = MODES[set.input] ? set.input : 'sdk'; return { mouse: launch.mouse || m, keyboard: launch.keyboard || m }; };
+const setInput = w => call('input', { input: w }).then(takeInput).catch(e => toast(e.message));
+const modeName = () => { const u = uhid(); return u.mouse && u.keyboard ? 'UHID' : u.mouse || u.keyboard ? 'UHID+SDK' : 'SDK'; };
+const modeSays = () => { const u = uhid(); return modeName() === 'UHID+SDK' ? `เมาส์ ${u.mouse ? 'UHID' : 'SDK'} คีย์บอร์ด ${u.keyboard ? 'UHID' : 'SDK'}` : u.mouse ? 'เมาส์และคีย์บอร์ด UHID' : 'แตะโดยตรง (SDK)'; };
+const HOW = 'คลิกที่ภาพเพื่อจับเมาส์ กด Esc เพื่อปล่อย';
+function takeInput(d) {
+  if (!live || !d) return;
+  const was = live.input || {};
+  if (was.mouse !== d.mouse) input.uncapture();
+  live.input = d;
+  if (uhid().mouse) { if (input.editing) edit(false); if (input.game) setGame(false); }
+  showCaps(); drawFacts();
+  if (document.body.className !== 'live') return; // it is said when the picture is there
+  if (d.blocked && (!was.blocked || (d.denied && !was.denied))) toast('Android เครื่องนี้ไม่เปิดให้ใช้ UHID ' + (d.denied ? 'ต้องเปิด “การแก้ไขจุดบกพร่อง USB (การตั้งค่าความปลอดภัย)” ในตัวเลือกสำหรับนักพัฒนา แล้วรีสตาร์ตมือถือ' : 'จึงใช้การแตะแบบปกติแทน'), null, 12000);
+  else if (d.ready === false && was.ready !== false) toast('Android ไม่ได้ขึ้นทะเบียนเมาส์และคีย์บอร์ด UHID การควบคุมอาจไม่ทำงาน', null, 9000);
+  else if (d.denied && d.mouse === 'uhid' && was.mouse !== 'uhid') toast('มือถือไม่ยอมรับการแตะแบบปกติ จึงเปลี่ยนเป็นโหมด UHID ' + HOW, null, 12000);
+  else if (d.denied && d.mouse === 'sdk' && !d.blocked) toast('มือถือไม่ยอมรับการแตะแบบปกติ', ['เปลี่ยนเป็น UHID', () => setInput({ mouse: 'uhid', keyboard: 'uhid' })], 15000);
+  else if (d.mouse === 'uhid' && was.mouse !== 'uhid') toast('โหมด UHID ' + HOW, null, 8000);
+}
 
 // ---- Bluetooth: this computer as the phone's mouse and keyboard ----
 
@@ -208,12 +238,15 @@ const bt = { on: false, state: 'stopped', phone: null, busy: 0 };
 const phoneKey = () => lastReq?.udid || lastReq?.addr || '';
 function can(k) {
   const c = live?.caps || {};
+  if ((k === 'touch' || k === 'multi') && uhid().mouse) return false; // a mouse knows no places and has one finger
   if (k === 'multi') return !!c.touch;
   if (k === 'air') return !!live && !isDroid() && !c.live;
   return !!c[k] || (bt.on && ['touch', 'keys', 'buttons', 'clipboard'].includes(k));
 }
 function showCaps() {
   for (const b of bar) if (b?.need) $('b-' + b.id).classList.toggle('off', !can(b.need));
+  for (const b of bar) if (b?.need && live?.input?.buttons?.[NAMES[b.id]] === 'no') $('b-' + b.id).classList.add('off');
+  $('b-mode').hidden = !isDroid(); $('b-mode').textContent = modeName(); $('b-mode').title = 'โหมดควบคุมที่ใช้อยู่: ' + modeSays();
   $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-air').hidden = isDroid() || !!live?.caps.live;
   press('bt', bt.on);
 }
@@ -343,7 +376,7 @@ function card(f, small, picture) { // `picture` is missing for a recording
 }
 function view(f, small, picture, gone) {
   const url = URL.createObjectURL(picture), img = $('viewImg'), d = $('view');
-  img.src = url; draggable(img, f, small); input.release();
+  img.src = url; draggable(img, f, small); input.uncapture();
   $('viewCopy').onclick = async () => { await host.copyImage(f); toast('คัดลอกภาพแล้ว'); };
   $('viewShow').onclick = () => host.reveal(f);
   $('viewTrash').onclick = async () => { try { await host.trash(f); gone(); d.close(); toast('ย้ายภาพไปถังขยะแล้ว'); } catch (e) { toast('ลบภาพไม่ได้: ' + e.message); } };
@@ -390,7 +423,8 @@ const I = {
   gear: '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.500v2.200M10 15.300v2.200M2.500 10h2.200M15.300 10h2.200M4.700 4.700l1.550 1.550M13.750 13.750l1.550 1.550M15.300 4.700l-1.550 1.550M6.250 13.750 4.700 15.300"/><circle cx="10" cy="10" r="5.2"/>',
   full: '<path d="M3 7.500V3h4.500M12.5 3H17v4.500M17 12.500V17h-4.500M7.5 17H3v-4.5"/>', out: '<path d="M12 6V4.500A1.5 1.5 0 0 0 10.5 3h-6A1.5 1.5 0 0 0 3 4.500v11A1.5 1.5 0 0 0 4.5 17h6a1.5 1.5 0 0 0 1.5-1.500V14M8 10h9.500M15 7.500l2.5 2.5-2.5 2.5"/>',
 };
-const btn = name => () => call('button', { name }).catch(e => toast(e.message));
+const btn = name => () => call('button', { name }).catch(e => toast(e.message + (e.code === 'nobutton' && ['back', 'home', 'switcher'].includes(name) ? ' จับเมาส์แล้วใช้แถบนำทางหรือลากจากขอบจอของ Android แทน' : '')));
+const NAMES = { back: 'back', home: 'home', apps: 'switcher', lock: 'lock', up: 'volumeUp', down: 'volumeDown' };
 const bar = [
   ['back', 'ย้อนกลับ', btn('back'), 'KeyB', 'back'], ['home', 'หน้าโฮม', btn('home'), 'KeyH', 'buttons'], ['apps', 'สลับแอป', btn('switcher'), 'KeyA', 'buttons'], ['lock', 'ล็อกหรือปลุกหน้าจอ', btn('lock'), 'KeyL', 'buttons'],
   ['up', 'เพิ่มเสียง', btn('volumeUp'), null, 'buttons'], ['down', 'ลดเสียง', btn('volumeDown'), null, 'buttons'], ['turn', 'หมุนภาพ', () => { input.release(); screen.turn = (screen.turn + 90) % 360; screen.repaint(); }, 'KeyO'], 0,
@@ -410,7 +444,7 @@ for (const b of bar) {
   if (b.id === 'rec') x.className = 'rec';
   $('bar').append(x);
 }
-$('bar').append(el('div', { id: 'fps' }));
+$('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
 function press(id, on) { $('b-' + id)?.setAttribute('aria-pressed', String(on)); }
 setInterval(() => {
   const n = screen.shown; screen.shown = 0;
@@ -440,7 +474,7 @@ function setGame(on) {
   if (on && layout.some(c => c.type === 'look')) toast('กด ` เพื่อล็อกเมาส์และหันกล้อง', null, 6000);
 }
 function edit(on) {
-  if (on) input.release();
+  if (on) input.uncapture();
   input.editing = on; sel = null;
   $('editor').hidden = !on; document.body.classList.toggle('editing', on); press('edit', on);
   if (!on) { host.set('layout', layout.map(({ on: _, ...c }) => c)); if (layout.length) setGame(true); else setGame(false); }
@@ -500,7 +534,7 @@ function toast(t, act, ms = 4500) {
   $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms);
 }
 function ask(id, ok) {
-  const d = $(id); input.release();
+  const d = $(id); input.uncapture();
   d.returnValue = ''; d.onclose = () => { if (d.returnValue === 'ok') ok(); if (live) $('screen').focus(); };
   d.showModal();
 }
@@ -512,11 +546,12 @@ for (const id of ['address']) $(id).addEventListener('keydown', e => { if (e.key
 const put = (k, v) => { if (set[k] !== v) host.set(k, set[k] = v); };
 async function openSettings() {
   if (document.querySelector('dialog[open]')) return;
-  input.release();
+  input.uncapture();
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
   $('sUx').value = set.uxplay || ''; $('sPinned').checked = !!set.pinned; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
+  document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote();
   $('sBt').hidden = !btHere || !live || isDroid() || !!live.caps.touch;
   $('ctlSays').textContent = !btHere && !live?.caps.touch ? 'บน Windows แตะ iPhone ได้ตั้งแต่ iOS 27 ขึ้นไป' : isDroid() ? 'กำลังเปิด Android อยู่ ส่วนนี้มีผลเมื่อเชื่อมต่อ iPhone'
     : !live ? 'iOS 27 แตะผ่านสายได้ทันที ส่วน iOS 16–26 แตะผ่าน Bluetooth ตั้งค่าได้หลังเชื่อมต่อ iPhone'
@@ -527,8 +562,24 @@ async function openSettings() {
   const [a, c] = await Promise.all([host.about(), call('about').catch(() => null)]);
   $('sVer').textContent = 'Krajok ' + a.version; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
   $('usbSays').textContent = c && !c.usbLive ? 'ภาพนิ่งต่อเนื่อง ส่วน iOS 27 เป็นภาพสด' : 'ภาพสด 60 FPS ไม่ต้องเปิดสะท้อนหน้าจอบน iPhone' + ($('sCam').hidden ? '' : ' ตอนนี้ Mac ยังไม่อนุญาตกล้อง จึงได้แค่ภาพนิ่ง');
-  $('droidFacts').replaceChildren(...(c ? [['adb', c.adb || (c.adbOn ? 'ใช้ตัวที่โปรแกรมอื่นเปิดไว้' : 'ไม่พบ ให้ติดตั้ง Android platform-tools')], ['scrcpy server', c.scrcpy]] : []).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+  facts = c ? [['adb', c.adb || (c.adbOn ? 'ใช้ตัวที่โปรแกรมอื่นเปิดไว้' : 'ไม่พบ ให้ติดตั้ง Android platform-tools')], ['scrcpy server', c.scrcpy]] : []; drawFacts();
 }
+const modeNote = () => {
+  const l = ['mouse', 'keyboard'].filter(k => launch[k]).map(k => `--${k}=${launch[k]}`).join(' ');
+  $('modeSays').textContent = l ? `ครั้งนี้เปิดมาด้วย ${l} จึงใช้ค่านั้นแทน เลือกใหม่ที่นี่เพื่อเปลี่ยน` : '';
+};
+let facts = [];
+function drawFacts() { $('droidFacts').replaceChildren(...[...facts, ...inputFacts()].flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])); }
+function inputFacts() {
+  if (!isDroid()) return [];
+  const b = live.input?.buttons, names = { back: 'ย้อนกลับ', home: 'โฮม', switcher: 'สลับแอป', volumeUp: 'เพิ่มเสียง', volumeDown: 'ลดเสียง', lock: 'ล็อก' };
+  const of = f => Object.keys(names).filter(k => f(b[k])).map(k => names[k]).join(', '), no = b && of(w => w === 'no');
+  return [['ใช้อยู่ตอนนี้', modeSays()], ...(modeName() === 'SDK' ? [] : [['ปุ่มผ่าน UHID', !b ? 'ยังตรวจกับ Android ไม่ได้' : [of(w => w !== 'no') && 'Android รู้จัก ' + of(w => w !== 'no'), no && 'ไม่รองรับ ' + no].filter(Boolean).join(' · ')]])];
+}
+for (const x of document.querySelectorAll('[name=mode]')) x.onchange = () => {
+  put('input', x.value); launch = {}; modeNote();
+  if (live && isDroid()) setInput(wanted());
+};
 const speedSays = () => { $('oScroll').textContent = `${+$('sScroll').value}×`; }, sourceSays = () => { $('uxRow').hidden = document.querySelector('[name=source]:checked').value !== 'air'; };
 $('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
@@ -559,6 +610,7 @@ const aiSize = () => { const s = $('screen'), k = Math.min(1, AI_SIDE / Math.max
 const aiPlace = (x, y) => { const [w, h] = aiSize(); if (!(x >= 0 && x <= w && y >= 0 && y <= h)) throw new Error(`The point is outside the picture, which is ${w}x${h}`); return [x / w, y / h]; };
 function aiTouch() {
   if (can('touch')) return;
+  if (uhid().mouse) throw new Error('This phone is controlled with a UHID mouse now, which cannot tap at a given place. Ask the user to choose Native Touch in the settings of Krajok, if the phone allows it');
   throw new Error(isDroid() ? 'This phone cannot be tapped now' : `iOS ${live.ios} can be seen but not tapped yet. Ask the user to press the Bluetooth button in Krajok and pair the iPhone`);
 }
 const aiTools = {
@@ -650,7 +702,7 @@ let appsAll = [];
 async function appList() {
   $('appsTitle').textContent = isDroid() ? 'แอปใน Android' : 'แอปใน iPhone'; $('appInstall').textContent = isDroid() ? 'ติดตั้งไฟล์ .apk' : 'ติดตั้งไฟล์ .ipa';
   $('appFind').value = ''; $('appRows').replaceChildren(el('p', { textContent: 'กำลังอ่านรายการแอป' }));
-  if (!$('apps').open) { input.release(); $('apps').onclose = () => $('screen').focus(); $('apps').showModal(); }
+  if (!$('apps').open) { input.uncapture(); $('apps').onclose = () => $('screen').focus(); $('apps').showModal(); }
   try { appsAll = await call('apps'); drawApps(); } catch (e) { $('appRows').replaceChildren(el('p', { textContent: e.message })); }
 }
 function drawApps() {
@@ -675,13 +727,15 @@ $('appInstall').onclick = async () => {
   try { await call('app', { name: 'install', text: f }); toast('ติดตั้งแล้ว'); appList(); } catch (e) { toast('ติดตั้งไม่สำเร็จ: ' + e.message, null, 9000); }
 };
 host.onCoreRestart(open);
+host.onCaptureLost(() => input.uncapture());
 host.onPhones(p => { elsewhere = p; if (!live) refresh(); });
 host.onSettings(s => { set = s; layout = s.layout || []; }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
 elsewhere = await host.phones();
 $('newWindow').onclick = () => host.newWindow();
-set = { ...await host.settings() };
+set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
+if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid`, null, 9000);
 open();
 globalThis.krajok = { screen, input, call, get live() { return live; } }; // for the tests
