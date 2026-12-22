@@ -62,8 +62,14 @@ def getevent():
 def dumpsys(): # the lines that Krajok reads, as AOSP prints them (DisplayViewport.h, InputDevice.cpp, TouchInputMapper.cpp)
     srv = servers['last']; w, h = (2400, 1080) if srv['land'] else (1080, 2400); srv['asked'] = srv.get('asked', 0) + 1
     out = f"    Viewport INTERNAL: displayId=0, uniqueId=local:4630946, port=130, orientation={srv.get('turn', 1) if srv['land'] else 0}, logicalFrame=[0, 0, {w}, {h}], physicalFrame=[0, 0, {w}, {h}], deviceSize=[{w}, {h}], isActive=[{int(may['lit'])}]\n"
+    out += "Event Hub State:\n  Devices:\n" + ''.join(f"    {i + 5}: {n}\n      Classes: \n" for i, n in srv['uhid'].items())
     out += "Input Reader State (Nums of device: 9):\n  Device 3: fts_ts\n    Touch Input Mapper (mode - DIRECT):\n"
-    return out + ''.join(f"  Device {i + 5}: {n}\n    IsExternal: false\n" + (f"    Touch Input Mapper (mode - {'DISABLED' if not may['lit'] else 'DIRECT' if may['touch'] else 'POINTER'}):\n" if i == 12 else '') for i, n in srv['uhid'].items())
+    one = {}  # as Android 14 and later: devices with the same vendor and product are joined, under the name of one of them
+    for i, n in sorted(srv['uhid'].items()): one.setdefault(srv['pid'][i], []).append((i, n))
+    for l in one.values():
+        out += f"  Device {l[0][0] + 5}: {l[0][1]}\n  EventHub Devices: [ {' '.join(str(i + 5) for i, _ in l)} ] \n    IsExternal: false\n"
+        if any(i == 12 for i, _ in l): out += f"    Touch Input Mapper (mode - {'DISABLED' if not may['lit'] else 'DIRECT' if may['touch'] else 'POINTER'}):\n"
+    return out
 def control(s, srv):
     srv['ready'].set(); srv['ctl'] = s
     while True:
@@ -74,7 +80,7 @@ def control(s, srv):
         elif t == 12: # as ControlMessageReader.java reads it
             i, v, p, n = struct.unpack('>HHHB', full(s, 7)); name = full(s, n).decode(); m = full(s, struct.unpack('>H', full(s, 2))[0]); note('uhid+', i, v, p, name, len(m))
             if not may['uhid']: note('died'); srv['out'].close(); srv['video'].close(); return s.close()  # what the real server does
-            assert i not in srv['uhid']; srv['uhid'][i] = name
+            assert i not in srv['uhid']; srv['uhid'][i] = name; srv.setdefault('pid', {})[i] = p
         elif t == 13: i, n = struct.unpack('>HH', full(s, 4)); d = full(s, n); note('uhid', i, *d); assert i in srv['uhid']
         elif t == 14: i, = struct.unpack('>H', full(s, 2)); note('uhid-', i); del srv['uhid'][i]
         elif t == 16: note('start', full(s, full(s, 1)[0]).decode())

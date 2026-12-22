@@ -67,7 +67,9 @@ const PRESS: [(&str, u32, &str); 7] = [
 
 fn create(id: u16, name: &str, map: &[u8]) -> Vec<u8> {
     let mut b = vec![12];
-    for v in [id, 0, 0] { b.extend_from_slice(&v.to_be_bytes()) } // no vendor and no product, as scrcpy
+    // No vendor and no product, as scrcpy. Android 14 and later make one device of all that have the same (isSubDevice in
+    // InputReader.cpp), and the touch screen has to be one of its own.
+    for v in [id, 0, if id == TOUCH { TOUCH } else { 0 }] { b.extend_from_slice(&v.to_be_bytes()) }
     b.push(name.len() as u8);
     b.extend_from_slice(name.as_bytes());
     b.extend_from_slice(&(map.len() as u16).to_be_bytes());
@@ -194,11 +196,13 @@ pub fn view(dump: &str) -> Option<View> { View::of(dump) }
 pub fn resting(dump: &str) -> bool { dump.contains("Viewport INTERNAL:") && dump.contains("isActive=[0]") && !dump.contains("isActive=[1]") }
 /// Whether Android takes Krajok's touch screen for one that lies on its display, and not for a touch pad or for nothing.
 pub fn taken(dump: &str) -> bool {
-    let mut here = false;
+    fn numbered(l: &str) -> Option<(i32, &str)> { let (n, name) = l.split_once(':')?; Some((n.trim().parse().ok()?, name.trim())) }
+    // Android 14 and later may join several devices under the name of one: the hub's list says which number is the touch screen
+    let (mut ids, mut here) = (HashSet::new(), false);
     dump.lines().map(str::trim).any(|l| {
-        if let Some(d) = l.strip_prefix("Device ") && let Some((n, name)) = d.split_once(':') && n.parse::<i32>().is_ok() {
-            here = name.trim().starts_with("Krajok Touch");
-        }
+        if let Some((n, name)) = numbered(l) && name.starts_with("Krajok Touch") { ids.insert(n); }
+        if let Some((_, name)) = l.strip_prefix("Device ").and_then(numbered) { here = name.starts_with("Krajok Touch"); }
+        if let Some(of) = l.strip_prefix("EventHub Devices:") { here |= of.split_whitespace().filter_map(|n| n.parse().ok()).any(|n: i32| ids.contains(&n)); }
         here && l.to_ascii_lowercase().contains("touch input mapper (mode - direct)")
     })
 }
@@ -395,6 +399,7 @@ mod tests {
     fn messages_as_scrcpy_tests_them() {
         // app/tests/test_control_msg_serialize.c, but for vendor and product
         assert_eq!(create(42, "ABC", &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), [12, 0, 42, 0, 0, 0, 0, 3, 65, 66, 67, 0, 11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+        assert_eq!(create(TOUCH, "", &[])[..7], [12, 0, 12, 0, 0, 0, 12]); // never joined with the others
         assert_eq!(input(42, &[1, 2, 3, 4, 5]), [13, 0, 42, 0, 5, 1, 2, 3, 4, 5]);
         assert_eq!(destroy(42), [14, 0, 42]);
     }
@@ -525,6 +530,9 @@ mod tests {
     fn what_android_made_of_it() {
         let d = |name: &str, mode: &str| format!("Input Reader State:\n  Device 3: fts\n    Touch Input Mapper (mode - DIRECT):\n  Device 12: {name}\n    Sources: KEYBOARD | TOUCHSCREEN\n    Touch Input Mapper (mode - {mode}):\n  Device 13: other\n    Touch Input Mapper (mode - DIRECT):\n");
         assert!(taken(&d("Krajok Touch", "DIRECT")) && taken(&d("Krajok Touch", "direct")));
+        // Android 14 and later, from a Xiaomi: one device for all of Krajok's, under the name of the first
+        let joined = |hub: &str, mode: &str| format!("Event Hub State:\n  Devices:\n    20: {hub}\n      Classes: TOUCH\n    18: Krajok Keyboard\n    17: Krajok Buttons\n    3: fts\n\nInput Reader State (Nums of device: 9):\n  Device 12: Krajok Buttons\n  EventHub Devices: [ 17 18 20 ] \n    Generation: 60\n    Touch Input Mapper (mode - {mode}):\n  Device 3: fts\n  EventHub Devices: [ 3 ] \n    Touch Input Mapper (mode - DIRECT):\n");
+        assert!(taken(&joined("Krajok Touch", "DIRECT")) && !taken(&joined("Krajok Touch", "DISABLED")) && !taken(&joined("Krajok Mouse", "DISABLED")));
         assert!(!taken(&d("Krajok Touch", "POINTER")) && !taken(&d("Krajok Touch", "DISABLED")) && !taken(&d("Krajok Mouse", "DIRECT")) && !taken(""));
         assert!(resting("Viewport INTERNAL: displayId=0, isActive=[0]") && !resting("Viewport INTERNAL: displayId=0, isActive=[1]") && !resting(""));
     }
