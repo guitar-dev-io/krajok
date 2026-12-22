@@ -43,3 +43,7 @@ objc2-video-toolbox = "0.3"
 opt-level = 3
 lto = "thin"
 strip = true
+
+# idevice 0.1.68 with one change: Apple's signing server over HTTPS (vendor/idevice/src/tss.rs)
+[patch.crates-io]
+idevice = { path = "vendor/idevice" }

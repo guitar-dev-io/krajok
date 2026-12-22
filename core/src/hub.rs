@@ -26,6 +26,12 @@ impl From<idevice::IdeviceError> for Error {
     fn from(e: idevice::IdeviceError) -> Self {
         match e {
             idevice::IdeviceError::DeviceLocked | idevice::IdeviceError::PasswordProtected => problem("locked", "iPhone ล็อกอยู่ ปลดล็อกแล้วลองใหม่"),
+            // Apple's signing server answers over plain HTTP, so a network filter can put its own page there
+            idevice::IdeviceError::UnexpectedResponse(m) if m.starts_with("TSS server") => {
+                let page = m.contains("<html") || m.contains("<!DOCTYPE");
+                problem("tss", if page { "เครือข่ายนี้บล็อกเซิร์ฟเวอร์ลงชื่อของ Apple (gs.apple.com)".to_string() }
+                    else { m.chars().take(300).collect() })
+            }
             e => err(e.to_string()),
         }
     }
