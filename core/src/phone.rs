@@ -25,6 +25,8 @@ impl Phone {
     pub async fn set_input(&self, want: Want) -> Result<Value> { match self { Ios(_) => Err(unsupported("โหมดควบคุม")), Android(d) => Ok(d.set_input(want).await) } }
     pub fn mouse(&self, held: u8, by: [f64; 4]) -> Result<()> { match self { Ios(_) => Ok(()), Android(d) => d.mouse(held, by) } }
     pub fn release(&self) { if let Android(d) = self { d.release() } }
+    /// A pointer that is led by measured steps, as over Bluetooth.
+    pub fn led(&self) -> Option<&Arc<Droid>> { match self { Ios(_) => None, Android(d) => Some(d) } }
     /// Returns whether it was also pasted.
     pub async fn text(&self, t: &str) -> Result<bool> { match self { Ios(s) => s.text(t).await, Android(d) => d.text(t).await } }
     pub fn pad(&self, n: u8, on: bool, buttons: u32, axes: &[f64]) -> Result<()> { match self { Ios(_) => Err(unsupported("จอยเกม")), Android(d) => d.pad(n, on, buttons, axes) } }

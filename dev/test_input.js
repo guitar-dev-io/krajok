@@ -5,6 +5,8 @@ assert.deepEqual(p('/app', '--mouse=uhid', '--keyboard=uhid'), [{ mouse: 'uhid',
 assert.deepEqual(p('--mouse=sdk', '--keyboard', 'sdk'), [{ mouse: 'sdk', keyboard: 'sdk' }, []]);
 assert.deepEqual([p('-M'), p('-K'), p('-MK'), p('-M', '-K')].map(r => r[0]), [{ mouse: 'uhid' }, { keyboard: 'uhid' }, { mouse: 'uhid', keyboard: 'uhid' }, { mouse: 'uhid', keyboard: 'uhid' }]);
 assert.deepEqual(p('--mouse=aoa', '--mouse', '--keyboard=uhid', '--mousetrap=uhid', '-Mx', '-psn_0_1'), [{ keyboard: 'uhid' }, ['--mouse=aoa', '--mouse=']]);
+assert.deepEqual(p('--mouse=uhid', '--keyboard=uhid', '--pointer-mode=direct'), [{ mouse: 'uhid', keyboard: 'uhid', pointer: 'direct' }, []]);
+assert.deepEqual(p('--pointer-mode', 'relative', '--pointer-mode=uhid', '--mouse=direct'), [{ pointer: 'relative' }, ['--pointer-mode=uhid', '--mouse=direct']]);
 ok('command line');
 (async () => {
   const { Capture } = await import('../app/ui/capture.js'), tick = () => new Promise(r => setImmediate(r));

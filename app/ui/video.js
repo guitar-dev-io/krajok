@@ -1,4 +1,5 @@
 // Turns the encoded frames from the core into pictures on one canvas.
+import { turned } from './map.js';
 const H264 = 1, HEVC = 2, JPEG = 3, PNG = 4;
 
 const nals = function* (b) {
@@ -136,12 +137,5 @@ export class Screen {
   }
 
   // From a place on the shown picture (0..1) to the same place on the streamed one.
-  toPhone(x, y) {
-    switch (this.rot) {
-      case 90: return [y, 1 - x];
-      case 180: return [1 - x, 1 - y];
-      case 270: return [1 - y, x];
-    }
-    return [x, y];
-  }
+  toPhone(x, y) { return turned(this.rot, x, y); }
 }

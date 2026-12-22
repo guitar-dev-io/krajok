@@ -1,11 +1,12 @@
 //! One connected Android phone. The picture and the input go through scrcpy's server (Genymobile,
 //! Apache-2.0), a program that runs on the phone while it is connected and installs nothing.
 
-use crate::{adb, hub::{Hub, Result, err, problem}, rtp::{self, Frame}, session::Contact, uhid::{self, Uhid, Want as InputWant, Way, Ways}};
+use crate::{adb, hub::{Hub, Result, err, problem}, rtp::{self, Frame}, session::Contact, uhid::{self, Kind, Pointer, Uhid, View, Want as InputWant, Way, Ways},
+    bt::hid::{Curve, RELATIVE}, pointer::{Cmd, Out, Pad}};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex, atomic::{AtomicBool, Ordering::SeqCst}}, time::{Duration, Instant}};
-use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{Notify, mpsc}, task::JoinHandle, time::{sleep, timeout}};
+use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex, atomic::{AtomicBool, AtomicU32, Ordering::SeqCst}}, time::{Duration, Instant}};
+use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{Notify, mpsc, oneshot}, task::JoinHandle, time::{sleep, timeout}};
 
 mod pad;
 
@@ -171,6 +172,7 @@ pub struct Droid {
     about: About,
     want: Want,
     size: Arc<Mutex<(u16, u16)>>,
+    turned: Arc<Turned>,
     ctl: mpsc::UnboundedSender<Vec<u8>>,
     fingers: Mutex<HashSet<u8>>,
     keys: Mutex<HashMap<u64, u32>>, // held, with the number of repeats
@@ -195,11 +197,45 @@ struct Input {
     /// whether Android lists the devices, and its buttons, once that is known
     ready: Option<bool>,
     ways: Option<Ways>,
+    /// Whether Android took the touch screen for one; None until it is asked
+    screen: Option<bool>,
+    /// how the picture lies on the panel, and which turn of the picture that was found out for
+    view: Option<(u32, View)>,
+    /// leads the UHID mouse to places
+    steer: Option<Steer>,
+}
+
+/// Counts the starts of the picture. Each turn of the phone is one, also a half turn, which leaves the size as it is.
+#[derive(Default)]
+struct Turned { n: AtomicU32, news: Notify, unfit: Notify /* the touch screen was not taken for one */ }
+
+struct Steer { tx: mpsc::UnboundedSender<Cmd>, task: JoinHandle<()> }
+impl Drop for Steer {
+    fn drop(&mut self) { self.task.abort() }
+}
+/// Takes the reports of a mouse that is led to the UHID mouse.
+struct Wire(mpsc::UnboundedSender<Vec<u8>>);
+impl Out for Wire {
+    // Android's slowest pointer speed makes 0.3 px of a count: this is far enough also for the largest screens
+    const SLAM: (u32, Duration, Duration) = (32, Duration::from_millis(6), Duration::from_millis(200));
+    fn send(&self, report: u8, data: Vec<u8>) {
+        if report == RELATIVE { let _ = self.0.send(uhid::moved(&data)); }
+    }
 }
 impl Input {
     fn describe(&self) -> Value {
         let name = |on| if on { "uhid" } else { "sdk" };
-        json!({ "mouse": name(self.uhid.has_mouse()), "keyboard": name(self.uhid.has_keyboard()), "denied": self.denied, "blocked": self.blocked, "ready": self.ready, "buttons": self.ways })
+        json!({ "mouse": name(self.uhid.kind().is_some()), "pointer": self.pointer(), "screen": self.screen, "keyboard": name(self.uhid.has_keyboard()), "denied": self.denied, "blocked": self.blocked, "ready": self.ready, "buttons": self.ways })
+    }
+    /// What a click in the window becomes now.
+    fn pointer(&self) -> &'static str {
+        match self.uhid.kind() {
+            None => "inject",
+            Some(Kind::Touch) if self.screen == Some(true) => "touch",
+            Some(Kind::Touch) => "check", // Android has not said yet what it takes the device for
+            Some(Kind::Mouse) if self.steer.is_some() => "steps",
+            Some(Kind::Mouse) => "capture",
+        }
     }
     fn way(&self, name: &str) -> Way { self.ways.as_ref().and_then(|w| w.get(name).copied()).unwrap_or(Way::Hid) }
 }
@@ -265,6 +301,26 @@ impl Droid {
                         denied.notified().await;
                         if let Some(d) = me.upgrade() { d.refused().await }
                     }));
+                    let (me, turned) = (Arc::downgrade(&d), d.turned.clone());
+                    let (me2, turned2) = (me.clone(), turned.clone());
+                    d.tasks.lock().unwrap().push(tokio::spawn(async move {
+                        loop {
+                            turned2.unfit.notified().await;
+                            let Some(d) = me2.upgrade() else { return };
+                            d.no_screen().await;
+                        }
+                    }));
+                    d.tasks.lock().unwrap().push(tokio::spawn(async move {
+                        loop {
+                            turned.news.notified().await;
+                            for n in 0.. {
+                                let Some(d) = me.upgrade() else { return };
+                                if d.see().await { break }
+                                drop(d);
+                                sleep(Duration::from_millis(if n < 10 { 150 } else { 1000 })).await;
+                            }
+                        }
+                    }));
                     return Ok(d);
                 }
                 Err(e) if tries.peek().is_none() || e.code.is_some() => return Err(e),
@@ -321,10 +377,15 @@ impl Droid {
             let (h, gone) = (hub.clone(), gone.clone());
             move || if !gone.swap(true, SeqCst) { h.lost("การเชื่อมต่อกับ Android หลุด") }
         };
-        let (h, z, f, l) = (hub.clone(), size.clone(), flow.clone(), lost.clone());
+        let turned = Arc::new(Turned::default());
+        let (h, z, f, l, t) = (hub.clone(), size.clone(), flow.clone(), lost.clone(), turned.clone());
         g.0.push(tokio::spawn(async move {
             let start = Instant::now();
-            let _ = pump(BufReader::with_capacity(1 << 18, video), codec, &z, |p| {
+            let _ = pump(BufReader::with_capacity(1 << 18, video), codec, |new| {
+                *z.lock().unwrap() = new;
+                t.n.fetch_add(1, SeqCst);
+                t.news.notify_one();
+            }, |p| {
                 {
                     let mut f = f.lock().unwrap();
                     (f.frames, f.bytes, f.last) = (f.frames + 1, f.bytes + p.data.len(), Some(Instant::now()));
@@ -348,7 +409,7 @@ impl Droid {
         }
         g.0.push(tokio::spawn(watch(hub.clone(), serial.to_owned(), flow, lost)));
         Ok((Self {
-            serial: serial.into(), about: about.clone(), want, size, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(),
+            serial: serial.into(), about: about.clone(), want, size, turned, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(),
             hub: hub.clone(), mode: Mutex::default(), turn: Default::default(), pads: Mutex::default(), tasks: Mutex::new(std::mem::take(&mut g.0)),
         }, denied))
     }
@@ -358,7 +419,11 @@ impl Droid {
     /// What was asked for, as far as this phone goes along. The picture goes on meanwhile.
     pub async fn set_input(self: &Arc<Self>, want: InputWant) -> Value {
         let _turn = self.turn.lock().await;
-        self.mode.lock().unwrap().want = want;
+        {
+            let mut m = self.mode.lock().unwrap();
+            if m.want != want && m.screen == Some(false) { m.screen = None } // chosen anew: ask again
+            m.want = want;
+        }
         self.apply().await
     }
 
@@ -371,20 +436,45 @@ impl Droid {
     }
 
     async fn apply(self: &Arc<Self>) -> Value {
-        let (mut mouse, mut keyboard, fresh) = { let m = self.mode.lock().unwrap(); let (a, b) = m.want.uhid(m.denied); (a, b, !m.uhid.any()) };
+        let (mouse, mut keyboard, direct, fresh) = { let m = self.mode.lock().unwrap(); let (a, b) = m.want.uhid(m.denied); (a, b, m.want.pointer == Pointer::Direct, !m.uhid.any()) };
+        // a touch screen first; on a phone that did not take it for one, a mouse that is led
+        let mut pointer = mouse.then(|| if direct && self.mode.lock().unwrap().screen != Some(false) { Kind::Touch } else { Kind::Mouse });
         let mut blocked = false;
         if (mouse || keyboard) && fresh {
             let r = timeout(Duration::from_secs(5), adb::run(&self.serial, uhid::PROBE, &[])).await;
             blocked = !matches!(r, Ok(Ok(a)) if uhid::probed(&a));
-            if blocked { (mouse, keyboard) = (false, false) }
+            if blocked { (pointer, keyboard) = (None, false) }
         }
         let mut m = self.mode.lock().unwrap();
-        if mouse && !m.uhid.has_mouse() { self.lift_fingers(m.denied) }
+        if pointer.is_some() && m.uhid.kind().is_none() { self.lift_fingers(m.denied) }
         if keyboard && !m.uhid.has_keyboard() { self.lift_keys(m.denied) }
-        let was = (m.uhid.has_mouse(), m.uhid.has_keyboard());
-        let _ = self.send_all(m.uhid.set(mouse, keyboard));
+        let was = (m.uhid.kind(), m.uhid.has_keyboard());
+        let led = direct && pointer == Some(Kind::Mouse);
+        if !led && m.steer.take().is_some() { let _ = self.send(uhid::moved(&[0; 4])); } // it may have been in the middle of a press
+        let _ = self.send_all(m.uhid.set(pointer, keyboard));
         m.blocked = blocked;
-        if was != (mouse, keyboard) {
+        if led && m.steer.is_none() {
+            let (tx, rx) = mpsc::unbounded_channel();
+            m.steer = Some(Steer { tx, task: tokio::spawn(Pad::new(Wire(self.ctl.clone())).run(rx)) });
+        }
+        if pointer == Some(Kind::Touch) && was.0 != pointer {
+            (m.screen, m.view) = (None, None);
+            let me = Arc::downgrade(self);
+            self.tasks.lock().unwrap().push(tokio::spawn(async move {
+                let mut n = 0;
+                loop {
+                    sleep(Duration::from_millis([300, 500, 900, 1500][n.min(3)])).await;
+                    let Some(d) = me.upgrade() else { return };
+                    match d.taken().await {
+                        Some(true) => return,
+                        Some(false) => n += 1,
+                        None => {} // nothing to be learned while the phone's screen is off
+                    }
+                    if n > 3 { return d.turned.unfit.notify_one() }
+                }
+            }));
+        }
+        if was != (pointer, keyboard) {
             (m.ready, m.ways) = (None, None);
             if m.uhid.any() {
                 let me = Arc::downgrade(self);
@@ -392,7 +482,7 @@ impl Droid {
                     for (wait, last) in [(300, false), (700, false), (1500, true)] {
                         sleep(Duration::from_millis(wait)).await;
                         let Some(d) = me.upgrade() else { return };
-                        if d.look((mouse, keyboard), last).await { return }
+                        if d.look((pointer, keyboard), last).await { return }
                     }
                 });
                 self.tasks.lock().unwrap().push(t);
@@ -402,16 +492,60 @@ impl Droid {
     }
 
     /// Asks Android what became of the devices. True when there is nothing more to find out.
-    async fn look(&self, of: (bool, bool), last: bool) -> bool {
+    async fn look(&self, of: (Option<Kind>, bool), last: bool) -> bool {
         let r = timeout(Duration::from_secs(5), adb::run(&self.serial, uhid::LOOK, &[])).await;
         let mut m = self.mode.lock().unwrap();
-        if (m.uhid.has_mouse(), m.uhid.has_keyboard()) != of { return true } // it changed again
+        if (m.uhid.kind(), m.uhid.has_keyboard()) != of { return true } // it changed again
         let version = self.about.version.split('.').next().and_then(|v| v.parse().ok()).unwrap_or(0);
         let Some((ready, ways)) = r.ok().and_then(|r| r.ok()).and_then(|r| uhid::ways(&r, &m.uhid, version)) else { return false };
         if !ready && !last { return false } // Android may still be adding them
         (m.ready, m.ways) = (Some(ready), Some(ways));
         self.hub.event("input", m.describe());
         ready
+    }
+
+    async fn dump(&self, what: &str) -> Option<String> {
+        timeout(Duration::from_secs(5), adb::run(&self.serial, what, &[])).await.ok()?.ok()
+    }
+
+    /// Whether Android took the touch screen for one that lies on its display. True also when there is no question any more.
+    async fn taken(&self) -> Option<bool> {
+        let n = self.turned.n.load(SeqCst);
+        let dump = self.dump(uhid::DUMP).await.unwrap_or_default();
+        let mut m = self.mode.lock().unwrap();
+        if !m.uhid.has_touch() { return Some(true) }
+        if !uhid::taken(&dump) { return if uhid::resting(&dump) { None } else { Some(false) } }
+        let Some(v) = uhid::view(&dump) else { return Some(false) };
+        (m.screen, m.view) = (Some(true), Some((n, v)));
+        self.turned.news.notify_one(); // it may have turned since
+        self.hub.event("input", m.describe());
+        Some(true)
+    }
+
+    /// This phone does not take it: a mouse instead, which has to be measured first.
+    async fn no_screen(self: &Arc<Self>) {
+        let _turn = self.turn.lock().await;
+        {
+            let mut m = self.mode.lock().unwrap();
+            if !m.uhid.has_touch() || m.screen == Some(true) { return }
+            m.screen = Some(false);
+        }
+        let v = self.apply().await;
+        self.hub.event("input", v);
+    }
+
+    /// Finds out how the picture lies on the panel after it started anew. False: ask again.
+    async fn see(&self) -> bool {
+        let n = self.turned.n.load(SeqCst);
+        if self.mode.lock().unwrap().pointer() != "touch" { return true }
+        let v = self.dump(uhid::TURN).await.as_deref().and_then(uhid::view);
+        let (w, h) = *self.size.lock().unwrap();
+        let mut m = self.mode.lock().unwrap();
+        // the picture and the answer have to be of the same time
+        let Some(v) = v.filter(|v| (w == h || v.wide == (w > h)) && self.turned.n.load(SeqCst) == n) else { return m.pointer() != "touch" };
+        if m.view.is_some_and(|(_, old)| old != v) { let _ = self.send_all(m.uhid.release()); }
+        m.view = Some((n, v));
+        true
     }
 
     fn send_all(&self, all: Vec<Vec<u8>>) -> Result<()> { all.into_iter().try_for_each(|b| self.send(b)) }
@@ -434,11 +568,35 @@ impl Droid {
         self.lift_fingers(m.denied);
         self.lift_keys(m.denied);
         let _ = self.send_all(m.uhid.release());
+        if let Some(s) = &m.steer { let _ = s.tx.send(Cmd::Release); }
+    }
+
+    fn steer(&self, c: Cmd) -> Result<()> {
+        let m = self.mode.lock().unwrap();
+        let s = m.steer.as_ref().ok_or_else(|| crate::hub::unsupported("ปรับเทียบจุดชี้"))?;
+        s.tx.send(c).map_err(|_| err("ช่องทางควบคุม Android ปิดไปแล้ว"))
+    }
+    pub fn hover(&self, x: f64, y: f64) -> Result<()> {
+        if x.is_finite() && y.is_finite() { self.steer(Cmd::Hover(x, y)) } else { Ok(()) }
+    }
+    pub fn wheel(&self, x: f64, y: f64, n: i32) -> Result<()> {
+        if x.is_finite() && y.is_finite() { self.steer(Cmd::Wheel(x, y, n.clamp(-20, 20))) } else { Ok(()) }
+    }
+    /// The measured steps of the led mouse. It has no positions of its own to do without them.
+    pub fn curve(&self, c: Option<Curve>) -> Result<()> {
+        self.steer(Cmd::Mode(Some(c.filter(Curve::valid).ok_or_else(|| err("ค่าปรับเทียบใช้ไม่ได้"))?)))
+    }
+    pub async fn test(&self, i: usize) -> Result<()> {
+        if i > crate::bt::hid::TESTS.len() { return Err(err("bad test")) }
+        let (tx, rx) = oneshot::channel();
+        self.steer(Cmd::Test(i, tx))?;
+        rx.await.map_err(|_| err("การทดสอบจุดชี้ถูกยกเลิก"))
     }
 
     /// The UHID mouse: the buttons that are down, and how far it goes and scrolls.
     pub fn mouse(&self, held: u8, by: [f64; 4]) -> Result<()> {
         let mut m = self.mode.lock().unwrap();
+        if m.steer.is_some() { return Ok(()) } // the pointer would not be where it is believed to be
         self.send_all(m.uhid.mouse(held, by))
     }
 
@@ -464,7 +622,11 @@ impl Droid {
         self.release();
         let pads: Vec<_> = self.pads.lock().unwrap().iter().copied().collect();
         for n in pads { let _ = self.pad(n, false, 0, &[]); }
-        let _ = self.send_all(self.mode.lock().unwrap().uhid.set(false, false));
+        {
+            let mut m = self.mode.lock().unwrap();
+            m.steer = None;
+            let _ = self.send_all(m.uhid.set(None, false));
+        }
         sleep(Duration::from_millis(60)).await;
         // the server ends with its sockets, and puts the phone's settings back: a next one has to find them so
         self.tasks.lock().unwrap()[1..].iter().for_each(|t| t.abort());
@@ -485,9 +647,23 @@ impl Droid {
     }
 
     pub fn touch(&self, all: Vec<Contact>) -> Result<()> {
-        let m = self.mode.lock().unwrap();
-        if m.uhid.has_mouse() { return Err(problem("uhid", "โหมด UHID แตะตามตำแหน่งไม่ได้")) } // a mouse knows no places
-        self.inject_touch(all)
+        let mut m = self.mode.lock().unwrap();
+        match m.pointer() {
+            "inject" => self.inject_touch(all),
+            "touch" => {
+                let n = self.turned.n.load(SeqCst);
+                let v = m.view.filter(|v| v.0 == n).map(|v| v.1); // none while it is not sure how the picture lies
+                self.send_all(m.uhid.touch(&all, v.as_ref()))
+            }
+            "steps" => {
+                let s = m.steer.as_ref().map(|s| &s.tx); // one pointer is one finger
+                for c in all.iter().filter(|c| c.id == 0 && c.x.is_finite() && c.y.is_finite()) {
+                    if let Some(tx) = s { let _ = tx.send(Cmd::Touch(c.x, c.y, c.down, Instant::now())); }
+                }
+                Ok(())
+            }
+            _ => Err(problem("uhid", "โหมด UHID แตะตามตำแหน่งไม่ได้")), // a mouse knows no places
+        }
     }
 
     fn inject_touch(&self, all: Vec<Contact>) -> Result<()> {
@@ -713,14 +889,14 @@ async fn listen(mut r: impl AsyncRead + Unpin, mut out: impl FnMut(u32, Vec<u8>)
 
 
 /// Reads the video socket: packets of 12 bytes and their picture.
-async fn pump(mut r: impl AsyncRead + Unpin, codec: u8, size: &Mutex<(u16, u16)>, mut out: impl FnMut(Frame)) -> std::io::Result<()> {
+async fn pump(mut r: impl AsyncRead + Unpin, codec: u8, mut size: impl FnMut((u16, u16)), mut out: impl FnMut(Frame)) -> std::io::Result<()> {
     let mut config = Vec::new();
     loop {
         let mut h = [0; 12];
         r.read_exact(&mut h).await?;
         let n = |a: usize| u32::from_be_bytes([h[a], h[a + 1], h[a + 2], h[a + 3]]);
         if h[0] & 0x80 != 0 { // the picture's size, first and after each turn
-            *size.lock().unwrap() = (n(4) as u16, n(8) as u16);
+            size((n(4) as u16, n(8) as u16));
             continue;
         }
         if n(8) > 64 << 20 { return Err(std::io::ErrorKind::InvalidData.into()) }
@@ -872,9 +1048,9 @@ mod tests {
         let mut b = vec![0x80, 0, 0, 0, 0, 0, 4, 56, 0, 0, 7, 128];
         let mut p = |flags: u8, d: &[u8]| { b.extend_from_slice(&[flags, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, d.len() as u8]); b.extend_from_slice(d) };
         p(0x40, b"cfg"); p(0x20, b"KEY"); p(0, b"d");
-        let (size, mut v) = (Mutex::new((0, 0)), Vec::new());
-        assert!(pump(&b[..], rtp::H264, &size, |f| v.push((f.key, f.data))).await.is_err()); // it ends with the stream
-        assert_eq!(*size.lock().unwrap(), (1080, 1920));
+        let (mut size, mut v) = (vec![], Vec::new());
+        assert!(pump(&b[..], rtp::H264, |s| size.push(s), |f| v.push((f.key, f.data))).await.is_err()); // it ends with the stream
+        assert_eq!(size, [(1080, 1920)]);
         assert_eq!(v, [(true, b"cfgKEY".to_vec()), (false, b"d".to_vec())]);
     }
 }

@@ -1,7 +1,7 @@
 """An adb server with one Android phone behind it, for tests only. usage: fake_adb.py <log> ; prints the port.
 Speaks the smart socket protocol and scrcpy 5.1's sockets: H.264 in its packets, and a log of the control messages."""
 import json, re, socket, struct, subprocess, sys, threading, time
-log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True)
+log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True, touch=True, lit=True)
 phones = {'SER1': 'SER1'}  # serial that adb uses -> the phone's own
 raw = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=864x1920:r=60:d=8 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 land = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=1920x864:r=60:d=4 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
@@ -56,9 +56,14 @@ def inject(srv):
     srv['told'] = time.time(); srv['out'].sendall(b'[server] ERROR: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.\n[server] ERROR: Make sure you have enabled "USB debugging (Security Settings)" and then rebooted your device.\n')
 def getevent():
     out = 'add device 1: /dev/input/event2\n  name:     "fts_ts"\n  events:\n    KEY (0001): 008f  014a\n    ABS (0003): 002f  : value 0, min 0, max 9, fuzz 0, flat 0, resolution 0\n  input props:\n    INPUT_PROP_DIRECT\n'
-    keys = {1: '0001  000e  001c', 2: '0110  0111  0112', 11: '0072  0073  0074  0087\n                009e  00ac' + ('  0244' if may['recents'] else '')}
+    keys = {1: '0001  000e  001c', 2: '0110  0111  0112', 12: '014a', 11: '0072  0073  0074  0087\n                009e  00ac' + ('  0244' if may['recents'] else '')}
     for i, n in servers['last']['uhid'].items(): out += f'add device {i + 5}: /dev/input/event{i + 5}\n  name:     "{n}"\n  events:\n    KEY (0001): {keys[i]}\n    MSC (0004): 0004\n  input props:\n    <none>\n'
     return out + '\n==layout\n# comment\nkey 1     ESCAPE\nkey 114   VOLUME_DOWN\nkey 115   VOLUME_UP\nkey 116   POWER\nkey 135   PASTE\nkey 158   BACK\nkey 172   HOME\nkey 580   APP_SWITCH\n'
+def dumpsys(): # the lines that Krajok reads, as AOSP prints them (DisplayViewport.h, InputDevice.cpp, TouchInputMapper.cpp)
+    srv = servers['last']; w, h = (2400, 1080) if srv['land'] else (1080, 2400); srv['asked'] = srv.get('asked', 0) + 1
+    out = f"    Viewport INTERNAL: displayId=0, uniqueId=local:4630946, port=130, orientation={srv.get('turn', 1) if srv['land'] else 0}, logicalFrame=[0, 0, {w}, {h}], physicalFrame=[0, 0, {w}, {h}], deviceSize=[{w}, {h}], isActive=[{int(may['lit'])}]\n"
+    out += "Input Reader State (Nums of device: 9):\n  Device 3: fts_ts\n    Touch Input Mapper (mode - DIRECT):\n"
+    return out + ''.join(f"  Device {i + 5}: {n}\n    IsExternal: false\n" + (f"    Touch Input Mapper (mode - {'DISABLED' if not may['lit'] else 'DIRECT' if may['touch'] else 'POINTER'}):\n" if i == 12 else '') for i, n in srv['uhid'].items())
 def control(s, srv):
     srv['ready'].set(); srv['ctl'] = s
     while True:
@@ -89,6 +94,7 @@ def shell(s, c, me):
     elif 'uiautomator' in c:
         s.sendall('Physical size: 1440x3200\nOverride size: 1080x2400\n<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" text="" content-desc="" bounds="[0,0][1080,2400]" clickable="false" resource-id=""><node class="android.widget.Button" text="ส่ง &amp; ปิด" content-desc="" clickable="true" resource-id="a:id/ok" bounds="[440,1100][640,1300]"/></node></hierarchy>'.encode())
     elif 'krajok-uhid-ok' in c: s.sendall(b'krajok-uhid-ok\n' if may['uhid'] else b'')
+    elif c.startswith('dumpsys input'): time.sleep(.05); s.sendall(''.join(l for l in dumpsys().splitlines(True) if 'grep' not in c or 'Viewport INTERNAL:' in l).encode())
     elif 'getevent' in c: s.sendall(getevent().encode())
     elif 'wlan0' in c: s.sendall(b'3: wlan0\n    inet 192.168.1.77/24 brd x\n')
     elif 'scid=' in c:
@@ -132,7 +138,8 @@ def serve(s):
                 ok(s); continue
             if q == 'test:authorize': state[0] = 'device'; return ok(s, b'')
             if q.startswith('test:may '): _, k, v = q.split(); may[k] = v == '1'; return ok(s, b'')
-            if q == 'test:turn': servers['last']['land'] ^= True; servers['last']['reset'] = True; return ok(s, b'')
+            if q == 'test:turn': servers['last']['land'] ^= True; servers['last']['turn'] = 1; servers['last']['reset'] = True; return ok(s, b'')
+            if q == 'test:half': servers['last']['turn'] = 4 - servers['last'].get('turn', 1); servers['last']['reset'] = True; return ok(s, b'')  # to the other side: the size stays
             if q.startswith('exec:'): ok(s); return shell(s, q[5:], me)
             if q == 'sync:':
                 ok(s); b = b''; _, n = struct.unpack('<4sI', full(s, 8)); path = full(s, n).decode()

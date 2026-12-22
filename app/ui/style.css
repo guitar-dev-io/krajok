@@ -39,7 +39,7 @@ footer{margin-top:auto;display:flex;flex-wrap:wrap;gap:4px;margin-left:-16px}
 #live{position:relative;height:100%;display:flex;background:#0b0e0e}
 #stageBox{flex:1;min-width:0;position:relative;display:grid;place-items:center;overflow:hidden}
 #stageBox.pan{overflow:auto;place-items:safe center}
-#screen{max-width:100%;max-height:100%;min-width:0;min-height:0;display:block;outline:none;touch-action:none;cursor:default}
+#screen{max-width:100%;max-height:100%;min-width:0;min-height:0;display:block;outline:none;touch-action:none;cursor:default;object-fit:contain}
 #wait{position:absolute;color:#a9b7b5}
 #bar{width:54px;flex:none;background:var(--ground);border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;overflow-y:auto;scrollbar-width:none}
 #bar button{flex:none;width:40px;height:36px;padding:0;border:0;background:none;color:var(--soft);display:grid;place-items:center}

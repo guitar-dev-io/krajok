@@ -130,6 +130,13 @@ impl Curve {
             && self.mid > self.near && self.far > self.mid && self.far < 0.5
     }
 
+    /// The same steps on a screen that is held the other way: they stay as long, but its width is another one.
+    pub fn turned(&self, aspect: f64) -> Self {
+        if !(aspect.is_finite() && aspect > 0.0) || (aspect > 1.0) == (self.aspect > 1.0) { return *self }
+        let k = self.aspect;
+        Self { aspect: 1.0 / k, far: self.far * k, mid: self.mid * k, near: self.near * k }
+    }
+
     /// The next report from `at` towards `to` (fractions of the screen) and where it lands.
     pub fn step(&self, at: (f64, f64), to: (f64, f64), turn: &mut bool) -> Option<(i32, i32, (f64, f64))> {
         let left = (to.0.clamp(0.0, 1.0) - at.0, (to.1.clamp(0.0, 1.0) - at.1) / self.aspect);
@@ -220,6 +227,15 @@ mod tests {
                 assert!((real.0 - to.0 * w).hypot(real.1 - to.1 * h) < 22.0, "{to:?} landed at {real:?} of {w}x{h}");
             }
         }
+    }
+
+    #[test]
+    fn a_turned_screen_keeps_the_steps() {
+        let c = Curve { aspect: 0.5, far: 0.1, mid: 0.02, near: 0.004 };
+        assert_eq!((c.turned(0.6), c.turned(0.0), c.turned(f64::NAN)), (c, c, c));
+        let t = c.turned(1.8); // 100x200 becomes 200x100: a step of 10 px is 0.05 of the new width
+        assert_eq!((t.aspect, t.far, t.mid), (2.0, 0.05, 0.01));
+        assert_eq!(t.turned(0.5), c);
     }
 
     #[test]
