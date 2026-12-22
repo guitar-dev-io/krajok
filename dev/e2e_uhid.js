@@ -22,7 +22,7 @@ const KB = 1, MOUSE = 2, BTN = 11;
   await tell('test:authorize');
 
   // Automatic, on a phone that refuses injected events
-  fs.writeFileSync(tmp + '/settings.json', '{"input":"auto"}'); await tell('test:may inject 0');
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th","input":"auto"}'); await tell('test:may inject 0');
   let { app, w, at, held, mode } = await start(); assert.equal(await mode(), 'SDK'); mark();
   await w.mouse.click(...await at(.5, .5)); await until(async () => await mode() === 'UHID', 'the change to UHID'); await wait(300);
   assert.deepEqual(since('uhid+').map(l => [l[1], l[2], l[3], l[5]]), [[KB, 0, 0, 63], [MOUSE, 0, 0, 67], [BTN, 0, 0, 39]]); assert.equal(since('uhid').length, 0); assert.equal(since('reset').length, 0); assert.equal(log().filter(l => l[0] === 'exec' && l[1].includes('scid=')).length, 1);
@@ -59,13 +59,13 @@ const KB = 1, MOUSE = 2, BTN = 11;
   await app.close();
 
   // the command line, over a saved choice
-  await tell('test:may recents 1'); fs.writeFileSync(tmp + '/settings.json', '{"input":"sdk"}'); mark(); ({ app, w, at, held, mode } = await start('--mouse=uhid', '--keyboard=uhid')); assert.equal(await mode(), 'UHID'); assert.equal(saved(), 'sdk'); await app.close(); await wait(300); assert.equal(since('uhid-').length, 3); ok('--mouse=uhid --keyboard=uhid, for this run; quitting removes the devices');
+  await tell('test:may recents 1'); fs.writeFileSync(tmp + '/settings.json', '{"lang":"th","input":"sdk"}'); mark(); ({ app, w, at, held, mode } = await start('--mouse=uhid', '--keyboard=uhid')); assert.equal(await mode(), 'UHID'); assert.equal(saved(), 'sdk'); await app.close(); await wait(300); assert.equal(since('uhid-').length, 3); ok('--mouse=uhid --keyboard=uhid, for this run; quitting removes the devices');
   mark(); ({ app, w, at, held, mode } = await start('-M')); assert.equal(await mode(), 'UHID+SDK'); assert.deepEqual(since('uhid+').map(l => l[1]), [MOUSE, BTN]); await w.keyboard.press('b'); await wait(200); assert.equal(since('key').length, 2); await app.close(); ok('-M alone: the keyboard stays as the settings say');
 
   // a phone that does not let its shell use UHID: asking the server would end the picture
-  await tell('test:may uhid 0'); fs.writeFileSync(tmp + '/settings.json', '{"input":"uhid"}'); mark(); ({ app, w, at, held, mode } = await start()); await wait(500); assert.equal(await mode(), 'SDK'); assert((await w.textContent('#toast')).includes('ไม่เปิดให้ใช้ UHID')); await tell('test:may inject 0'); await w.mouse.click(...await at(.5, .5)); await w.waitForSelector('#toast:has-text("การตั้งค่าความปลอดภัย")', { timeout: 4000 });
+  await tell('test:may uhid 0'); fs.writeFileSync(tmp + '/settings.json', '{"lang":"th","input":"uhid"}'); mark(); ({ app, w, at, held, mode } = await start()); await wait(500); assert.equal(await mode(), 'SDK'); assert((await w.textContent('#toast')).includes('ไม่เปิดให้ใช้ UHID')); await tell('test:may inject 0'); await w.mouse.click(...await at(.5, .5)); await w.waitForSelector('#toast:has-text("การตั้งค่าความปลอดภัย")', { timeout: 4000 });
   assert.equal(since('uhid+', 'died').length, 0); assert(await w.evaluate(() => !!krajok.live)); await app.close(); ok('no UHID on the phone: the picture stays, the mode says SDK, and a refusal is explained');
   // the default, on a phone that refuses: nothing changes unless the user says so
-  await tell('test:may uhid 1'); await tell('test:may inject 0'); fs.writeFileSync(tmp + '/settings.json', '{}'); ({ app, w, at, held, mode } = await start()); mark(); await w.mouse.click(...await at(.5, .5)); await w.waitForSelector('#toast button:has-text("เปลี่ยนเป็น UHID")', { timeout: 4000 }); assert.equal(since('uhid+').length, 0); await w.click('#toast button'); await until(async () => await mode() === 'UHID', 'UHID by hand'); assert.equal(saved(), undefined); await app.close(); ok('SDK stays SDK, with an offer');
+  await tell('test:may uhid 1'); await tell('test:may inject 0'); fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}'); ({ app, w, at, held, mode } = await start()); mark(); await w.mouse.click(...await at(.5, .5)); await w.waitForSelector('#toast button:has-text("เปลี่ยนเป็น UHID")', { timeout: 4000 }); assert.equal(since('uhid+').length, 0); await w.click('#toast button'); await until(async () => await mode() === 'UHID', 'UHID by hand'); assert.equal(saved(), undefined); await app.close(); ok('SDK stays SDK, with an offer');
   assert.deepEqual(errs, []); ok('no page errors'); fake.kill(); console.log(tmp); process.exit(0);
 })().catch(e => { console.error('FAIL', e); console.log(tmp); process.exit(1); });

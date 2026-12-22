@@ -8,6 +8,7 @@ const until = async (f, what, ms = 9000) => { for (const t = Date.now(); Date.no
 let app, fake, quit = async code => { fake?.kill(); await Promise.race([app?.close().catch(() => {}), wait(5000)]); console.log(tmp); process.exit(code); };
 setTimeout(() => { console.error('FAIL too slow'); quit(1); }, 170000);
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
@@ -37,12 +38,12 @@ setTimeout(() => { console.error('FAIL too slow'); quit(1); }, 170000);
   // sound
   await w.check('#vSound'); await until(() => /audio=true/.test(starts().at(-1)), 'sound asked for'); await until(() => ev(() => krajok.sound.played > 100), 'sound played', 15000);
   await wait(2500); const s = await ev(() => ({ d: krajok.sound.drift(), g: krajok.sound.gaps, n: krajok.sound.played })); assert(s.d !== null && Math.abs(s.d) < .25, JSON.stringify(s)); ok(`sound: ${s.n} packets, ${s.g} gaps, ${Math.round(s.d * 1000)} ms from the picture`);
-  await w.click('#view button.main'); await w.click('#b-rec'); await wait(3000); await w.click('#b-menu'); await w.click('#b-sound'); assert.equal(await ev(() => krajok.sound.gain.gain.value), 0); await w.click('#b-menu'); await w.click('#b-sound'); await w.click('#b-rec');
+  await w.click('#view menu button.main'); await w.click('#b-rec'); await wait(3000); await w.click('#b-menu'); await w.click('#b-sound'); assert.equal(await ev(() => krajok.sound.gain.gain.value), 0); await w.click('#b-menu'); await w.click('#b-sound'); await w.click('#b-rec');
   const dir = await app.evaluate(({ app: a }) => a.getPath('videos')) + '/Krajok'; const f = await until(() => fs.existsSync(dir) && fs.readdirSync(dir).filter(x => fs.statSync(dir + '/' + x).mtimeMs > Date.now() - 20000).map(x => dir + '/' + x).at(-1), 'a file'); await wait(800);
   const kinds = require('child_process').execSync(`ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "${f}"`).toString().trim().split('\n').sort(); assert.deepEqual(kinds, ['audio', 'video']); fs.unlinkSync(f); ok('mute, and a recording with sound');
 
   // clipboard, controller, touch screen
-  await w.click('#b-view'); await w.check('#vClip'); await until(() => /clipboard_autosync=true/.test(starts().at(-1)), 'clipboard'); await until(() => ev(() => krajok.live?.stream?.clip), 'clipboard session'); await w.click('#view button.main'); await wait(300);
+  await w.click('#b-view'); await w.check('#vClip'); await until(() => /clipboard_autosync=true/.test(starts().at(-1)), 'clipboard'); await until(() => ev(() => krajok.live?.stream?.clip), 'clipboard session'); await w.click('#view menu button.main'); await wait(300);
   await tell('test:clip:จากมือถือ'); await until(async () => await app.evaluate(({ clipboard }) => clipboard.readText()) === 'จากมือถือ', 'the text here');
   await ev(() => dispatchEvent(new Event('focus'))); await wait(200); assert(!log().some(l => l[0] === 'text')); await app.evaluate(({ clipboard }) => clipboard.writeText('จากคอม')); await ev(() => dispatchEvent(new Event('focus')));
   await until(() => log().some(l => l[0] === 'text' && l[1] === 0 && l[2] === 'จากคอม'), 'the text there'); ok('one clipboard, without an echo and without pasting');
@@ -53,8 +54,8 @@ setTimeout(() => { console.error('FAIL too slow'); quit(1); }, 170000);
 
   // views
   const at = async (x, y) => { const b = await w.locator('#screen').boundingBox(); return [b.x + x * b.width, b.y + y * b.height]; }, hit = async (x, y, W = 864) => { n = log().length; await w.mouse.click(...await at(x, y)); const t = await until(() => log().slice(n).find(l => l[0] === 'touch'), 'a touch'); assert(Math.abs(t[3] - x * W) < 5, t + ' for ' + x); };
-  await win.evaluate(b => b.setBounds({ x: 50, y: 40, width: 900, height: 700 })); await wait(700); await w.click('#b-view'); await w.selectOption('#vFit', 'fit'); await w.fill('#vZoom', '1.5'); await w.click('#view button.main'); await wait(300);
-  assert(await ev(() => document.getElementById('stageBox').classList.contains('pan'))); await hit(.4, .3); await w.screenshot({ path: tmp + '/zoom.png' }); await w.click('#b-view'); await w.fill('#vZoom', '1'); await w.click('#view button.main'); await hit(.7, .5); ok('zoom and fit keep touches in their place');
+  await win.evaluate(b => b.setBounds({ x: 50, y: 40, width: 900, height: 700 })); await wait(700); await w.click('#b-view'); await w.selectOption('#vFit', 'fit'); await w.fill('#vZoom', '1.5'); await w.click('#view menu button.main'); await wait(300);
+  assert(await ev(() => document.getElementById('stageBox').classList.contains('pan'))); await hit(.4, .3); await w.screenshot({ path: tmp + '/zoom.png' }); await w.click('#b-view'); await w.fill('#vZoom', '1'); await w.click('#view menu button.main'); await hit(.7, .5); ok('zoom and fit keep touches in their place');
   before = await size(); await w.keyboard.press('Control+Shift+M'); await wait(600); let b = await size(); assert(b.height <= 430 && await win.evaluate(x => x.isAlwaysOnTop())); await hit(.25, .5); await w.screenshot({ path: tmp + '/mini.png' });
   await w.keyboard.press('Control+Shift+M'); await wait(600); b = await size(); assert(Math.abs(b.width - before.width) < 4 && Math.abs(b.height - before.height) < 4, JSON.stringify([b, before])); assert(!await win.evaluate(x => x.isAlwaysOnTop())); ok('floating window and back');
   await w.keyboard.press('Control+Shift+K'); await wait(500); assert(await ev(() => { const r = document.getElementById('bar').getBoundingClientRect(); return r.left > innerWidth - 8; })); await w.keyboard.press('Control+Shift+K'); await wait(500); ok('toolbar hides and returns');
@@ -62,7 +63,7 @@ setTimeout(() => { console.error('FAIL too slow'); quit(1); }, 170000);
 
   // dropped
   assert(/audio=true/.test(starts().at(-1))); await tell('test:drop'); await w.waitForSelector('body.home'); await live(); assert(/audio=false/.test(starts().at(-1))); await wait(500); ok('a phone that stops because of its sound comes back without it');
-  await w.click('#b-view'); await w.uncheck('#vSound'); await w.click('#view button.main'); await wait(1200);
+  await w.click('#b-view'); await w.uncheck('#vSound'); await w.click('#view menu button.main'); await wait(1200);
   await tell('test:drop'); await w.waitForSelector('body.home'); assert(await w.isHidden('#again')); await w.click('#toast button'); assert(await w.isVisible('#again')); await live(); await wait(600); ok('no reconnecting unless asked; then the phone comes back by itself');
   await tell('test:drop'); await w.waitForSelector('body.home'); await live(); assert(await w.isHidden('#again')); await until(async () => await fps() > 40, 'a picture again'); ok('and does so again');
   const t0 = Date.now(); await tell('test:freeze'); await w.waitForSelector('body.home', { timeout: 30000 }); await tell('test:thaw'); ok(`a phone that silently went away is noticed after ${Math.round((Date.now() - t0) / 1000)} s`); await live(); await w.click('#b-out'); await wait(3500); assert.equal(await w.getAttribute('body', 'class'), 'home'); ok('leaving on purpose does not reconnect');

@@ -8,7 +8,7 @@ const ok = t => console.log('ok  ' + t);
 (async () => {
   const fake = spawn('python3', [__dirname + '/fake_ios16.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
-  fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ uxplay: __dirname + '/fake_uxplay.sh' }));
+  fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ lang: 'th', uxplay: __dirname + '/fake_uxplay.sh' }));
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
     env: { ...process.env, HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_CORE: process.env.CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), errs = [];

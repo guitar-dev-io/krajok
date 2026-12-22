@@ -5,6 +5,7 @@ const fs = require('fs'), net = require('net'), path = require('path'), assert =
 const tmp = fs.mkdtempSync('/tmp/krajokmany-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const cores = () => +execSync('pgrep -xc krajok-core || true').toString();
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   const start = (f, l) => { const p = spawn('python3', [__dirname + '/' + f, l], { stdio: ['ignore', 'pipe', 'inherit'] }); return new Promise(r => p.stdout.once('data', d => r([p, String(d).trim()]))); };
   const [ios, iport] = await start('fake_ios16.py', tmp + '/ios.log'), [adb, aport] = await start('fake_adb.py', tmp + '/adb.log'), before = cores();
   await new Promise(r => { const s = net.connect(+aport, '127.0.0.1', () => s.write('000etest:authorize')); s.on('data', () => { s.destroy(); r(); }); });
@@ -23,7 +24,7 @@ const cores = () => +execSync('pgrep -xc krajok-core || true').toString();
   assert(fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').filter(l => l.startsWith('["touch"')).length === 2); assert(/ 2 \[1,/.test(bt)); ok('each window controls its own phone');
   const box = async w => (await app.browserWindow(w)).evaluate(b => b.getBounds()); assert.equal(await a.evaluate(() => host.tile()), 2); await wait(700); const [p, q] = [await box(a), await box(b)];
   assert(p.x + p.width <= q.x + 2 || p.y + p.height <= q.y + 2, JSON.stringify([p, q])); await b.mouse.click(...await at(b, .25, .5)); await wait(400); { const t = JSON.parse(fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').filter(l => l.startsWith('["touch"')).at(-1)); assert(t.some(v => Math.abs(v - 216) < 6), t); } ok('side by side, and taps still land');
-  await a.click('#b-view'); await a.fill('#vVolume', '0.5'); await wait(200); await a.click('#view button.main'); await a.click('#b-menu'); await a.click('#b-sound'); await wait(300); { const v = fs.readFileSync(tmp + '/bt.log', 'utf8').split('\n').filter(l => l.startsWith('volume')); assert.equal(v.at(-1), 'volume 0', v); assert(v.includes('volume 0.5'), v); } ok('volume and mute of the iPhone');
+  await a.click('#b-view'); await a.fill('#vVolume', '0.5'); await wait(200); await a.click('#view menu button.main'); await a.click('#b-menu'); await a.click('#b-sound'); await wait(300); { const v = fs.readFileSync(tmp + '/bt.log', 'utf8').split('\n').filter(l => l.startsWith('volume')); assert.equal(v.at(-1), 'volume 0', v); assert(v.includes('volume 0.5'), v); } ok('volume and mute of the iPhone');
   await a.evaluate(() => host.set('borderless', true));
   const third = app.waitForEvent('window'); await a.click('#b-menu'); await a.click('#b-more'); const c = watch(await third); await c.waitForSelector('.dev'); // Bluetooth moves only when asked to
   await c.evaluate(() => host.bluetooth(true, true)).then(r => assert.equal(r, false)); assert.equal(await a.getAttribute('#b-bt', 'aria-pressed'), 'true');
