@@ -24,5 +24,7 @@ impl Phone {
     pub async fn text(&self, t: &str) -> Result<bool> { match self { Ios(s) => s.text(t).await, Android(d) => d.text(t).map(|_| true) } }
     /// Input goes in without Bluetooth.
     pub fn direct(&self) -> bool { match self { Ios(s) => s.caps.touch, Android(_) => true } }
+    /// The picture is a stream, not a row of screenshots.
+    pub fn live(&self) -> bool { match self { Ios(s) => s.caps.stream || s.caps.live, Android(_) => true } }
     pub fn clipboard(&self) -> bool { match self { Ios(s) => s.caps.clipboard, Android(_) => true } }
 }

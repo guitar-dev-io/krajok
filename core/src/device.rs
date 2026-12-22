@@ -83,6 +83,27 @@ pub async fn by_udid(udid: &str) -> Result<(Provider, bool)> {
     Ok((Arc::new(d.to_provider(mux(), LABEL)), usb))
 }
 
+pub async fn on_cable() -> usize {
+    devices().await.map_or(0, |d| d.iter().filter(|d| d.connection_type == Connection::Usb).count())
+}
+
+/// The phone again, after it left the cable for a moment.
+pub async fn back(udid: &str) -> Result<Provider> {
+    let mut last = err("iPhone ไม่กลับมาหลังเปิดภาพสด ถอดสายแล้วเสียบใหม่");
+    for _ in 0..30 {
+        match by_udid(udid).await {
+            Ok((p, _)) => match timeout(Duration::from_secs(4), lockdown(&p)).await {
+                Ok(Ok(_)) => return Ok(p),
+                Ok(Err(e)) => last = e.into(),
+                Err(_) => {}
+            },
+            Err(e) => last = e,
+        }
+        sleep(Duration::from_millis(400)).await;
+    }
+    Err(last)
+}
+
 /// A phone at an address on the network. It must have been paired with this computer:
 /// the pairing record that opens it is the one of `known` that it accepts.
 pub async fn by_address(addr: &str, known: &[String]) -> Result<Provider> {

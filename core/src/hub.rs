@@ -114,7 +114,7 @@ impl Hub {
     /// behind: the one being taken may be from before, and only the one after it is surely not.
     pub async fn settle(&self) {
         let start = self.pictures.load(SeqCst);
-        for _ in 0..if self.use_air.load(SeqCst) { 2 } else { 80 } {
+        for _ in 0..if self.use_air.load(SeqCst) || self.session().is_ok_and(|s| s.live()) { 2 } else { 80 } {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             if self.pictures.load(SeqCst) >= start + 2 { break }
         }

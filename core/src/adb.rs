@@ -1,11 +1,9 @@
 //! Android's debug bridge: this talks to the adb server on this computer, and starts one when there is none.
+//! It stays when this program ends, as other programs and windows may use it by then.
 
 use crate::hub::{Result, err, problem};
-use std::{path::PathBuf, process::Stdio, sync::atomic::{AtomicBool, Ordering::SeqCst}, time::Duration};
+use std::{path::PathBuf, process::Stdio, time::Duration};
 use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream, process::Command, time::timeout};
-
-/// Whether the running server was started here; it then ends with this program.
-static OURS: AtomicBool = AtomicBool::new(false);
 
 fn port() -> u16 {
     std::env::var("ANDROID_ADB_SERVER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5037)
@@ -34,15 +32,7 @@ pub async fn start() -> bool {
     c.args(["-P", &port().to_string(), "start-server"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // no console window
-    let ok = matches!(timeout(Duration::from_secs(10), c.status()).await, Ok(Ok(s)) if s.success());
-    OURS.fetch_or(ok, SeqCst);
-    ok
-}
-
-pub async fn stop() {
-    if OURS.swap(false, SeqCst) {
-        let _ = ask("host:kill").await;
-    }
+    matches!(timeout(Duration::from_secs(10), c.status()).await, Ok(Ok(s)) if s.success())
 }
 
 async fn send(s: &mut TcpStream, what: &str) -> Result<()> {

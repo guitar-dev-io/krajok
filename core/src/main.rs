@@ -10,6 +10,7 @@ mod hub;
 mod phone;
 mod rtp;
 mod session;
+mod usb;
 
 use futures_util::{SinkExt, StreamExt};
 use bt::Bt;
@@ -31,6 +32,7 @@ struct Req {
     u: u64,
     d: bool,
     on: bool,
+    on2: bool,
     text: String,
     name: String,
     udid: String,
@@ -80,11 +82,11 @@ impl App {
                 let serial = android::by_address(r.addr.trim()).await?;
                 android::Droid::open(&hub, &serial).await.map(Phone::Android)
             } else if r.addr.is_empty() {
-                let (p, _) = device::by_udid(&r.udid).await?;
-                Session::open(&hub, p, Some(&r.udid), false).await.map(Phone::Ios)
+                let (p, usb) = device::by_udid(&r.udid).await?;
+                Session::open(&hub, p, Some(&r.udid), false, usb).await.map(Phone::Ios)
             } else {
                 let p = device::by_address(&r.addr, &r.known).await?;
-                Session::open(&hub, p, None, true).await.map(Phone::Ios)
+                Session::open(&hub, p, None, true, false).await.map(Phone::Ios)
             }
         });
         *self.connecting.lock().unwrap() = Some(t.abort_handle());
@@ -128,7 +130,7 @@ impl App {
                     h.event("airplay", json!({ "on": false }));
                 }
                 if q.on {
-                    let a = airplay::start(h.clone(), &q.text, &q.name).await?;
+                    let a = airplay::start(h.clone(), &q.text, &q.name, q.on2).await?;
                     *h.air.lock().unwrap() = Some(a);
                 }
                 Value::Null
@@ -232,10 +234,21 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
     }
 }
 
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    // idevice's generic service futures are not provably `Send`: requests stay on this thread
-    LocalSet::new().run_until(run()).await
+fn main() -> std::io::Result<()> {
+    let work = || {
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+        // idevice's generic service futures are not provably `Send`: requests stay on this thread
+        rt.block_on(LocalSet::new().run_until(run()))
+    };
+    let t = std::thread::Builder::new().name("main-loop".into()).stack_size(8 << 20).spawn(work)?;
+    // macOS tells about capture devices through the main thread
+    #[cfg(target_os = "macos")]
+    while !t.is_finished() {
+        use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
+        CFRunLoop::run_in_mode(unsafe { kCFRunLoopDefaultMode }, 0.25, false);
+        std::thread::sleep(std::time::Duration::from_millis(5)); // it returns at once while nothing listens
+    }
+    t.join().unwrap_or_else(|_| std::process::exit(101))
 }
 
 async fn run() -> std::io::Result<()> {
@@ -259,6 +272,6 @@ async fn run() -> std::io::Result<()> {
     app.cancel();
     drop(app.hub.air.lock().unwrap().take());
     drop(app.bt.lock().unwrap().take());
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(4), async { app.hub.disconnect().await; adb::stop().await }).await;
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(4), app.hub.disconnect()).await;
     std::process::exit(0) // stdin's blocking reader would hold the runtime
 }

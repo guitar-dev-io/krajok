@@ -19,7 +19,7 @@ const ok = t => console.log('ok  ' + t);
   await w.click('.dev input'); await wait(500); assert.deepEqual(log().find(l => l[0] === 'set'), ['set', 'com.apple.mobile.wireless_lockdown', 'EnableWifiConnections', true]); ok('Wi-Fi switch');
   await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(2500);
   const s = await w.evaluate(() => ({ c: krajok.live.caps, w: krajok.screen.w, h: krajok.screen.h, k: krajok.screen.codec }));
-  assert.deepEqual(s, { c: { stream: false, touch: false, keys: false, buttons: false, clipboard: false, launch: true }, w: 750, h: 1334, k: 3 }); ok('iOS 16 screenshots, ' + await w.textContent('#fps b') + ' FPS from a phone that gives 8');
+  assert.deepEqual(s, { c: { stream: false, touch: false, keys: false, buttons: false, clipboard: false, launch: true, live: false }, w: 750, h: 1334, k: 3 }); ok('iOS 16 screenshots, ' + await w.textContent('#fps b') + ' FPS from a phone that gives 8');
   assert((await toast()).includes('Bluetooth')); await w.screenshot({ path: tmp + '/2.png' });
   const b = await w.locator('#screen').boundingBox();
   await w.mouse.click(b.x + 50, b.y + 300); await wait(150); assert((await toast()).startsWith('Unsupported Feature: ควบคุมผ่าน Bluetooth')); await wait(3100);

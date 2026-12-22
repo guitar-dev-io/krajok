@@ -5,6 +5,7 @@ use crate::{
     device::{self, Provider, Tunnel},
     hub::{Hub, Result, err, unsupported},
     rtp::{self, Frame},
+    usb::Usb,
 };
 use idevice::{
     IdeviceError, IdeviceService, ReadWrite, RsdService,
@@ -45,12 +46,14 @@ pub struct Caps {
     pub buttons: bool,
     pub clipboard: bool,
     pub launch: bool,
+    /// the picture comes live over the cable
+    pub live: bool,
 }
 
 impl Caps {
     fn of(has: impl Fn(&str) -> bool, major: u32) -> Self {
         let hid = has(DISPLAY) && has(TOUCH) && has(INDIGO); // touches count only while the screen is streamed
-        Self { stream: has(DISPLAY) && hid, touch: hid, keys: hid, buttons: hid, clipboard: has(PASTEBOARD), launch: major < 17 || has(DTSERVICE) }
+        Self { stream: has(DISPLAY) && hid, touch: hid, keys: hid, buttons: hid, clipboard: has(PASTEBOARD), launch: major < 17 || has(DTSERVICE), live: false }
     }
 }
 
@@ -79,6 +82,7 @@ pub struct Session {
     touch: Option<mpsc::UnboundedSender<Vec<Contact>>>,
     indigo: Option<mpsc::UnboundedSender<Indigo>>,
     key: Option<mpsc::UnboundedSender<()>>,
+    usb: Option<Usb>,
     media: Mutex<Option<DisplayServiceClient<Stream>>>,
     tasks: Lock<Vec<JoinHandle<()>>>,
 }
@@ -90,24 +94,47 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub async fn open(hub: &Arc<Hub>, provider: Provider, udid: Option<&str>, by_address: bool) -> Result<Arc<Self>> {
+    pub async fn open(hub: &Arc<Hub>, mut provider: Provider, udid: Option<&str>, by_address: bool, cable: bool) -> Result<Arc<Self>> {
         hub.stage("กำลังตรวจการจับคู่");
         let mut tasks = Tasks::default();
         if by_address {
             tasks.0.push(device::keep_alive(provider.clone()));
         }
         let ver = device::ready(hub, &provider, udid).await?;
+        // first of all: the phone comes up anew on the cable for this, which ends its other connections
+        let mut usb = None;
+        if let Some(id) = udid.filter(|_| cable && Usb::HERE && ver.0 < 27) {
+            match Usb::start(hub, id, device::on_cable().await == 1).await {
+                Ok(u) => usb = Some(u),
+                Err(e) => {
+                    hub.event("log", format!("live picture over the cable: {}", e.msg));
+                    if e.code == Some("camera") { hub.event("warn", e.msg) }
+                }
+            }
+            provider = device::back(id).await?;
+        }
         let mut tun = None;
         if ver.0 >= 17 {
             hub.stage("กำลังเปิดช่องทางเข้ารหัสไปยัง iPhone");
-            tun = Some(Tunnel::open(&provider).await.map_err(|e| {
-                if ver < (17, 4) { unsupported("iOS 17.0–17.3 ไม่มี CoreDeviceProxy อัปเดตเป็น 17.4 ขึ้นไป") } else { e.into() }
-            })?);
+            tun = match Tunnel::open(&provider).await {
+                Ok(t) => Some(t),
+                Err(_) if usb.is_some() => None,
+                Err(_) if ver < (17, 4) => return Err(unsupported("iOS 17.0–17.3 ไม่มี CoreDeviceProxy อัปเดตเป็น 17.4 ขึ้นไป")),
+                Err(e) => return Err(e.into()),
+            };
         }
-        device::services(hub, &provider, ver, tun.as_mut()).await?;
+        // with a live picture, the developer services are only for starting apps
+        let wait = Duration::from_secs(if usb.is_some() { 40 } else { 3600 });
+        let services = timeout(wait, device::services(hub, &provider, ver, tun.as_mut())).await.unwrap_or_else(|_| Err(err("timeout")));
+        if usb.is_none() { services.clone()? }
 
         let mut caps = Caps::of(|s| tun.as_ref().is_some_and(|t| t.has(s)), ver.0);
-        let mut s = Self { provider, tunnel: None, major: ver.0, caps, touch: None, indigo: None, key: None, media: Mutex::default(), tasks: Lock::default() };
+        if let Err(e) = services {
+            hub.event("log", format!("developer services: {}", e.msg));
+            caps.launch = false;
+        }
+        caps.live = usb.is_some();
+        let mut s = Self { provider, tunnel: None, major: ver.0, caps, touch: None, indigo: None, key: None, usb, media: Mutex::default(), tasks: Lock::default() };
         if caps.stream
             && let Some(t) = &mut tun
         {
@@ -129,7 +156,7 @@ impl Session {
         s.caps = caps;
         s.tunnel = tun.map(Mutex::new);
         let s = Arc::new(s);
-        if !caps.stream {
+        if !caps.stream && !caps.live {
             hub.stage("กำลังเปิดภาพหน้าจอ");
             tasks.0.push(s.start_shots(hub).await?);
         }
@@ -141,6 +168,7 @@ impl Session {
         if let Some(k) = &self.key {
             let _ = k.send(());
         }
+        if let Some(u) = &self.usb { u.keyframe() }
     }
 
     pub async fn close(&self) {
@@ -351,7 +379,7 @@ impl Session {
     }
 
     pub fn describe(&self) -> Value {
-        json!({ "mode": if self.caps.stream { "native" } else { "view" }, "ios": self.major, "caps": self.caps })
+        json!({ "mode": if self.caps.stream { "native" } else if self.caps.live { "live" } else { "view" }, "ios": self.major, "caps": self.caps })
     }
 }
 

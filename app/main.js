@@ -9,7 +9,10 @@ if (process.env.KRAJOK_USERDATA) app.setPath('userData', process.env.KRAJOK_USER
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let win, core, endpoint, quitting = false;
+// One window per phone, each with a core of its own: what goes wrong with one phone leaves the others alone.
+// view: { win, core, endpoint, n, phone, live }
+const views = new Set();
+let quitting = false;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = {};
 const load = () => { try { settings = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { settings = {}; } };
@@ -24,9 +27,9 @@ function corePath() {
   return path.join(process.resourcesPath, 'krajok-core' + (win32 ? '.exe' : ''));
 }
 
-function startCore() {
-  endpoint = new Promise((resolve, reject) => {
-    core = spawn(corePath(), [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+function startCore(v) {
+  v.endpoint = new Promise((resolve, reject) => {
+    const core = v.core = spawn(corePath(), [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let buf = '';
     core.stdout.on('data', d => {
       buf += d;
@@ -37,32 +40,43 @@ function startCore() {
     core.on('error', reject);
     core.on('exit', code => {
       reject(new Error('krajok-core หยุดทำงาน (' + code + ')'));
-      if (!quitting) setTimeout(() => { startCore(); win?.webContents.send('core-restarted'); }, 1000);
+      if (!quitting && views.has(v)) setTimeout(() => { if (!views.has(v)) return; startCore(v); v.win.webContents.send('core-restarted'); }, 1000);
     });
   });
-  endpoint.catch(e => console.error(e.message));
+  v.endpoint.catch(e => console.error(e.message));
 }
 
 function createWindow() {
-  win = new BrowserWindow({
+  let n = 1;
+  while ([...views].some(v => v.n === n)) n++;
+  const last = BrowserWindow.getFocusedWindow()?.getBounds();
+  const win = new BrowserWindow({
     width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Krajok',
+    ...(last ? { x: last.x + 40, y: last.y + 40 } : {}),
     backgroundColor: '#151a1b', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
+  const v = { win, n, phone: null, live: false };
+  views.add(v);
+  startCore(v);
   win.setAlwaysOnTop(!!settings.pinned);
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
-  win.on('closed', () => { win = null; });
+  win.on('page-title-updated', e => e.preventDefault()); // the title is the phone's name
+  win.on('closed', () => { views.delete(v); v.core?.stdin.end(); awake(); phones(); });
 }
+const tell = (name, data, but) => { for (const v of views) if (v !== but) v.win.webContents.send(name, data); };
+/** Every window greys out the phones that another one has. */
+const phones = () => { for (const v of views) v.win.webContents.send('phones', [...views].filter(o => o !== v && o.phone).map(o => o.phone)); };
 
 // The phone gets the keyboard, so the menu keeps only what an app cannot do without.
 function menu() {
   if (!mac) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Krajok', submenu: [{ role: 'about', label: 'เกี่ยวกับ Krajok' }, { type: 'separator' }, { role: 'hide', label: 'ซ่อน Krajok' }, { role: 'quit', label: 'ออกจาก Krajok' }] },
-    { label: 'หน้าต่าง', submenu: [{ role: 'minimize', label: 'ย่อ' }, { role: 'togglefullscreen', label: 'เต็มจอ' }] },
+    { label: 'หน้าต่าง', submenu: [{ label: 'เปิดอีกเครื่อง', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() }, { type: 'separator' }, { role: 'minimize', label: 'ย่อ' }, { role: 'togglefullscreen', label: 'เต็มจอ' }] },
   ]));
 }
 
@@ -76,10 +90,31 @@ const fresh = (dir, name, ext) => { let f = path.join(dir, `${name}.${ext}`); fo
 
 const recs = new Map();
 let recId = 0, blocker = null;
+function awake() {
+  const on = [...views].some(v => v.live);
+  if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');
+  if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
+}
 const h = (name, f) => ipcMain.handle(name, (_e, ...a) => f(...a));
-h('endpoint', () => endpoint);
+const hv = (name, f) => ipcMain.handle(name, (e, ...a) => { const v = [...views].find(o => o.win.webContents === e.sender); return v && f(v, ...a); });
+hv('endpoint', v => v.endpoint);
+hv('number', v => v.n);
+h('new-window', () => createWindow());
+hv('phone', (v, id, name) => { v.phone = id || null; v.win.setTitle(name ? name + ' · Krajok' : 'Krajok'); phones(); });
+h('show-phone', id => { const v = [...views].find(o => o.phone === id); if (!v) return false; if (v.win.isMinimized()) v.win.restore(); v.win.focus(); return true; });
+hv('phones', v => [...views].filter(o => o !== v && o.phone).map(o => o.phone));
+// The computer is one mouse: one window at a time has it. A polite one does not take it from another.
+hv('bluetooth', async (v, on, polite) => {
+  if (!on) { v.bt = false; return true; }
+  const others = [...views].filter(o => o !== v && o.bt);
+  if (others.length && polite) return false;
+  for (const o of others) { o.bt = false; o.win.webContents.send('bluetooth-taken'); }
+  v.bt = true;
+  if (others.length) await new Promise(r => setTimeout(r, 600)); // until the other one is off the air
+  return true;
+});
 h('settings', () => settings);
-h('set', (k, v) => { settings[k] = v; save(); if (k === 'pinned') win?.setAlwaysOnTop(!!v); });
+hv('set', (w, k, v) => { settings[k] = v; save(); tell('settings', settings, w); if (k === 'pinned') for (const o of views) o.win.setAlwaysOnTop(!!v); });
 h('paste', () => clipboard.readText());
 h('png', data => { const f = fresh(outDir('pictures'), 'iPhone ' + stamp(), 'png'); fs.writeFileSync(f, Buffer.from(data)); return f; });
 h('rec-open', ext => {
@@ -90,8 +125,8 @@ h('rec-open', ext => {
 h('rec-data', (id, data) => new Promise((ok, no) => { const r = recs.get(id); r ? r.s.write(Buffer.from(data), e => e ? no(e) : ok()) : no(new Error('no recording')); }));
 h('rec-close', id => new Promise(ok => { const r = recs.get(id); recs.delete(id); r ? r.s.end(() => ok(r.f)) : ok(null); }));
 h('reveal', f => { if (typeof f === 'string' && fs.existsSync(f)) shell.showItemInFolder(f); });
-h('pick', async (title, ext) => {
-  const r = await dialog.showOpenDialog(win, { title, properties: ['openFile'], filters: ext ? [{ name: title, extensions: ext }] : [] });
+hv('pick', async (v, title, ext) => {
+  const r = await dialog.showOpenDialog(v.win, { title, properties: ['openFile'], filters: ext ? [{ name: title, extensions: ext }] : [] });
   return r.canceled ? null : r.filePaths[0];
 });
 const links = {
@@ -100,14 +135,11 @@ const links = {
   uxplaywin: 'https://github.com/leapbtw/uxplay-windows',
 };
 h('link', k => { if (links[k]) shell.openExternal(links[k]); });
-h('fullscreen', on => win?.setFullScreen(on ?? !win.isFullScreen()));
-h('live', on => {
-  if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');
-  if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
-});
+hv('fullscreen', ({ win }, on) => win.setFullScreen(on ?? !win.isFullScreen()));
+hv('live', (v, on) => { v.live = !!on; awake(); });
 // Fits the window around a w×h picture plus `side` px of toolbar; without a picture, the home size.
-h('fit', (w, h, side) => {
-  if (!win || win.isFullScreen() || win.isMaximized()) return;
+hv('fit', ({ win }, w, h, side) => {
+  if (win.isFullScreen() || win.isMaximized()) return;
   const b = win.getBounds(), area = screen.getDisplayMatching(b).workArea;
   let cw = 820, ch = 640;
   if (w && h) {
@@ -123,10 +155,10 @@ h('fit', (w, h, side) => {
   });
 });
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => createWindow());
 app.whenReady().then(() => {
-  load(); menu(); startCore(); createWindow();
-  app.on('activate', () => { if (!win) createWindow(); });
+  load(); menu(); createWindow();
+  app.on('activate', () => { if (!views.size) createWindow(); });
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { quitting = true; core?.stdin.end(); });
+app.on('before-quit', () => { quitting = true; for (const v of views) v.core?.stdin.end(); });

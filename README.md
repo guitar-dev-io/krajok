@@ -1,14 +1,15 @@
-# Krajok (กระจก) 1.3.0
+# Krajok (กระจก) 1.4.0
 
 ดูและควบคุม iPhone และ Android จาก Mac และ Windows ผ่านสายหรือ WiFi ฝั่ง iPhone ใช้ [idevice](https://github.com/jkcoxson/idevice) (MIT) เป็นช่องทางเดียวกับบริการของ iOS และไม่ติดตั้งอะไรบน iPhone ฝั่ง Android ใช้ adb กับตัวส่งภาพของ [scrcpy](https://github.com/Genymobile/scrcpy) (Apache-2.0)
 
-**สถานะ: รุ่นทดลอง** ลองกับ iPhone 8 (iOS 16.7) จริงแล้ว: ภาพ แตะ ปัด และปุ่มโฮมผ่าน Bluetooth ส่วน iOS 17 ขึ้นไป และ Android ยังทดสอบแค่กับเครื่องจำลอง
+**สถานะ: รุ่นทดลอง** ลองกับ iPhone 8 (iOS 16.7) จริงแล้ว: แตะ ปัด และปุ่มโฮมผ่าน Bluetooth ส่วนภาพสดผ่านสาย หลายเครื่องพร้อมกัน iOS 17 ขึ้นไป และ Android ยังทดสอบแค่กับเครื่องจำลอง
 
 ## iOS แต่ละรุ่นทำอะไรได้
 
 | | iOS 16 | iOS 17.4–26 | iOS 27 |
 |---|---|---|---|
-| ภาพ | ภาพนิ่งต่อเนื่อง | ภาพนิ่งต่อเนื่อง | สตรีม 60 FPS |
+| ภาพผ่านสาย บน Mac | ภาพสด | ภาพสด | ภาพสด 60 FPS |
+| ภาพผ่าน WiFi หรือบน Windows | ภาพนิ่งต่อเนื่อง หรือ AirPlay | ภาพนิ่งต่อเนื่อง หรือ AirPlay | ภาพสด 60 FPS |
 | แตะ ปัด เลื่อน คีย์บอร์ด ปุ่มเครื่อง | ผ่าน Bluetooth (Mac) | ผ่าน Bluetooth (Mac) | ผ่านสายหรือ WiFi |
 | โหมดเกม (หลายนิ้วพร้อมกัน) | ไม่รองรับ | ไม่รองรับ | ได้ |
 | ส่งข้อความ | ผ่าน Bluetooth เฉพาะอังกฤษ | ลงคลิปบอร์ด วางให้เองถ้าต่อ Bluetooth | วางให้เอง |
@@ -17,6 +18,16 @@
 
 โปรแกรมตรวจบริการที่ iPhone มีจริงก่อนใช้ทุกครั้ง สิ่งที่เครื่องไม่มีจะขึ้น Unsupported Feature
 ไม่รองรับ iOS 17.0–17.3 และ iOS 15 ลงไป
+
+## ภาพสดของ iPhone ผ่านสาย (Mac)
+
+macOS แสดง iPhone ที่เสียบสายเป็นอุปกรณ์จับภาพ แบบเดียวกับที่ QuickTime Player ใช้ Krajok รับภาพจากตรงนั้นแล้วบีบอัดด้วยการ์ดจอ ครั้งแรก Mac จะขอสิทธิ์กล้อง เพราะนับภาพนี้เป็นกล้อง และอาจขอไมโครโฟนสำหรับเสียงของ iPhone
+ถ้าไม่ได้รับสิทธิ์หรือเปิดไม่ได้ โปรแกรมจะกลับไปใช้ภาพนิ่งต่อเนื่องเอง ภาพส่วนนี้ไม่ผ่าน idevice แต่บริการอื่นของ iPhone ยังผ่าน idevice ทั้งหมด
+
+## หลายเครื่องพร้อมกัน
+
+กด “เปิดอีกเครื่อง” (⌘⇧N หรือ Ctrl+Shift+N) หนึ่งหน้าต่างต่อหนึ่งเครื่อง แต่ละหน้าต่างมีแกนของตัวเอง เครื่องหนึ่งหลุดไม่กระทบเครื่องอื่น
+Bluetooth ควบคุมได้ทีละเครื่อง กดปุ่ม Bluetooth ในหน้าต่างไหน การควบคุมก็ย้ายไปหน้าต่างนั้น
 
 ## Android
 
@@ -53,9 +64,9 @@ Krajok ทำให้ Mac เป็นเมาส์และคีย์บ�
 ค่าปรับเทียบขึ้นกับความเร็วการติดตามและการซูมจอของ iPhone เปลี่ยนแล้วให้กด “ปรับจุดชี้ใหม่”
 ระหว่างต่ออยู่ iPhone จะซ่อนแป้นพิมพ์บนจอ เพราะเห็นว่ามีคีย์บอร์ดจริง ตัดการเชื่อมต่อแล้วจะกลับมา
 
-วิธีนี้มาจาก [iPhone Use](https://github.com/YueChen-C/iPhone-use) ของ YueChen (MIT)
+วิธีนี้มาจาก [iPhone Use](https://github.com/YueChen-C/iPhone-use) ของ YueChen (MIT) ส่วนวิธีรับภาพสดผ่านสายดูจาก [iMirror](https://github.com/kwamerex101/phone_screen_mirror) (MIT) ด้วย
 
-## ภาพลื่นขึ้นบน iOS 16–26 (ไม่บังคับ)
+## AirPlay เมื่อไม่ได้เสียบสาย (ไม่บังคับ)
 
 ติดตั้ง [UxPlay](https://github.com/FDH2/UxPlay) รุ่น 1.73 ขึ้นไป กดปุ่ม AirPlay (ถ้าหาไม่เจอ ให้เลือกไฟล์ uxplay) แล้วเลือก Krajok จากสะท้อนหน้าจอบน iPhone
 UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใช้แค่รับภาพและเสียง ไม่ได้สั่งงาน iPhone
@@ -70,6 +81,7 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
     cd ../dev && npm install && KRAJOK_CORE=../core/target/release/krajok-core npx electron ../app
     cargo build --release --features fake-bt --target-dir ../core/target/fake --manifest-path ../core/Cargo.toml && node e2e_bt.js
     node e2e_android.js   # กับ Android จำลอง
+    node e2e_many.js      # หลายเครื่องพร้อมกัน
     node e2e.js   # ใช้ python3 openssl ffmpeg กับ iOS 16 จำลอง
 
 ## สิทธิ์ใช้งาน
