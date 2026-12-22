@@ -553,7 +553,6 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["จอสัมผัส", "Touchscreen"],
 ["ขึ้น", "up"],
 ["ลง", "down"],
-["ขวา", "right"],
 ["อัตโนมัติ · Auto", "Automatic"],
 ["ส่ง {0} ไปที่ {1} ในมือถือแล้ว", "{0} sent to {1} on the phone"],
 ["ที่เก็บไฟล์และโปรแกรม", "Files and programs"],
@@ -574,4 +573,9 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["ปิดและเปิด Kajok ใหม่จึงจะใช้ adb ตัวนี้", "Close and reopen Kajok to use this adb"],
 ["ปิดและเปิด Kajok ใหม่จึงจะกลับไปหา adb เอง", "Close and reopen Kajok to find adb by itself again"],
 ["เขียนไฟล์ในโฟลเดอร์ที่เลือกไม่ได้", "Could not write in the chosen folder"],
-["ส่งไฟล์", "sending files"]];
+["ส่งไฟล์", "sending files"],
+["ตำแหน่งแถบควบคุม", "Toolbar position"],
+["ขวา", "Right"],
+["บน", "Top"],
+["ล่าง", "Bottom"],
+["ซ่อนแถบแล้ว ชี้ที่ขอบเพื่อเรียกกลับ", "Toolbar hidden, point at its edge to bring it back"]];

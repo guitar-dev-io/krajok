@@ -76,6 +76,22 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     assert.equal(await w.textContent('#settings h2'), 'ตั้งค่า'); assert.equal(await w.getAttribute('#b-shot', 'aria-label'), 'จับภาพหน้าจอ'); await w.click('#settings menu .main');
     ok('English: the page, toasts with the core\'s messages, the menu in the window; and back to Thai');
 
+    // the toolbar on each side: the picture beside it, its menu inside the window, the window made room for it
+    for (const side of ['left', 'top', 'bottom', 'right']) {
+      await w.click('#b-view'); await w.click(`label:has(#vSide) .pick [data-v="${side}"]`); await w.click('#view menu .main'); await wait(700);
+      const [b, s, W, H] = await w.evaluate(() => [document.getElementById('bar').getBoundingClientRect().toJSON(), document.getElementById('screen').getBoundingClientRect().toJSON(), innerWidth, innerHeight]);
+      const at = { left: b.left <= 1 && s.left >= b.right - 1, right: b.right >= W - 1 && s.right <= b.left + 1, top: b.height <= 120 && b.width > W - 2 && s.top >= b.bottom - 1, bottom: b.height <= 120 && b.bottom >= H - 1 && s.bottom <= b.top + 1 }[side];
+      assert(at, side + ' ' + JSON.stringify([b, s, W, H]));
+      assert.equal(await w.evaluate(() => document.elementFromPoint(innerWidth / 2, 10)?.id), 'drag', side + ': the top of the window moves it');
+      await w.click('#b-menu'); await wait(200);
+      const m = await w.locator('#moreMenu').boundingBox(); assert(m.x >= 0 && m.y >= 0 && m.x + m.width <= W + 1 && m.y + m.height <= H + 1, side + ' menu ' + JSON.stringify(m));
+      if (side === 'top') await w.screenshot({ path: tmp + '/top.png' });
+      await w.keyboard.press('Escape');
+      n = log().length; const [x, y] = await (async () => { await w.mouse.click(s.x + s.width / 2, s.y + s.height / 2); await wait(200); const t = log().slice(n).filter(l => l[0] === 'touch'); return [t[0][3], t[0][4]]; })();
+      assert(Math.abs(x - 432) < 6 && Math.abs(y - 960) < 8, side + ' tap ' + [x, y]);
+    }
+    ok('the toolbar on the left, at the top, at the bottom and on the right: the picture beside it, taps in place, its menu in the window; the top of the window still moves it');
+
     assert.deepEqual(errs, []); ok('no errors in the window');
   } catch (e) { console.log('FAIL', e); await w.screenshot({ path: tmp + '/fail.png' }).catch(() => {}); process.exitCode = 1; }
   console.log(tmp); await app.close(); fake.kill();

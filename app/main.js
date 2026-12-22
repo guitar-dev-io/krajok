@@ -70,7 +70,7 @@ function createWindow(given = launch) {
     backgroundColor: glassOn() ? '#00000000' : SOLID, ...glassOf(glassOn()), autoHideMenuBar: true, frame: !bare, ...(inset ? { titleBarStyle: 'hiddenInset' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  const v = { win, n, phone: null, live: false, launch: given, mouse: false, shape: '', side: 0, byUs: 0, mini: null, bare, inset };
+  const v = { win, n, phone: null, live: false, launch: given, mouse: false, shape: '', side: [0, 0], byUs: 0, mini: null, bare, inset };
   v.ready = new Promise(r => { v.isReady = r; });
   views.add(v);
   startCore(v);
@@ -101,7 +101,7 @@ function remember(v) {
     const { win } = v;
     if (win.isDestroyed() || !v.live || v.mini || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return;
     const b = win.getBounds();
-    settings.places = { ...settings.places, [place(v)]: { ...b, width: b.width - v.side } }; // the toolbar's width can change
+    settings.places = { ...settings.places, [place(v)]: { ...b, width: b.width - v.side[0], height: b.height - v.side[1] } }; // the toolbar's size and side can change
     save();
   }, 400);
 }
@@ -111,7 +111,7 @@ function placed(v) {
   if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
   const a = screen.getDisplayMatching(b).workArea;
   const seen = Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) > 80 && b.y >= a.y - 20 && b.y < a.y + a.height - 60;
-  return seen ? { ...b, width: b.width + v.side } : null;
+  return seen ? { ...b, width: b.width + v.side[0], height: b.height + v.side[1] } : null;
 }
 const tell = (name, data, but) => { for (const v of views) if (v !== but) v.win.webContents.send(name, data); };
 // A window that lent the computer's mouse to its phone takes it back.
@@ -223,11 +223,11 @@ const links = {
 h('link', k => { if (links[k]) shell.openExternal(links[k]); });
 hv('fullscreen', ({ win }, on) => win.setFullScreen(on ?? !win.isFullScreen()));
 hv('live', (v, on) => { v.live = !!on; awake(); });
-// Fits the window around a w×h picture plus `side` px of toolbar; without a picture, the home size.
+// Fits the window around a w×h picture plus the toolbar, `side`: [width, height] it takes (a number: its width); without a picture, the home size.
 // The place that this phone's window had before goes first, unless `anew` asks for the picture's own size.
 hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the picture takes, see frame.js
   const { win } = v;
-  v.side = side || 0; v.shape = w && h ? (w > h ? 'wide' : 'tall') : '';
+  v.side = Array.isArray(side) ? side : [side || 0, 0]; const [sw, sh] = v.side; v.shape = w && h ? (w > h ? 'wide' : 'tall') : '';
   if (v.mini) return w && h && small(v, w, h);
   if (win.isFullScreen() || win.isMaximized()) return;
   if (v.shape) {
@@ -239,9 +239,9 @@ hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the pict
   let cw = 820, ch = 640;
   if (w && h) {
     const f = win.getContentBounds(), dw = b.width - f.width, dh = b.height - f.height + (v.inset ? TOP : 0);
-    const maxW = area.width * .92 - dw - side, maxH = area.height * .9 - dh;
+    const maxW = area.width * .92 - dw - sw, maxH = area.height * .9 - dh - sh;
     const r = room || { ax: 0, ay: 0, m: 0 }, k = Math.min((maxW - 2 * r.m) / (w * (1 + r.ax)), (maxH - 2 * r.m) / (h + r.ay * w), 1);
-    cw = Math.round(w * k * (1 + r.ax) + 2 * r.m) + side + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + dh;
+    cw = Math.round(w * k * (1 + r.ax) + 2 * r.m) + sw + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + sh + dh;
   }
   const x = Math.round(b.x + (b.width - cw) / 2), y = Math.round(b.y + (b.height - ch) / 2);
   put(v, {

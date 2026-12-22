@@ -7,9 +7,9 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="home">
+<div id="drag"></div><!-- the top of the window moves it, on the home page and with a phone open -->
+<div id="edge"></div>
 <main id="home">
-  <div id="edge"></div>
-  <div id="drag"></div>
   <header>
     <h1><picture><source srcset="brand/logo-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="brand/logo-on-light.svg" alt="Kajok" width="210" height="60" draggable="false"></picture></h1>
     <p>iPhone และ Android ของคุณ บนจอคอมพิวเตอร์</p>
@@ -142,6 +142,7 @@
   <h3>หน้าต่าง</h3>
   <label class="row"><span>ขนาดภาพ</span><select id="vFit"><option value="">อัตโนมัติ</option><option value="fit">เต็มพื้นที่หน้าต่าง</option><option value="orig">ขนาดจริง</option></select></label>
   <label class="row"><span>ซูม</span><input type="range" id="vZoom" min="1" max="4" step="0.05"><output id="vZoomOut"></output></label>
+  <label class="row"><span>ตำแหน่งแถบควบคุม</span><select id="vSide"><option value="right">ขวา</option><option value="left">ซ้าย</option><option value="top">บน</option><option value="bottom">ล่าง</option></select></label>
   <label class="row"><span>อยู่บนสุดเสมอ</span><input type="checkbox" id="vPinned"></label>
   <label class="row"><span>แสดงแถบควบคุม</span><input type="checkbox" id="vBar"></label>
   <h3>กรอบเครื่อง <small id="fWho"></small></h3>

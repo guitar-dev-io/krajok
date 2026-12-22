@@ -203,8 +203,27 @@ async function connect(req, name, quiet) {
 
 const isDroid = () => live?.os === 'android', osName = () => (isDroid() ? 'Android' : 'iOS');
 const root = document.documentElement.classList;
-/** The toolbar's width: one column, and none when it is hidden. */
-const sideOf = () => (root.contains('nobar') || root.contains('mini') ? 0 : 54) + ($('bt').hidden ? 0 : 300);
+/** What the toolbar takes, [width, height]: one column at a side, one row at the top or bottom, nothing when it is hidden.
+ *  The Bluetooth panel is beside the picture when the bar is at a side, and over it otherwise. */
+const barSide = () => (['left', 'top', 'bottom'].includes(set.barSide) ? set.barSide : 'right');
+const sideOf = () => {
+  const hidden = root.contains('nobar') || root.contains('mini');
+  if (['top', 'bottom'].includes(barSide())) return [0, hidden ? 0 : Math.max(54, $('bar').offsetHeight)]; // a narrow window: two rows
+  return [(hidden ? 0 : 54) + ($('bt').hidden ? 0 : 300), 0];
+};
+// a row that wraps in a narrow window takes more height: the window makes room for it, and what floats goes below it
+let barRows = 0;
+new ResizeObserver(() => {
+  const h = $('bar').offsetHeight;
+  document.documentElement.style.setProperty('--barh', h + 'px');
+  if (!['top', 'bottom'].includes(barSide()) || Math.abs(h - barRows) < 4) return;
+  const more = h > barRows; barRows = h;
+  if (more && live && screen.w) refit(); // only when it grows: it does not go back and forth
+}).observe($('bar'));
+function placeBar() {
+  for (const s of ['left', 'top', 'bottom']) root.toggle('bar-' + s, barSide() === s);
+  $('bar').setAttribute('aria-orientation', ['top', 'bottom'].includes(barSide()) ? 'horizontal' : 'vertical');
+}
 
 // ---- when a connection drops: wait for the phone, and go on ----
 
@@ -382,7 +401,7 @@ async function mini(on = !root.contains('mini')) {
 }
 function hideBar(on = !root.contains('nobar')) {
   root.toggle('nobar', on); host.set('nobar', set.nobar = on); refit();
-  if (on) toast('ซ่อนแถบแล้ว ชี้ที่ขอบขวาเพื่อเรียกกลับ', ['แสดงแถบ', () => hideBar(false)], 6000);
+  if (on) toast('ซ่อนแถบแล้ว ชี้ที่ขอบเพื่อเรียกกลับ', ['แสดงแถบ', () => hideBar(false)], 6000);
 }
 const tile = async () => { if (await host.tile() < 2) toast('ต้องเปิดอย่างน้อยสองเครื่องในคนละหน้าต่างก่อน'); };
 const extra = { KeyK: () => hideBar(), KeyM: () => mini(), KeyY: () => tile() };
@@ -397,7 +416,7 @@ function viewOpen() {
   $('vSoundRow').hidden = !live?.caps.audio; $('vSound').checked = !!live?.stream?.audio;
   $('vVolumeRow').hidden = !hasSound(); $('vVolume').value = set.volume ?? 1;
   $('vClipRow').hidden = !live?.caps.clip; $('vClip').checked = !!set.clip;
-  $('vFit').value = set.view || ''; $('vPinned').checked = !!set.pinned; $('vBar').checked = !root.contains('nobar');
+  $('vFit').value = set.view || ''; $('vSide').value = barSide(); $('vPinned').checked = !!set.pinned; $('vBar').checked = !root.contains('nobar');
   setZoom(zoom); viewInfo(); frameOpen(); input.release();
   $('view').onclose = () => { if (live) $('screen').focus(); };
   if (!$('view').open) $('view').showModal();
@@ -420,6 +439,7 @@ $('vClip').onchange = () => { host.set('clip', set.clip = $('vClip').checked); r
 const viewOpenAgain = () => { if ($('view').open) viewOpen(); };
 $('vVolume').oninput = () => { set.volume = +$('vVolume').value; set.muted = false; applyVolume(); };
 $('vVolume').onchange = () => { host.set('volume', set.volume); host.set('muted', false); };
+$('vSide').onchange = () => { host.set('barSide', set.barSide = $('vSide').value); placeBar(); refit(); };
 $('vFit').onchange = () => { host.set('view', set.view = $('vFit').value); setZoom(1); };
 $('vZoom').oninput = () => setZoom(+$('vZoom').value);
 $('vPinned').onchange = () => host.set('pinned', set.pinned = $('vPinned').checked);
@@ -489,7 +509,7 @@ function picker(sel, dot) {
   draw();
 }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
-for (const id of ['vProfile', 'vFit', 'fMode', 'fModel', 'fExport', 'sLang']) picker($(id));
+for (const id of ['vProfile', 'vFit', 'vSide', 'fMode', 'fModel', 'fExport', 'sLang']) picker($(id));
 picker($('fFinish'), k => hex(railOf(profileNow(frameSet()), k)));
 picker($('fBack'), k => backCss(k));
 function frameOpen() {
@@ -970,8 +990,16 @@ $('moreMenu').addEventListener('toggle', e => {
   $('b-menu').setAttribute('aria-expanded', String(open));
   if (!open) return;
   input.release(); // nothing stays pressed while the menu has the keys
-  const right = innerWidth - r.left + 6;
-  Object.assign(m.style, { right: right + 'px', maxWidth: Math.max(200, r.left - 12) + 'px', top: Math.max(6, Math.min(r.top - 8, innerHeight - m.offsetHeight - 6)) + 'px' });
+  // beside the button, on the side away from the edge the bar is at
+  const s = barSide(), st = m.style; st.left = st.right = st.top = st.bottom = 'auto';
+  if (s === 'right' || s === 'left') {
+    Object.assign(st, s === 'right' ? { right: innerWidth - r.left + 6 + 'px', maxWidth: Math.max(200, r.left - 12) + 'px' } : { left: r.right + 6 + 'px', maxWidth: Math.max(200, innerWidth - r.right - 12) + 'px' });
+    st.top = Math.max(6, Math.min(r.top - 8, innerHeight - m.offsetHeight - 6)) + 'px';
+  } else {
+    st.maxWidth = innerWidth - 12 + 'px'; st.maxHeight = (s === 'top' ? innerHeight - r.bottom : r.top) - 12 + 'px'; st.overflowY = 'auto';
+    st.left = Math.max(6, Math.min(r.left - 8, innerWidth - m.offsetWidth - 6)) + 'px';
+    if (s === 'top') st.top = r.bottom + 6 + 'px'; else st.bottom = innerHeight - r.top + 6 + 'px';
+  }
 });
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 $('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
@@ -1379,7 +1407,7 @@ host.onCaptureLost(() => input.uncapture());
 host.onPhones(p => { elsewhere = p; if (!live) refresh(); });
 let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
-host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); set = s; layout = s.layout || []; glassSays(); layoutView(); }); // changed in another window
+host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
 elsewhere = await host.phones();
@@ -1387,7 +1415,7 @@ $('newWindow').onclick = () => host.newWindow();
 set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
 if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
-root.toggle('nobar', !!set.nobar);
+root.toggle('nobar', !!set.nobar); placeBar();
 glassy = await host.glassy(); $('glassRow').hidden = !glassy; glassSays(); clear.onchange = glassSays;
 $('againStop').onclick = stopAgain;
 hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
