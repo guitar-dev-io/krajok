@@ -88,7 +88,7 @@ fn payload(name: &str, secret: &str) -> String {
 }
 
 /// Rows of 0 and 1.
-fn squares(s: &str) -> Result<Value> {
+pub fn squares(s: &str) -> Result<Value> {
     let q = QrCode::encode_text(s, QrCodeEcc::Medium).map_err(|_| err("สร้าง QR ไม่ได้"))?;
     let rows: Vec<String> = (0..q.size()).map(|y| (0..q.size()).map(|x| if q.get_module(x, y) { '1' } else { '0' }).collect()).collect();
     Ok(json!({ "rows": rows }))

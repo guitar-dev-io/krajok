@@ -135,7 +135,7 @@ dialog input[type=number]{border:1px solid var(--line);background:var(--ground);
 .two,.three{display:grid;gap:10px;margin:6px 0;grid-template-columns:1.6fr 1fr}.three{grid-template-columns:repeat(3,1fr)}.two input{width:100%}.two label,.three label{font-size:14px;color:var(--soft)}
 dialog .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}dialog .acts button{padding:5px 12px;font-size:14px}
 #vInfo{font-variant-numeric:tabular-nums}
-#qr{min-height:40px}#qr canvas{display:block;width:210px;height:210px;border-radius:8px;image-rendering:pixelated}
+#apkCode:not(:empty){margin-top:10px}#qr{min-height:40px}#qr canvas,#apkCode canvas{display:block;width:210px;height:210px;border-radius:8px;image-rendering:pixelated}
 #diagRows{border-block:1px solid var(--line)}#diagRows small{white-space:normal}#diagRows i{font-style:normal;font-size:13px;border-radius:5px;padding:2px 9px}.good{color:var(--act);background:var(--glass)}.bad{color:var(--rec);border:1px solid currentColor}
 .dev .forget{justify-self:start;padding:2px 0;font-size:14px;grid-column:1}
 

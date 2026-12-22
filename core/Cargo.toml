@@ -21,10 +21,13 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["h
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 uuid = { version = "1", features = ["v4"] }
+nusb = { version = "0.2", features = ["tokio"] } # pure Rust: no libusb to build or ship (Android Open Accessory)
 
 [features]
 # only for the tests in dev/: input reports go to the file in KRAJOK_BT_LOG instead of Bluetooth
 fake-bt = []
+# only for the tests in dev/: the accessory is a program on KRAJOK_AOA_FAKE (host:port) instead of a phone on USB
+fake-aoa = []
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

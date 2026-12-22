@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="no_cable">เสียบมือถือเข้ากับคอมพิวเตอร์ เปิด Kajok เลือก USB Companion แล้วกดเชื่อมต่อ</string>
+    <string name="permission">อนุญาตอุปกรณ์เสริม USB เพื่อทำต่อ</string>
+    <string name="waiting_computer">ต่อสายแล้ว กำลังรอ Kajok บนคอมพิวเตอร์…</string>
+    <string name="ready">คอมพิวเตอร์ขอดูหน้าจอนี้</string>
+    <string name="sharing">กำลังแชร์หน้าจอนี้ผ่านสาย</string>
+    <string name="start">เริ่มแชร์หน้าจอ</string>
+    <string name="stop">หยุดแชร์</string>
+    <string name="control">อนุญาตการควบคุมจากคอมพิวเตอร์</string>
+    <string name="control_note">ให้คอมพิวเตอร์แตะ พิมพ์ และกดปุ่มได้ระหว่างที่แชร์ ถ้าปิด คอมพิวเตอร์จะเห็นหน้าจออย่างเดียว หน้าจอที่แอปป้องกันไว้จะเป็นสีดำ</string>
+    <string name="channel">การแชร์หน้าจอ</string>
+</resources>

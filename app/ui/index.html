@@ -68,6 +68,26 @@
     <p id="ctlSays"></p>
     <div class="acts"><button type="button" id="sBt">ตั้งค่าการแตะผ่าน Bluetooth</button><button type="button" id="sCam" hidden>เปิดสิทธิ์กล้อง</button></div>
   </section>
+  <section id="sConn">
+    <h3>การเชื่อมต่อ Android</h3>
+    <div class="ways" role="radiogroup" aria-label="การเชื่อมต่อ Android">
+      <label class="way"><input type="radio" name="conn" value="auto"><b>อัตโนมัติ <small class="tech">Automatic</small></b><em>ค่าเริ่มต้น</em><span>แสดงมือถือจากทุกทาง ไม่สลับมือถือเข้าโหมดอื่นจนกว่าจะกดเชื่อมต่อ</span></label>
+      <label class="way"><input type="radio" name="conn" value="adb"><b>USB Debugging <small class="tech">ADB</small></b><span>ผ่านสาย ด้วย adb ครบทุกความสามารถ</span></label>
+      <label class="way"><input type="radio" name="conn" value="wireless"><b>ไร้สาย <small class="tech">Wireless ADB</small></b><span>ผ่าน WiFi ด้วย adb</span></label>
+      <label class="way"><input type="radio" name="conn" value="aoa"><b>USB Companion <small class="tech">AOA · ทดลอง</small></b><span>ผ่านสายโดยไม่ใช้ adb และไม่ต้องเปิด USB Debugging ต้องติดตั้งแอป Kajok Companion บนมือถือเอง</span></label>
+    </div>
+    <div id="aoaHelp" hidden>
+      <ol>
+        <li>ดาวน์โหลด Kajok Companion (.apk) แล้วติดตั้งบนมือถือเอง</li>
+        <li>เสียบสาย USB แล้วกด “เชื่อมต่อ” ที่หน้าแรก</li>
+        <li>บนมือถือ อนุญาตอุปกรณ์เสริม USB แล้วแตะ “เริ่มแชร์หน้าจอ”</li>
+        <li>ถ้าต้องการควบคุมจากคอมพิวเตอร์ เปิด “อนุญาตการควบคุม” ในแอป</li>
+      </ol>
+      <p class="note">ระหว่างใช้ USB Companion การส่งไฟล์ผ่าน USB (MTP) อาจหายไปจนกว่าจะถอดสาย ยังไม่ได้ทดสอบกับมือถือจริง</p>
+      <div class="acts"><button type="button" id="apkGet">ดาวน์โหลด Kajok Companion</button><button type="button" id="apkQr">แสดง QR สำหรับมือถือ</button></div>
+      <div id="apkCode"></div>
+    </div>
+  </section>
   <section id="sDroid">
     <h3>Android</h3>
     <p id="droidSays"></p>

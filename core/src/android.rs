@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex, atomic::{AtomicBool, AtomicU32, Ordering::SeqCst}}, time::{Duration, Instant}};
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{Notify, mpsc, oneshot}, task::JoinHandle, time::{sleep, timeout}};
 
-mod pad;
+pub(crate) mod pad;
 
 const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
 pub const VERSION: &str = "5.1"; // the server refuses any other
@@ -259,12 +259,12 @@ struct Input {
 #[derive(Default)]
 struct Turned { n: AtomicU32, news: Notify, unfit: Notify /* the touch screen was not taken for one */ }
 
-struct Steer { tx: mpsc::UnboundedSender<Cmd>, task: JoinHandle<()> }
+pub(crate) struct Steer { pub tx: mpsc::UnboundedSender<Cmd>, pub task: JoinHandle<()> }
 impl Drop for Steer {
     fn drop(&mut self) { self.task.abort() }
 }
 /// Takes the reports of a mouse that is led to the UHID mouse.
-struct Wire(mpsc::UnboundedSender<Vec<u8>>);
+pub(crate) struct Wire(pub mpsc::UnboundedSender<Vec<u8>>);
 impl Out for Wire {
     // Android's slowest pointer speed makes 0.3 px of a count: this is far enough also for the largest screens
     const SLAM: (u32, Duration, Duration) = (32, Duration::from_millis(6), Duration::from_millis(200));
@@ -292,20 +292,20 @@ impl Input {
 
 /// How the stream is doing, for the window and for noticing one that has stopped.
 #[derive(Default)]
-struct Flow {
-    frames: u32,
-    bytes: usize,
-    last: Option<Instant>,
-    lag: Lag,
+pub(crate) struct Flow {
+    pub frames: u32,
+    pub bytes: usize,
+    pub last: Option<Instant>,
+    pub lag: Lag,
 }
 
 /// How far pictures are behind the best that this connection has done, in ms. A connection that is too slow
 /// for the stream lets them queue up, and this grows.
 #[derive(Default)]
-struct Lag { last: u32, at: i64, best: Option<i64>, now: i64 }
+pub(crate) struct Lag { last: u32, at: i64, best: Option<i64>, pub now: i64 }
 impl Lag {
     /// `pts` is the phone's clock in µs, cut to 32 bits; `here` is this computer's.
-    fn add(&mut self, pts: u32, here: i64) {
+    pub fn add(&mut self, pts: u32, here: i64) {
         self.at += if self.best.is_none() { 0 } else { pts.wrapping_sub(self.last) as i32 as i64 };
         self.last = pts;
         let d = here - self.at;

@@ -164,6 +164,11 @@ pub struct View {
     pub wide: bool,
 }
 impl View {
+    /// A picture that covers the whole panel, as Kajok Companion sends it: `turn` in quarters, as the phone is held.
+    pub fn whole(turn: u8, wide: bool) -> Self {
+        Self { turn: turn & 3, part: [0.0, 0.0, 1.0, 1.0], wide }
+    }
+
     /// From the line of `dumpsys input` about the phone's own screen (DisplayViewport.h). A phone that folds has two.
     fn of(dump: &str) -> Option<Self> {
         let all: Vec<&str> = dump.lines().filter(|l| l.contains("Viewport INTERNAL:")).collect();
@@ -315,7 +320,7 @@ impl Uhid {
 /// Modifiers, key.
 pub type Chord = (u8, u8);
 /// What stands in for a button on Android 14 and later (PhoneWindowManager.java: Meta with Enter, Backspace or Tab).
-fn chord(name: &str) -> Option<Chord> {
+pub(crate) fn chord(name: &str) -> Option<Chord> {
     match name { "home" => Some((8, 0x28)), "back" => Some((8, 0x2a)), "switcher" => Some((8, 0x2b)), "paste" => Some((1, 0x19)), _ => None }
 }
 

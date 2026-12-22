@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kajok Companion</string>
+    <string name="no_cable">Plug this phone into the computer, open Kajok there, choose USB Companion and press Connect.</string>
+    <string name="permission">Allow the USB accessory to go on.</string>
+    <string name="waiting_computer">Cable connected. Waiting for Kajok on the computer…</string>
+    <string name="ready">The computer is asking for this screen.</string>
+    <string name="sharing">Sharing this screen over the cable.</string>
+    <string name="start">Start sharing</string>
+    <string name="stop">Stop sharing</string>
+    <string name="control">Allow control from the computer</string>
+    <string name="control_note">Lets the computer tap, type and press buttons while you share. Off: the computer only sees the screen. Screens that apps protect stay black.</string>
+    <string name="channel">Screen sharing</string>
+</resources>
