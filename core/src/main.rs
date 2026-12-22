@@ -223,6 +223,7 @@ impl App {
             "clip" => { h.session()?.copy(&q.text)?; Value::Null }
             "volume" => { h.session()?.volume(q.x); Value::Null }
             "apps" => h.session()?.apps().await?,
+            "notifications" => h.session()?.notifications().await?,
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
             o => return Err(err(format!("unknown op {o:?}"))),
         })

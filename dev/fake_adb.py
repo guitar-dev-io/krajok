@@ -2,7 +2,8 @@
 Speaks the smart socket protocol and scrcpy 5.1's sockets: H.264 in its packets, and a log of the control messages."""
 import json, re, socket, struct, subprocess, sys, threading, time
 log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True, touch=True, lit=True)
-phones = {'SER1': 'SER1'}  # serial that adb uses -> the phone's own
+phones = {'SER1': 'SER1'}
+notes = []  # (pkg, title, text) in the shade  # serial that adb uses -> the phone's own
 raw = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=864x1920:r=60:d=8 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 land = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=1920x864:r=60:d=4 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 def frames(b):
@@ -100,6 +101,8 @@ def shell(s, c, me):
     elif 'uiautomator' in c:
         s.sendall('Physical size: 1440x3200\nOverride size: 1080x2400\n<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" text="" content-desc="" bounds="[0,0][1080,2400]" clickable="false" resource-id=""><node class="android.widget.Button" text="ส่ง &amp; ปิด" content-desc="" clickable="true" resource-id="a:id/ok" bounds="[440,1100][640,1300]"/></node></hierarchy>'.encode())
     elif 'krajok-uhid-ok' in c: s.sendall(b'krajok-uhid-ok\n' if may['uhid'] else b'')
+    elif c.startswith('dumpsys notification'):
+        s.sendall(('Current Notification Manager state:\n  Notification List:\n' + ''.join(f'    NotificationRecord(0x{i:x}: pkg={p} user=UserHandle{{0}} id={i} tag=null importance=4 key=0|{p}|{i}|null|10{i:03}: Notification(channel=c flags=0x10))\n      flags=0x10\n      extras={{\n        android.title=String ({t})\n        android.text=String ({x})\n      }}\n' for i, (p, t, x) in enumerate(notes)) + '  Snoozed notifications:\n').encode())
     elif c.startswith('dumpsys input'): time.sleep(.05); s.sendall(''.join(l for l in dumpsys().splitlines(True) if 'grep' not in c or 'Viewport INTERNAL:' in l).encode())
     elif 'getevent' in c: s.sendall(getevent().encode())
     elif 'wlan0' in c: s.sendall(b'3: wlan0\n    inet 192.168.1.77/24 brd x\n')
@@ -131,6 +134,7 @@ def serve(s):
             if q.startswith('host:disconnect:'): note('disconnect', q[16:]); phones.pop(q[16:], None); return ok(s, b'')
             if q.startswith('test:scan:'): n, c = q[10:].split('|'); code[0] = c; near.append((n, '_adb-tls-pairing._tcp.', '127.0.0.9:40001')); return ok(s, b'')
             if q.startswith('test:phone:'): a, b = q[11:].split('|'); phones[a] = b; return ok(s, b'')
+            if q.startswith('test:notify:'): notes.append(tuple(q[12:].split('|'))); return ok(s, b'')
             if q.startswith('test:gone:'): phones.pop(q[10:], None); return ok(s, b'')
             if q.startswith('test:near:'): near[:] = [('adb-NEW-y', '_adb-tls-connect._tcp', q[10:])] if q[10:] else []; return ok(s, b'')
             if q.startswith('test:clip:'): d = q[10:].encode(); servers['last']['ctl'].sendall(struct.pack('>BI', 0, len(d)) + d); return ok(s, b'')

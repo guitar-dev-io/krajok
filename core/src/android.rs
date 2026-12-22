@@ -847,8 +847,66 @@ impl Droid {
                 let b = tokio::fs::read(id).await?;
                 done(adb::run(&self.serial, &format!("cmd package install -r -S {}", b.len()), &b).await?)
             }
+            // a file dropped on the window: into Download, where the phone's own apps look
+            "push" => {
+                let m = tokio::fs::metadata(id).await?;
+                if !m.is_file() { return Err(err("ส่งได้เฉพาะไฟล์ ไม่ใช่โฟลเดอร์")) }
+                if m.len() > 2 << 30 { return Err(err("ไฟล์ใหญ่เกิน 2 GB")) }
+                let name: String = std::path::Path::new(id).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                    .chars().map(|c| if matches!(c, '/' | '\'' | '"' | '\\' | '\n' | '\r' | '`' | '$') { '_' } else { c }).collect();
+                if name.is_empty() || name.starts_with('.') { return Err(err("ชื่อไฟล์นี้ใช้ไม่ได้")) }
+                let to = format!("/sdcard/Download/{name}");
+                adb::push(&self.serial, &to, &tokio::fs::read(id).await?).await?;
+                // so that the gallery and the files app see it now
+                let _ = adb::quick(&self.serial, &format!("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{to}'"), 5).await;
+                Ok(())
+            }
             _ => Err(err(format!("unknown action {action}"))),
         }
+    }
+}
+
+impl Droid {
+    /// What the phone shows in its notification shade, read the way `dumpsys` prints it: no app on the phone.
+    pub async fn notifications(&self) -> Result<Value> {
+        let r = timeout(Duration::from_secs(6), adb::run(&self.serial, "dumpsys notification --noredact", &[])).await.map_err(|_| err("Android ไม่ตอบ"))??;
+        Ok(notices(&r).into())
+    }
+}
+
+/// The notifications that a person would read: not ongoing ones (music, calls, a running service) and not the summary of a group.
+fn notices(dump: &str) -> Vec<Value> {
+    let list = dump.split_once("Notification List:").map_or(dump, |(_, l)| l);
+    let list = list.split("\n  Snoozed notifications:").next().unwrap_or(list);
+    let mut out: Vec<Value> = Vec::new();
+    for rec in list.split("NotificationRecord(").skip(1) {
+        let field = |k: &str| rec.split_whitespace().find_map(|w| w.strip_prefix(k)).map(|v| v.trim_end_matches([')', ':']).to_owned());
+        let (Some(pkg), Some(key)) = (field("pkg="), field("key=")) else { continue };
+        let flags = rec.lines().find_map(|l| l.trim().strip_prefix("flags=0x")).and_then(|f| u32::from_str_radix(f.trim(), 16).ok())
+            .or_else(|| field("flags=0x").and_then(|f| u32::from_str_radix(&f, 16).ok())).unwrap_or(0);
+        if flags & (0x2 | 0x40 | 0x200) != 0 { continue } // ONGOING_EVENT, FOREGROUND_SERVICE, GROUP_SUMMARY
+        let extra = |k: &str| rec.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|v| v.strip_prefix('=')))
+            .and_then(|v| v.split_once(" (").map(|(_, v)| v.strip_suffix(')').unwrap_or(v).to_owned()));
+        let (title, text) = (extra("android.title"), extra("android.bigText").or_else(|| extra("android.text")));
+        if title.is_none() && text.is_none() { continue }
+        if out.iter().any(|o| o["key"] == key.as_str()) { continue }
+        let when = field("when=").or_else(|| rec.lines().find_map(|l| l.trim().strip_prefix("postTime=").map(str::to_owned))).unwrap_or_default();
+        out.push(json!({ "key": key, "pkg": pkg, "title": title.unwrap_or_default(), "text": text.unwrap_or_default(), "when": when }));
+    }
+    out
+}
+
+#[cfg(test)]
+mod notice_tests {
+    #[test]
+    fn what_a_person_reads() {
+        let d = "Current Notification Manager state:\n  Notification List:\n    NotificationRecord(0x0f: pkg=jp.naver.line.android user=UserHandle{0} id=7 tag=null importance=4 key=0|jp.naver.line.android|7|null|10200: Notification(channel=msg flags=0x10 color=0x0))\n      uid=10200 userId=0\n      flags=0x10\n      extras={\n        android.title=String (Alice)\n        android.text=SpannableString (See you at 7 (ok?))\n      }\n    NotificationRecord(0x1f: pkg=com.spotify.music user=UserHandle{0} id=1 tag=null importance=2 key=0|com.spotify.music|1|null|10300: Notification(channel=play flags=0x62))\n      flags=0x62\n      extras={\n        android.title=String (Song)\n      }\n    NotificationRecord(0x2f: pkg=jp.naver.line.android user=UserHandle{0} id=0 tag=null importance=4 key=0|jp.naver.line.android|g|null|10200: Notification(channel=msg flags=0x210))\n      flags=0x210\n      extras={\n        android.title=String (LINE)\n      }\n  Snoozed notifications:\n    NotificationRecord(0x3f: pkg=x key=0|x|1|null|1: Notification(flags=0x0))\n        android.title=String (later)\n";
+        let n = super::notices(d);
+        assert_eq!(n.len(), 1, "{n:?}");
+        assert_eq!(n[0]["pkg"], "jp.naver.line.android");
+        assert_eq!(n[0]["key"], "0|jp.naver.line.android|7|null|10200");
+        assert_eq!(n[0]["title"], "Alice");
+        assert_eq!(n[0]["text"], "See you at 7 (ok?)");
     }
 }
 

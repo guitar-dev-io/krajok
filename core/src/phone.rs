@@ -16,6 +16,7 @@ impl Phone {
     pub async fn close(&self) { match self { Ios(s) => s.close().await, Android(d) => d.close().await } }
     pub fn describe(&self) -> Value { match self { Ios(s) => s.describe(), Android(d) => d.describe() } }
     pub async fn apps(&self) -> Result<Value> { match self { Ios(s) => s.apps().await, Android(d) => d.apps().await } }
+    pub async fn notifications(&self) -> Result<Value> { match self { Ios(_) => Err(unsupported("การแจ้งเตือน")), Android(d) => d.notifications().await } }
     pub async fn ui(&self) -> Result<Value> { match self { Ios(_) => Err(unsupported("อ่านรายการบนหน้าจอ")), Android(d) => d.ui().await } }
     pub async fn app(&self, action: &str, id: &str) -> Result<()> { match self { Ios(s) => s.app(action, id).await, Android(d) => d.app(action, id).await } }
     pub fn touch(&self, c: Vec<Contact>) -> Result<()> { match self { Ios(s) => s.touch(c), Android(d) => d.touch(c) } }

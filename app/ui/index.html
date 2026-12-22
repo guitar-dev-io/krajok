@@ -29,7 +29,7 @@
 </main>
 
 <div id="live">
-  <div id="stageBox">
+  <div id="stageBox" data-drop="วางเพื่อส่งไปที่มือถือ">
     <canvas id="bezel" hidden aria-hidden="true"></canvas>
     <canvas id="screen" tabindex="0" aria-label="หน้าจอมือถือ"></canvas>
     <div id="keymap" hidden></div>
@@ -90,6 +90,7 @@
   </section>
   <section>
     <h3>ทั่วไป</h3>
+    <label class="row"><span>ภาษา · Language</span><select id="sLang"><option value="">อัตโนมัติ · Auto</option><option value="th">ไทย</option><option value="en">English</option></select></label>
     <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
     <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
     <label class="row"><span>ดูว่ามีเวอร์ชันใหม่บน GitHub เมื่อเปิดโปรแกรม</span><input type="checkbox" id="sUpdates"></label>

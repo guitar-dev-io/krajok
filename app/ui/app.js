@@ -5,6 +5,8 @@ import { Pads } from './pad.js';
 import { pointerOf, stateOf, PROVIDERS } from './pointer.js';
 import { BACKS, MODES as FRAME_MODES, EXPORTS, layoutOf, layoutCustom, roomOf, dress, drawFrame, drawCut, Composer, backCss, fits, loadFrame, openFrame, choiceOf } from './frame.js';
 import { matchProfile, profileById, compatible, finishName, railOf } from './devices.js';
+import { setLang } from './lang.js';
+setLang(await window.host.lang()); // before anything else is shown
 
 const $ = id => document.getElementById(id), host = window.host, mac = host.platform === 'darwin';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -251,7 +253,7 @@ function enter() {
   else if (!live.caps.touch && btHere) {
     if (btSaved()) btStart(true); else toast(`iOS ${live.ios} แตะผ่านสายไม่ได้ แต่ควบคุมผ่าน Bluetooth ได้`, ['ตั้งค่า', () => btOpen()], 15000);
   } else if (!live.caps.touch) toast(`iOS ${live.ios} ดูภาพและจัดการแอปได้ แต่แตะหรือพิมพ์จากคอมพิวเตอร์ไม่ได้`, null, 9000);
-  setGame(false); $('screen').focus(); useCustom();
+  setGame(false); $('screen').focus(); useCustom(); startNotes();
   if (set.source === 'air' && can('air')) airplay();
   layoutView(); applyVolume(); pads.wake();
   host.paste().then(t => { lastClip = t; }); // what was there before stays on this computer
@@ -267,7 +269,7 @@ async function leave(why, lost) {
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
   for (const d of ['view', 'picture']) if ($(d).open) $(d).close();
   setGame(false); input.uncapture(); input.on = false; live = null; eased = null; customFrame = draft = null;
-  btStop();
+  btStop(); stopNotes();
   call('airplay', { on: false }).catch(() => {}); const gone = call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
   if (lost && await handoff(was, gone)) return;
@@ -487,7 +489,7 @@ function picker(sel, dot) {
   draw();
 }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
-for (const id of ['vProfile', 'vFit', 'fMode', 'fModel', 'fExport']) picker($(id));
+for (const id of ['vProfile', 'vFit', 'fMode', 'fModel', 'fExport', 'sLang']) picker($(id));
 picker($('fFinish'), k => hex(railOf(profileNow(frameSet()), k)));
 picker($('fBack'), k => backCss(k));
 function frameOpen() {
@@ -686,6 +688,7 @@ function can(k) {
   }
   if (k === 'multi') return !!c.touch;
   if (k === 'audio') return !!c.audio || !!live?.sound;
+  if (k === 'notes') return isDroid();
   if (k === 'air') return !!live && !isDroid() && !c.live;
   return !!c[k] || (bt.on && ['touch', 'keys', 'buttons', 'clipboard'].includes(k));
 }
@@ -693,7 +696,7 @@ function showCaps() {
   for (const b of bar) if (b?.need) $('b-' + b.id).classList.toggle('off', !can(b.need));
   for (const b of bar) if (b?.need && live?.input?.buttons?.[NAMES[b.id]] === 'no') $('b-' + b.id).classList.add('off');
   $('b-mode').hidden = !isDroid(); $('b-mode').textContent = modeName(); $('b-mode').title = 'โหมดควบคุมที่ใช้อยู่: ' + modeSays() + (live ? ' · ' + stateOf(pointerNow()) : '');
-  $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-air').hidden = isDroid() || !!live?.caps.live; $('b-sound').hidden = !can('audio');
+  $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-notify').hidden = !isDroid(); $('b-air').hidden = isDroid() || !!live?.caps.live; $('b-sound').hidden = !can('audio');
   press('bt', bt.on); press('sound', hasSound() && !set.muted);
   if (live && frameSet().keys) layoutView();
 }
@@ -851,7 +854,7 @@ function thumb(s = $('screen')) {
 }
 function draggable(img, f, small) {
   img.draggable = true; img.title = 'ลากไปวางในแอปอื่นได้';
-  img.ondragstart = e => { e.preventDefault(); host.drag(f, small); };
+  img.ondragstart = e => { e.preventDefault(); ownDrag = Date.now(); host.drag(f, small); };
 }
 function card(f, small, picture) { // `picture` is missing for a recording
   const img = el('img', { src: small, alt: picture ? 'ภาพที่จับไว้' : 'วิดีโอที่อัดไว้' }), box = el('div', { className: 'shot' + (picture ? '' : ' video') });
@@ -913,6 +916,7 @@ const I = {
   lock: '<path d="M10 2.500v7M6 5a6.7 6.7 0 1 0 8 0"/>', up: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM15 7.500v5M12.5 10h5"/>', down: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM12.5 10h5"/>',
   turn: '<rect x="3" y="8" width="8" height="9.5" rx="1.5"/><path d="M9 3h4a4 4 0 0 1 4 4v3M14.8 8 17 10.3 19.2 8"/>', type: '<rect x="1.8" y="4.5" width="16.4" height="11" rx="2"/><path d="M5 8h.01M8.3 8h.01M11.7 8h.01M15 8h.01M6 12h8"/>',
   sound: '<path d="M3 8v4h2.500L9.5 15.500v-11L5.5 8zM12.500 7.500a3.500 3.500 0 0 1 0 5M14.800 5a7 7 0 0 1 0 10"/>',
+  notify: '<path d="M5 14V9a5 5 0 0 1 10 0v5l1.500 1.500h-13zM8.300 17.500a1.900 1.900 0 0 0 3.400 0"/>',
   view: '<path d="M3 5.500h6M13 5.500h4M3 10h2M9 10h8M3 14.500h8M15 14.500h2"/><circle cx="11" cy="5.500" r="1.800"/><circle cx="7" cy="10" r="1.800"/><circle cx="13" cy="14.500" r="1.800"/>',
   min: '<path d="M5 14h10"/>', close: '<path d="m5.500 5.500 9 9M14.500 5.500l-9 9"/>',
   shot: '<path d="M2.5 7.500A1.5 1.5 0 0 1 4 6h2l1.5-2h5L14 6h2a1.5 1.5 0 0 1 1.5 1.500v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.500z"/><circle cx="10" cy="10.8" r="2.8"/>',
@@ -927,7 +931,7 @@ const NAMES = { back: 'back', home: 'home', apps: 'switcher', lock: 'lock', up: 
 const bar = [
   ['back', 'ย้อนกลับ', btn('back'), 'KeyB', 'back'], ['home', 'หน้าโฮม', btn('home'), 'KeyH', 'buttons'], ['apps', 'สลับแอป', btn('switcher'), 'KeyA', 'buttons'], ['lock', 'ล็อกหรือปลุกหน้าจอ', btn('lock'), 'KeyL', 'buttons'],
   ['up', 'เพิ่มเสียง', btn('volumeUp'), null, 'buttons'], ['down', 'ลดเสียง', btn('volumeDown'), null, 'buttons'], ['sound', 'เสียงที่คอมพิวเตอร์', () => toggleSound(), 'KeyX', 'audio'], ['turn', 'หมุนภาพ', () => { input.release(); screen.turn = (screen.turn + 90) % 360; screen.repaint(); }, 'KeyO'], ['view', 'ภาพและหน้าต่าง', () => viewOpen(), 'KeyJ'], 0,
-  ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
+  ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec() : startRec()), 'KeyR'], 0,
   ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], 0,
@@ -936,7 +940,7 @@ const bar = [
 function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run(); }
 // What is used all the time stays in the bar; the rest is one click away in “More”, with its keys as before.
 const MAIN = ['back', 'home', 'apps', 0, 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
-const MENU = [['lock', 'up', 'down', 'sound', 'turn'], ['list', 'game', 'edit'], ['bt', 'air'], ['more', 'full', 'gear']];
+const MENU = [['lock', 'up', 'down', 'sound', 'turn'], ['list', 'notify', 'game', 'edit'], ['bt', 'air'], ['more', 'full', 'gear']];
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
 const after = () => { if (!document.querySelector('dialog[open]')) $('screen').focus(); };
@@ -967,7 +971,7 @@ $('moreMenu').addEventListener('toggle', e => {
   if (!open) return;
   input.release(); // nothing stays pressed while the menu has the keys
   const right = innerWidth - r.left + 6;
-  Object.assign(m.style, { right: right + 'px', top: Math.max(6, Math.min(r.top - 8, innerHeight - m.offsetHeight - 6)) + 'px' });
+  Object.assign(m.style, { right: right + 'px', maxWidth: Math.max(200, r.left - 12) + 'px', top: Math.max(6, Math.min(r.top - 8, innerHeight - m.offsetHeight - 6)) + 'px' });
 });
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 $('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
@@ -1108,7 +1112,7 @@ async function openSettings() {
   $('sOthers').hidden = !only.length;
   $('sAll').onclick = () => { for (const id of only) $(id).hidden = false; $('sOthers').hidden = true; };
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);
@@ -1157,6 +1161,7 @@ $('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
 $('sAgain').onchange = e => put('reconnect', e.target.checked);
 $('sUpdates').onchange = e => put('updates', e.target.checked);
+$('sLang').onchange = async e => { put('lang', e.target.value); setLang(await host.lang()); };
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
 $('sAi').onchange = e => { put('ai', e.target.checked); aiSays(); };
@@ -1301,12 +1306,64 @@ $('appInstall').onclick = async () => {
   toast('กำลังติดตั้ง', null, 120000);
   try { await call('app', { name: 'install', text: f }); toast('ติดตั้งแล้ว'); appList(); } catch (e) { toast('ติดตั้งไม่สำเร็จ: ' + e.message, null, 9000); }
 };
+// ---- files dropped on the window: an app is installed, anything else goes to the phone's Download folder ----
+
+async function sendFile(path, name) {
+  if (!live || !path) return;
+  if (/\.(apk|ipa)$/i.test(name) && name.toLowerCase().endsWith(isDroid() ? '.apk' : '.ipa')) {
+    toast(`กำลังติดตั้ง ${name}`, null, 120000);
+    try { await call('app', { name: 'install', text: path }); toast(`ติดตั้ง ${name} แล้ว`); } catch (e) { toast(`ติดตั้ง ${name} ไม่สำเร็จ: ${e.message}`, null, 9000); }
+    return;
+  }
+  if (!isDroid()) return toast('iPhone รับได้เฉพาะไฟล์แอป .ipa ที่เซ็นแล้ว', null, 7000);
+  toast(`กำลังส่ง ${name}`, null, 120000);
+  try { await call('app', { name: 'push', text: path }); toast(`ส่ง ${name} ไปที่โฟลเดอร์ Download ในมือถือแล้ว`); } catch (e) { toast(`ส่ง ${name} ไม่สำเร็จ: ${e.message}`, null, 9000); }
+}
+let ownDrag = 0;
+const withFiles = e => e.dataTransfer?.types.includes('Files');
+document.addEventListener('dragover', e => { if (!withFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = live ? 'copy' : 'none'; root.toggle('dropping', !!live); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) root.remove('dropping'); });
+document.addEventListener('drop', async e => {
+  if (!withFiles(e)) return;
+  e.preventDefault(); root.remove('dropping');
+  if (!live || Date.now() - ownDrag < 60000 && !e.dataTransfer.files.length) return;
+  if (Date.now() - ownDrag < 60000 && [...e.dataTransfer.files].every(f => host.pathOf(f).includes('Krajok'))) { ownDrag = 0; return; } // a capture of ours, taken out and dropped back
+  for (const f of e.dataTransfer.files) await sendFile(host.pathOf(f), f.name);
+});
+
+// ---- the phone's notifications on this computer (Android): read as the system lists them, no app on the phone ----
+
+let noteTimer = 0, seenNotes = null, appNames = null;
+function startNotes() {
+  stopNotes(); press('notify', !!set.notify);
+  if (!live || !isDroid() || !set.notify) return;
+  appNames = {}; call('apps').then(a => { for (const x of a) appNames[x.id] = x.name; }).catch(() => {}); // names for the notifications
+  noteTimer = setInterval(readNotes, 4000); readNotes();
+}
+function stopNotes() { clearInterval(noteTimer); noteTimer = 0; seenNotes = null; appNames = null; }
+function notifyOn(on) { put('notify', on); startNotes(); toast(on ? 'จะแสดงการแจ้งเตือนใหม่ของมือถือบนคอมพิวเตอร์' : 'ปิดการแจ้งเตือนบนคอมพิวเตอร์แล้ว'); }
+async function readNotes() {
+  if (!live || readNotes.busy) return;
+  readNotes.busy = true;
+  try {
+    const list = await call('notifications'), ids = new Set(list.map(n => n.key + '\n' + n.title + '\n' + n.text));
+    // what was there when it began is not new; a message that changes its notification is
+    if (seenNotes) list.filter(n => !seenNotes.has(n.key + '\n' + n.title + '\n' + n.text)).slice(0, 3).forEach(showNote);
+    if (noteTimer) seenNotes = ids;
+  } catch { /* the next one */ } finally { readNotes.busy = false; }
+}
+async function showNote(n) {
+  const app = appNames?.[n.pkg] || n.pkg.split('.').filter(p => !['com', 'org', 'net', 'jp', 'co', 'android', 'app', 'apps'].includes(p)).sort((a, b) => b.length - a.length)[0] || n.pkg, udid = live.udid;
+  const x = new Notification(n.title ? `${n.title}` : app, { body: n.text, tag: n.key, subtitle: app });
+  x.onclick = () => { host.showPhone(udid); if (live?.udid === udid) call('app', { name: 'launch', text: n.pkg }).catch(() => {}); };
+}
+
 host.onCoreRestart(open);
 host.onCaptureLost(() => input.uncapture());
 host.onPhones(p => { elsewhere = p; if (!live) refresh(); });
 let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
-host.onSettings(s => { set = s; layout = s.layout || []; glassSays(); layoutView(); }); // changed in another window
+host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); set = s; layout = s.layout || []; glassSays(); layoutView(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
 elsewhere = await host.phones();
@@ -1319,4 +1376,4 @@ glassy = await host.glassy(); $('glassRow').hidden = !glassy; glassSays(); clear
 $('againStop').onclick = stopAgain;
 hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
 open();
-globalThis.krajok = { screen, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests
+globalThis.krajok = { sendFile, readNotes, screen, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests

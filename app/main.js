@@ -117,11 +117,13 @@ const free = v => { if (v.mouse) { v.mouse = false; v.win.webContents.send('capt
 const phones = () => { for (const v of views) v.win.webContents.send('phones', [...views].filter(o => o !== v && o.phone).map(o => o.phone)); };
 
 // The phone gets the keyboard, so the menu keeps only what an app cannot do without.
+const langNow = () => settings.lang || (app.getPreferredSystemLanguages().some(l => /^th(-|$)/i.test(l)) ? 'th' : 'en');
+const T = (th, en) => (langNow() === 'en' ? en : th);
 function menu() {
   if (!mac) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Krajok', submenu: [{ role: 'about', label: 'เกี่ยวกับ Krajok' }, { type: 'separator' }, { label: 'ตั้งค่า…', accelerator: 'Cmd+,', click: () => { const v = [...views].find(o => o.win.isFocused()) || [...views][0]; v?.win.webContents.send('open-settings'); } }, { type: 'separator' }, { role: 'hide', label: 'ซ่อน Krajok' }, { role: 'quit', label: 'ออกจาก Krajok' }] },
-    { label: 'หน้าต่าง', submenu: [{ label: 'เปิดอีกเครื่อง', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() }, { label: 'จัดเรียงทุกเครื่อง', click: () => tile() }, { type: 'separator' }, { role: 'minimize', label: 'ย่อ' }, { role: 'togglefullscreen', label: 'เต็มจอ' }] },
+    { label: 'Krajok', submenu: [{ role: 'about', label: T('เกี่ยวกับ Krajok', 'About Krajok') }, { type: 'separator' }, { label: T('ตั้งค่า…', 'Settings…'), accelerator: 'Cmd+,', click: () => { const v = [...views].find(o => o.win.isFocused()) || [...views][0]; v?.win.webContents.send('open-settings'); } }, { type: 'separator' }, { role: 'hide', label: T('ซ่อน Krajok', 'Hide Krajok') }, { role: 'quit', label: T('ออกจาก Krajok', 'Quit Krajok') }] },
+    { label: T('หน้าต่าง', 'Window'), submenu: [{ label: T('เปิดอีกเครื่อง', 'Open another phone'), accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() }, { label: T('จัดเรียงทุกเครื่อง', 'Arrange all phones'), click: () => tile() }, { type: 'separator' }, { role: 'minimize', label: T('ย่อ', 'Minimize') }, { role: 'togglefullscreen', label: T('เต็มจอ', 'Full screen') }] },
   ]));
 }
 
@@ -174,7 +176,8 @@ hv('launch', v => v.launch);
 /** What was chosen in the settings goes before what the command line said about the same thing. */
 const chosen = (k, { mouse, keyboard, pointer }) => ({ ...(k === 'input' ? { pointer } : { mouse, keyboard }), bad: [] });
 h('settings', () => settings);
-hv('set', (w, k, v) => { if (k === 'places') return; settings[k] = v; save(); tell('settings', settings, w); if (k === 'input' || k === 'pointer') w.launch = launch = chosen(k, w.launch); if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) if (!o.mini) o.win.setAlwaysOnTop(!!v); if (k === 'glass') for (const o of views) glass(o.win); });
+h('lang', () => langNow());
+hv('set', (w, k, v) => { if (k === 'places') return; settings[k] = v; save(); tell('settings', settings, w); if (k === 'lang') menu(); if (k === 'input' || k === 'pointer') w.launch = launch = chosen(k, w.launch); if (k === 'ai') setAi(!!v); if (k === 'pinned') for (const o of views) if (!o.mini) o.win.setAlwaysOnTop(!!v); if (k === 'glass') for (const o of views) glass(o.win); });
 h('copy', t => { if (typeof t === 'string') clipboard.writeText(t); });
 h('paste', () => clipboard.readText());
 hv('png', (v, data) => { const f = fresh(outDir('pictures'), called(v) + ' ' + stamp(), 'png'); fs.writeFileSync(f, Buffer.from(data)); made.add(f); return f; });
