@@ -86,8 +86,8 @@ async function refresh() {
   clearTimeout(devTimer);
   if (!live && !connecting && ws?.readyState === 1) {
     let list = null;
-    try { near = await call('nearby'); } catch { near = []; }
-    try { list = await call('devices'); devices(list); } catch (e) { devices(null, e); }
+    try { near = ['aoa', 'adb'].includes(connMode()) ? [] : await call('nearby'); } catch { near = []; }
+    try { list = await call('devices', { text: connMode() }); devices(list); } catch (e) { devices(null, e); }
     if (again) tryAgain(list || []);
   }
   clearTimeout(devTimer);
@@ -95,6 +95,7 @@ async function refresh() {
 }
 let shownDevices = '', elsewhere = [], near = [];
 let listed = new Map(); // udid -> what the core said about it: an iPhone's ProductType, an Android's maker and model
+const connMode = () => (['adb', 'wireless', 'aoa'].includes(set.conn) ? set.conn : 'auto');
 function devices(list, err) {
   if (list) listed = new Map(list.map(d => [d.udid, d]));
   const key = JSON.stringify([list, err?.code, elsewhere, near, set.droids]);
@@ -106,6 +107,7 @@ function devices(list, err) {
 const ipOf = a => a?.replace(/^adb:/, '').replace(/:\d+$/, '');
 /** Android phones on the network: those that were connected before, and those that announce themselves. */
 function wireless(list) {
+  if (['adb', 'aoa'].includes(connMode())) return [];
   const here = new Set(list.flatMap(d => [d.udid, d.addr, ...(d.also || [])].filter(Boolean).map(ipOf))), rows = [], known = Object.entries(set.droids || {}).filter(([, d]) => !here.has(ipOf(d.addr)));
   const row = (name, text, addr, ...more) => el('div', { className: 'dev' }, el('div', {}, el('b', { textContent: name }), el('small', { textContent: text })),
     elsewhere.includes('adb:' + addr) ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone('adb:' + addr) })
@@ -133,9 +135,9 @@ function drawDevices(list, err) {
   if (!list.length) return box.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'เสียบ iPhone หรือ Android เข้ากับคอมพิวเตอร์' }),
     el('p', { textContent: 'ครั้งแรกต้องใช้สาย iPhone ให้แตะ “เชื่อถือ” ส่วน Android ให้เปิดการแก้ไขจุดบกพร่อง USB ในตัวเลือกสำหรับนักพัฒนาก่อน' })));
   box.replaceChildren(...list.map(d => {
-    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { android: 'แตะและเล่นเกมได้', native: 'ภาพ 60 FPS สั่งงานได้ทันที', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
+    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { aoa: 'USB Companion ไม่ใช้ adb (ทดลอง)', android: 'แตะและเล่นเกมได้', native: 'ภาพ 60 FPS สั่งงานได้ทันที', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
     const row = el('div', { className: 'dev' },
-      el('div', {}, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'} · ${how}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
+      el('div', {}, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? d.conn === 'AOA' ? `Android · สาย USB · ${how}` : `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'} · ${how}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
       open ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone(open) })
         : el('button', { className: 'main go', textContent: 'เชื่อมต่อ', disabled: d.mode === 'old' || (droid && !d.paired), onclick: () => connect({ udid: d.udid }, d.name) }));
     if (d.paired && d.conn !== 'Network') {
@@ -160,6 +162,12 @@ const guides = {
   noadb: { t: 'ไม่พบ adb', s: ['ติดตั้ง Android platform-tools (บน Mac ใช้ brew install android-platform-tools)', 'กดลองอีกครั้ง'] },
   wireless: { t: 'ต่อ Android ผ่าน WiFi ไม่ได้', s: ['ตรวจว่ามือถือกับคอมพิวเตอร์อยู่ WiFi เดียวกัน', 'บนมือถือ เปิดการแก้ไขจุดบกพร่องแบบไร้สาย หรือเสียบสายแล้วติ๊ก “ให้ต่อผ่าน WiFi ได้” ใหม่ ถ้ามือถือเพิ่งรีสตาร์ต', 'ถ้ายังไม่เคยจับคู่แบบไร้สาย กด “Android ไร้สาย” แล้วจับคู่ก่อน'] },
   tss: { t: 'ขอลายเซ็นจาก Apple ไม่ได้', s: ['iOS 17 ขึ้นไปต้องขอลายเซ็นจาก gs.apple.com ทุกครั้งที่เตรียมบริการนักพัฒนา (หลัง iPhone รีสตาร์ต)', 'ถ้าใช้เครือข่ายบริษัทหรือมีไฟร์วอลล์ (เช่น Fortinet) ให้เปลี่ยนไปใช้เน็ตอื่น เช่นฮอตสปอตมือถือ หรือขอให้ฝ่าย IT อนุญาต gs.apple.com', 'กดลองอีกครั้ง'] },
+  aoaadb: { t: 'adb กำลังใช้มือถือเครื่องนี้อยู่', s: ['มือถือเปิด USB Debugging และต่อกับ adb อยู่ การสลับเป็น USB Companion จะตัดการเชื่อมต่อของ adb และ Android Studio ชั่วขณะ', 'เชื่อมต่อแบบ USB Debugging ตามเดิม หรือกด “สลับเลย”'], force: true },
+  aoabusy: { t: 'โปรแกรมอื่นกำลังใช้มือถืออยู่', s: ['ปิดโปรแกรมที่ใช้มือถือผ่าน USB เช่นโปรแกรมโอนไฟล์', 'กดลองอีกครั้ง หรือกด “สลับเลย” ซึ่งจะตัดการทำงานของโปรแกรมนั้น'], force: true },
+  noaoa: { t: 'อุปกรณ์นี้ใช้ USB Companion ไม่ได้', s: ['ตรวจว่าเป็นมือถือ Android และสายส่งข้อมูลได้', 'ปลดล็อกมือถือ แล้วถอดสายเสียบใหม่'] },
+  aoagone: { t: 'ไม่พบมือถือบนสาย USB', s: ['ถอดสายแล้วเสียบใหม่', 'กดลองอีกครั้ง'] },
+  aoacompanion: { t: 'รอ Kajok Companion บนมือถือ', s: ['ติดตั้ง Kajok Companion บนมือถือ (ดาวน์โหลดได้ใน ตั้งค่า → การเชื่อมต่อ Android)', 'เปิดแอป อนุญาตอุปกรณ์เสริม USB แล้วแตะ “เริ่มแชร์หน้าจอ”', 'กดลองอีกครั้ง'] },
+  aoadriver: { t: 'USB Companion บน Windows ยังไม่รองรับ', s: ['ใช้ USB Debugging แทน Kajok ไม่เปลี่ยนไดรเวอร์ USB ของเครื่องให้เอง'] },
   locked: { t: 'iPhone ล็อกอยู่', s: ['ปลดล็อก iPhone แล้วเปิดจอค้างไว้', 'กดลองอีกครั้ง'] },
 };
 function guide(e) {
@@ -169,6 +177,7 @@ function guide(e) {
   else box.append(el('ol', {}, ...g.s.map(s => el('li', { textContent: s }))));
   if (g.n) box.append(el('p', { textContent: g.n }));
   acts.append(el('button', { className: 'main', textContent: 'ลองอีกครั้ง', onclick: () => connect(lastReq) }));
+  if (g.force) acts.append(el('button', { textContent: 'สลับเลย', onclick: () => connect({ ...lastReq, force: true }) }));
   acts.append(el('button', { className: 'quiet', textContent: 'ปิด', onclick: () => { box.hidden = true; } }));
   box.append(acts); box.hidden = false;
   box.scrollIntoView({ block: 'nearest' });
@@ -210,6 +219,7 @@ async function connect(req, name, quiet) {
   if (!live) refresh();
 }
 
+const isAoa = () => live?.mode === 'aoa';
 const isDroid = () => live?.os === 'android', osName = () => (isDroid() ? 'Android' : 'iOS');
 /** What the toolbar takes, [width, height]: one column at a side, one row at the top or bottom, nothing when it is hidden.
  *  The Bluetooth panel is beside the picture when the bar is at a side, and over it otherwise. */
@@ -256,6 +266,7 @@ async function tryAgain(list) {
 /** The cable came out, and the same phone is still there on Wi-Fi: go on there, in the same window. */
 async function handoff(was, gone) {
   if (/^adb:.*:\d+$/.test(was.udid)) return false; // it was on Wi-Fi already
+  if (was.udid?.startsWith('aoa:')) return false; // USB Companion was chosen over adb: it does not move there by itself
   const list = (await Promise.all([call('devices').catch(() => []), gone]))[0]; // the old one ends before the new one starts
   // an Android has another name on Wi-Fi, with the same serial; an iPhone keeps its own
   const twin = list.find(d => d.paired && d.conn === 'Network' && (was.droid ? !!was.serial && d.serial === was.serial : d.udid === was.udid));
@@ -328,7 +339,7 @@ async function switchStream() {
     w = wanted(); await stopRec(); input.release(); pads.stop(); sound.close();
     if (!live) break;
     try {
-      const l = await call('connect', { args: { udid: live.udid, stream: w, input: asked } });
+      const l = await call('connect', { args: { udid: live.udid, stream: w, input: asked, force: live.mode === 'aoa' } });
       if (!live) { call('disconnect').catch(() => {}); break; }
       live = { ...l, input: live.input, model: live.model, maker: live.maker, at: Date.now() }; takeInput(l.input); // the way in stays as it was chosen
       if (l.stream.hevc !== w.hevc || l.stream.audio !== w.audio || l.stream.size !== w.size) toast('มือถือไม่รับค่าที่เลือกบางอย่าง ใช้ค่าที่รับได้แทน', null, 7000);
@@ -577,14 +588,19 @@ function pairOpen() {
   if (!$('pair').open) $('pair').showModal();
   pairing = true; pairQr();
 }
+function qrCanvas(rows, label) {
+  const n = rows.length, c = el('canvas', { width: (n + 8) * 6, height: (n + 8) * 6 }), g = c.getContext('2d');
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', label);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; // scanners want dark on light, also in a dark window
+  rows.forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') g.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6); }));
+  return c;
+}
 async function pairQr() {
   $('qr').replaceChildren(); $('qrMsg').textContent = 'กำลังสร้างรหัส';
   try {
-    const { rows } = await call('pairqr', { on: true }), n = rows.length, c = el('canvas', { width: (n + 8) * 6, height: (n + 8) * 6 }), g = c.getContext('2d');
+    const { rows } = await call('pairqr', { on: true });
     if (!pairing) return;
-    c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'รหัส QR สำหรับจับคู่ Android');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; // scanners want dark on light, also in a dark window
-    rows.forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') g.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6); }));
+    const c = qrCanvas(rows, 'รหัส QR สำหรับจับคู่ Android');
     $('qr').replaceChildren(c); $('qrMsg').textContent = 'รอมือถือสแกน';
   } catch (e) { $('qrMsg').textContent = e.code === 'noadb' ? 'ไม่พบ adb ติดตั้ง Android platform-tools ก่อน' : e.message; }
 }
@@ -660,8 +676,9 @@ const inputWanted = () => { const m = MODES[set.input] ? set.input : 'sdk'; retu
 const pointerNow = () => pointerOf(live, { on: bt.on, curve: btSaved()?.curve }, btHere);
 let asked = null; // what the phone that is open was asked for
 const setInput = w => call('input', { input: asked = w }).then(takeInput).catch(e => toast(e.message));
-const modeName = () => { const u = uhid(); return u.mouse && u.keyboard ? 'UHID' : u.mouse || u.keyboard ? 'UHID+SDK' : 'SDK'; };
-const modeSays = () => { const u = uhid(); return modeName() === 'UHID+SDK' ? `เมาส์ ${u.mouse ? 'UHID' : 'SDK'} คีย์บอร์ด ${u.keyboard ? 'UHID' : 'SDK'}` : u.mouse ? `${{ touch: 'จอสัมผัส', check: 'จอสัมผัส' }[live.input.pointer] ?? 'เมาส์'}และคีย์บอร์ด UHID` : 'แตะโดยตรง (SDK)'; };
+const modeName = () => { if (isAoa()) return 'AOA'; const u = uhid(); return u.mouse && u.keyboard ? 'UHID' : u.mouse || u.keyboard ? 'UHID+SDK' : 'SDK'; };
+const modeSays = () => { if (isAoa()) return aoaSays(); const u = uhid(); return modeName() === 'UHID+SDK' ? `เมาส์ ${u.mouse ? 'UHID' : 'SDK'} คีย์บอร์ด ${u.keyboard ? 'UHID' : 'SDK'}` : u.mouse ? `${{ touch: 'จอสัมผัส', check: 'จอสัมผัส' }[live.input.pointer] ?? 'เมาส์'}และคีย์บอร์ด UHID` : 'แตะโดยตรง (SDK)'; };
+const aoaSays = () => (!live.input || live.input.pointer === 'none' ? (live.input?.hid === false ? 'ดูได้อย่างเดียว มือถือรุ่นนี้ไม่มี AOA HID' : 'ดูได้อย่างเดียว ยังไม่ได้อนุญาตการควบคุมบนมือถือ') : `USB Companion · ${{ touch: 'จอสัมผัส', check: 'จอสัมผัส' }[live.input.pointer] ?? 'เมาส์'}และคีย์บอร์ด AOA HID`);
 const HOW = 'คลิกที่ภาพเพื่อจับเมาส์ กด Esc เพื่อปล่อย', DIRECT = 'คลิกที่ภาพได้ตรงตำแหน่ง ไม่จับเมาส์';
 const howNow = () => ({ capture: HOW, check: 'กำลังตรวจว่ามือถือรับการแตะตามตำแหน่งได้ไหม', steps: 'ปรับเทียบจุดชี้ก่อนจึงคลิกได้ตรงตำแหน่ง' })[live?.input?.pointer] ?? DIRECT;
 function takeInput(d) {
@@ -669,10 +686,15 @@ function takeInput(d) {
   const was = live.input || {};
   if (was.mouse !== d.mouse || was.pointer !== d.pointer) input.uncapture();
   live.input = d;
+  if (d.caps) live.caps = d.caps; // USB Companion: the user allows control, or takes it back, on the phone
   if (!can('multi')) { if (input.editing) edit(false); if (input.game) setGame(false); }
   if (was.pointer !== d.pointer) ledSet(d.pointer === 'steps');
   showCaps(); drawFacts(); pointerSays();
   if (document.body.className !== 'live') return; // it is said when the picture is there
+  if (isAoa()) {
+    if (was.pointer !== d.pointer && d.pointer !== 'check') toast(d.pointer === 'steps' ? 'Android เครื่องนี้ไม่รับจอสัมผัส AOA จึงใช้เมาส์แทน ' + (btSaved() ? DIRECT : 'ต้องปรับเทียบจุดชี้ก่อนคลิกได้ตรงตำแหน่ง') : d.pointer === 'capture' ? HOW : aoaSays(), d.pointer === 'steps' && !btSaved() ? ['ปรับเทียบ', () => ledOpen()] : null, 8000);
+    return;
+  }
   if (d.blocked && (!was.blocked || (d.denied && !was.denied))) toast('Android เครื่องนี้ไม่เปิดให้ใช้ UHID ' + (d.denied ? 'ต้องเปิด “การแก้ไขจุดบกพร่อง USB (การตั้งค่าความปลอดภัย)” ในตัวเลือกสำหรับนักพัฒนา แล้วรีสตาร์ตมือถือ' : 'จึงใช้การแตะแบบปกติแทน'), null, 12000);
   else if (d.ready === false && was.ready !== false) toast('Android ไม่ได้ขึ้นทะเบียนเมาส์และคีย์บอร์ด UHID การควบคุมอาจไม่ทำงาน', null, 9000);
   else if (d.denied && d.mouse === 'uhid' && was.mouse !== 'uhid') toast('มือถือไม่ยอมรับการแตะแบบปกติ จึงเปลี่ยนเป็นโหมด UHID ' + howNow(), null, 12000);
@@ -693,11 +715,11 @@ function can(k) {
   const c = live?.caps || {};
   if ((k === 'touch' || k === 'multi') && uhid().mouse) { // a mouse knows no places and has one finger; led by measured steps it finds them
     const p = live.input.pointer;
-    return p === 'touch' || (k === 'touch' && p === 'steps' && bt.on);
+    return (p === 'touch' && (k === 'touch' || !isAoa())) || (k === 'touch' && p === 'steps' && bt.on); // more than one finger over AOA is not certain
   }
   if (k === 'multi') return !!c.touch;
   if (k === 'audio') return !!c.audio || !!live?.sound;
-  if (k === 'notes') return isDroid();
+  if (k === 'notes') return isDroid() && !isAoa();
   if (k === 'air') return !!live && !isDroid() && !c.live;
   return !!c[k] || (bt.on && ['touch', 'keys', 'buttons', 'clipboard'].includes(k));
 }
@@ -705,7 +727,7 @@ function showCaps() {
   for (const b of bar) if (b?.need) $('b-' + b.id).classList.toggle('off', !can(b.need));
   for (const b of bar) if (b?.need && live?.input?.buttons?.[NAMES[b.id]] === 'no') $('b-' + b.id).classList.add('off');
   $('b-mode').hidden = !isDroid(); $('b-mode').textContent = modeName(); $('b-mode').title = 'โหมดควบคุมที่ใช้อยู่: ' + modeSays() + (live ? ' · ' + stateOf(pointerNow()) : '');
-  $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-notify').hidden = !isDroid(); $('b-air').hidden = isDroid() || !!live?.caps.live; $('b-sound').hidden = !can('audio');
+  $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-notify').hidden = !isDroid() || isAoa(); $('b-air').hidden = isDroid() || !!live?.caps.live; $('b-sound').hidden = !can('audio');
   press('bt', bt.on); press('sound', hasSound() && !set.muted);
   if (live && frameSet().keys) layoutView();
 }
@@ -1099,15 +1121,16 @@ async function openSettings() {
   if (document.querySelector('dialog[open]')) return;
   input.uncapture();
   // with a phone open, only what is for its kind; the rest is one click away
-  const only = live ? (isDroid() ? ['sIos'] : ['sDroid', 'sPointer']) : [];
-  for (const id of ['sIos', 'sDroid', 'sPointer']) $(id).hidden = only.includes(id);
+  const only = live ? (isDroid() ? ['sIos'] : ['sConn', 'sDroid', 'sPointer']) : [];
+  for (const id of ['sIos', 'sConn', 'sDroid', 'sPointer']) $(id).hidden = only.includes(id);
   $('sOthers').hidden = !only.length;
   $('sAll').onclick = () => { for (const id of only) $(id).hidden = false; $('sOthers').hidden = true; };
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
   $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
-  $('droidSays').textContent = isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
+  $('droidSays').textContent = isAoa() ? `กำลังเปิด ${lastName} ผ่าน USB Companion โหมดควบคุมด้านล่างใช้กับ adb เท่านั้น` : isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);
+  document.querySelector(`[name=conn][value=${connMode()}]`).checked = true; connSays(); $('apkCode').replaceChildren();
   $('sBt').hidden = !btHere || !live || isDroid() || !!live.caps.touch;
   $('ctlSays').textContent = !btHere && !live?.caps.touch ? 'บน Windows แตะ iPhone ได้ตั้งแต่ iOS 27 ขึ้นไป' : isDroid() ? 'กำลังเปิด Android อยู่ ส่วนนี้มีผลเมื่อเชื่อมต่อ iPhone'
     : !live ? 'iOS 27 แตะผ่านสายได้ทันที ส่วน iOS 16–26 แตะผ่าน Bluetooth ตั้งค่าได้หลังเชื่อมต่อ iPhone'
@@ -1137,6 +1160,10 @@ for (const x of document.querySelectorAll('[name=mode]')) x.onchange = () => {
   put('input', x.value); launch = launch.pointer ? { pointer: launch.pointer } : {}; modeNote();
   if (live && isDroid()) setInput(inputWanted());
 };
+const connSays = () => { $('aoaHelp').hidden = connMode() !== 'aoa'; };
+for (const x of document.querySelectorAll('[name=conn]')) x.onchange = () => { put('conn', x.value); connSays(); shownDevices = ''; if (!live) refresh(); };
+$('apkGet').onclick = () => host.link('apk');
+$('apkQr').onclick = async () => { try { const c = qrCanvas((await call('apkqr')).rows, 'รหัส QR สำหรับดาวน์โหลด Kajok Companion'); $('apkCode').replaceChildren(c); } catch (e) { toast(e.message); } };
 for (const x of document.querySelectorAll('[name=pointer]')) x.onchange = () => { setPointer(x.value); modeNote(); };
 /** What the mouse does on the phone that is open. SDK, CoreDevice and Bluetooth go to places in either mode. */
 function pointerSays(now) {
@@ -1145,7 +1172,7 @@ function pointerSays(now) {
   const p = pointerNow(), known = { exact: 'ตรงตำแหน่ง', calibrated: 'ตามที่ปรับเทียบไว้', none: '' };
   $('ptState').textContent = p ? stateOf(p) : 'ยังไม่ได้เชื่อมต่อ'; $('ptState').className = !p ? '' : p.state === 'active' ? 'good' : 'bad';
   $('ptSays').textContent = !p ? 'มีผลกับ Android ในโหมด UHID ส่วนโหมดอื่นคลิกได้ตรงตำแหน่งอยู่แล้ว' : p.state === 'unsupported' ? 'เครื่องนี้ยังแตะจากคอมพิวเตอร์นี้ไม่ได้'
-    : [PROVIDERS[p.provider], known[p.precision], p.gestures.includes('multi') ? 'หลายนิ้วได้' : p.gestures.length ? 'นิ้วเดียว' : '', !p.capture && p.provider !== 'uhid-touch' && p.provider !== 'uhid-mouse' ? 'คลิกได้ตรงตำแหน่งในทั้งสองแบบ' : ''].filter(Boolean).join(' · ');
+    : [PROVIDERS[p.provider], known[p.precision], p.gestures.includes('multi') ? 'หลายนิ้วได้' : p.gestures.length ? 'นิ้วเดียว' : '', !p.capture && !/^(uhid|aoa)-/.test(p.provider) ? 'คลิกได้ตรงตำแหน่งในทั้งสองแบบ' : ''].filter(Boolean).join(' · ');
   $('ptCal').hidden = !p?.calibration; $('ptCal').textContent = bt.on ? 'ปรับเทียบจุดชี้ใหม่' : isDroid() ? 'ปรับเทียบจุดชี้' : 'ตั้งค่าการแตะผ่าน Bluetooth';
 }
 $('ptCal').onclick = () => { $('settings').close(); recalibrate(); };

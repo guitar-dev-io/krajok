@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the strings that core/src/aoa/usb.rs sends -->
+<resources>
+    <usb-accessory manufacturer="Kajok" model="Kajok Companion" version="1" />
+</resources>
