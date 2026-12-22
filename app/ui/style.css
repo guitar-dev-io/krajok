@@ -34,7 +34,7 @@ header p{margin:30px 0 0;color:var(--soft);font-size:16px}
 #help h2,dialog h2{margin:0 0 6px;font-size:19px}#help ol{margin:8px 0 14px;padding-left:22px}#help li{margin:4px 0;max-width:66ch}
 #help code{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--glass);border-radius:4px;padding:2px 5px;user-select:all;overflow-wrap:anywhere}
 #help .acts{display:flex;gap:8px;flex-wrap:wrap}
-footer{margin-top:auto;display:flex;flex-wrap:wrap;gap:4px;margin-left:-16px}
+footer{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px 4px;align-items:center}footer .grow{flex:1}footer button:not(.quiet){font-size:14px;padding:6px 14px}
 
 #live{position:relative;height:100%;display:flex;background:#0b0e0e}
 #stageBox{flex:1;min-width:0;position:relative;display:grid;place-items:center;overflow:hidden}
@@ -51,7 +51,6 @@ footer{margin-top:auto;display:flex;flex-wrap:wrap;gap:4px;margin-left:-16px}
 #fps{flex:none;margin-top:auto;font-size:12px;line-height:1.25;text-align:center;color:var(--soft);font-variant-numeric:tabular-nums}
 #fps b{display:block;font-size:16px;color:var(--ink)}
 
-@media (max-height:880px){#bar{width:92px;display:grid;grid-template-columns:40px 40px;justify-content:center;align-content:start}#bar hr,#fps{grid-column:1/-1;width:auto}#editor{right:102px}}
 .ctl{font-size:12px!important}
 
 #keymap{position:absolute;pointer-events:none}
@@ -84,7 +83,19 @@ menu{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 0;padding:0}
 @media (max-width:560px){#home{padding:26px 20px 12px}.dev{grid-template-columns:1fr}.dev .go{grid-row:auto}.row{grid-template-columns:1fr auto}.row input{grid-column:1/-1;width:100%!important}.row input[type=checkbox]{grid-column:auto;width:auto!important}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:4s!important;transition:none!important}}
 
-#bar button.off{opacity:.32}
+#bar button.off,#moreMenu button.off{opacity:.32}
+/* “More”: what the bar does not hold */
+#moreMenu{position:fixed;inset:auto;margin:0;min-width:250px;padding:6px;border:1px solid var(--line);border-radius:11px;background:var(--pane);color:var(--ink);box-shadow:0 10px 32px rgba(0,0,0,.28)}
+#moreMenu button{display:flex;align-items:center;gap:11px;width:100%;border:0;background:none;border-radius:7px;padding:6px 10px;text-align:left;color:var(--ink)}
+#moreMenu button:hover,#moreMenu button:focus-visible{background:var(--glass)}#moreMenu button span{flex:1}
+#moreMenu svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:var(--soft)}
+#moreMenu kbd{font:12px system-ui,sans-serif;color:var(--soft)}
+#moreMenu button[aria-pressed=true]{color:var(--act);font-weight:600}#moreMenu button[aria-pressed=true] svg{color:var(--act)}
+#moreMenu .grp+.grp{border-top:1px solid var(--line);margin-top:5px;padding-top:5px}#moreMenu .grp:not(:has(button:not([hidden]))){display:none} /* a group with nothing for this phone */
+#b-menu.lit::after{content:"";position:absolute;margin:-16px -18px 0 0;width:7px;height:7px;border-radius:50%;background:var(--act)}
+.glass #moreMenu{background:var(--thick);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.glass #moreMenu button{background:none;box-shadow:none}
+small.tech{font-weight:400;font-size:12px;color:var(--soft);margin-left:4px}
 #apps{width:min(600px,94vw)}.find{display:flex;gap:8px;margin:8px 0}.find input{flex:1;min-width:0}
 #appRows{height:min(52vh,420px);overflow:auto;border-block:1px solid var(--line)}
 .app{display:flex;gap:6px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line)}.app span{flex:1;min-width:0}.app b,.app small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app small{color:var(--soft);font-size:12px}.app button{padding:3px 11px;font-size:14px}
@@ -118,7 +129,7 @@ menu{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 0;padding:0}
 #settings menu{position:sticky;bottom:0;align-items:center;background:var(--pane);border-top:1px solid var(--line);margin:0 -24px;padding:12px 24px}#settings menu small{margin-right:auto;color:var(--soft)}
 #ai{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:4;display:flex;gap:12px;align-items:center;background:var(--act);color:var(--on);border-radius:9px;padding:6px 6px 6px 14px;white-space:nowrap}
 #ai button{padding:3px 12px;color:var(--ink)}
-#bar #b-mode{height:auto;width:auto;min-width:40px;margin-top:auto;padding:3px 4px;font-size:11px;font-weight:600;line-height:1.3;white-space:normal;border:1px solid var(--line)}#b-mode:not([hidden])+#fps{margin-top:6px}
+#bar #b-mode{height:auto;width:auto;min-width:40px;margin-top:auto;padding:3px 4px;font-size:10.5px;font-weight:600;letter-spacing:.05em;line-height:1.3;white-space:normal;border:0;background:none;color:var(--soft)}#bar #b-mode:hover{color:var(--ink);background:none;text-decoration:underline}#b-mode:not([hidden])+#fps{margin-top:6px}
 @media (max-height:880px){#bar #b-mode{grid-column:1/-1;margin-top:0}}
 select{border:1px solid var(--line);background:var(--ground);border-radius:7px;padding:6px 8px;max-width:270px}
 .row select{grid-column:span 2}
@@ -150,9 +161,8 @@ dialog .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}dialog .acts bu
 @media (prefers-color-scheme:dark){.glass #bar{background:rgba(255,255,255,.035)}}
 .glass #bar button{border-radius:9px}
 .glass #bar button[aria-pressed=true]{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 8px color-mix(in srgb,var(--act) 45%,transparent)}
-.glass #bar #b-mode{border-color:var(--line);background:var(--btn);border-radius:8px}
 .glass button:not(.quiet):not(.main){background:var(--btn);border-color:var(--line);box-shadow:inset 0 1px 0 var(--rim)}
-.glass #bar button:not(#b-mode),.glass #edge button,.glass #toast button.x{background:none;box-shadow:none}
+.glass #bar button,.glass #edge button,.glass #toast button.x{background:none;box-shadow:none}
 .glass button.main{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 2px 10px color-mix(in srgb,var(--act) 35%,transparent)}
 .glass dialog,.glass #toast,.glass #editor,.glass #ai,.glass #settings menu{-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8)}
 .glass dialog,.glass #toast,.glass #editor{background:var(--pane);border-color:var(--line);box-shadow:inset 0 1px 0 var(--rim),var(--lift)}
@@ -178,3 +188,21 @@ dialog .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}dialog .acts bu
 #fPreview{display:block;margin:8px auto;max-width:100%;background:repeating-conic-gradient(#8882 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:8px}
 label.file{display:inline-block;cursor:pointer;border:1px solid var(--line);background:var(--pane);border-radius:7px;padding:5px 12px;font-size:14px}label.file input{display:none}
 #fCheck.bad{color:#d33}#fWho{font-weight:400;color:var(--soft)}
+
+/* a dialog keeps its buttons in sight however tall it is */
+dialog form>menu{position:sticky;bottom:-22px;margin:20px -24px -22px;padding:12px 24px;background:var(--pane);border-top:1px solid var(--line);z-index:1}
+.glass dialog form>menu{background:var(--thick)}
+
+/* glass: darker small text, so it reads over any desktop; the mirrored name would read as noise on frosted grey */
+.glass{--soft:#3e4a49}
+@media (prefers-color-scheme:dark){.glass{--soft:#c0cccb}}
+.glass h1 i{display:none}.glass header p{margin-top:12px}
+
+/* a Mac window whose glass reaches the top: a strip for the window's buttons, held to move the window */
+#drag{display:none}
+.inset #drag{display:block;position:fixed;left:0;right:0;top:0;height:28px;-webkit-app-region:drag;z-index:2}
+.inset #live{padding-top:28px}.inset #toast{top:36px}
+.inset.mini #drag{display:none}.inset.mini #live{padding-top:0}
+
+/* the pictures just taken stay small beside a framed phone */
+.framed .shot img{max-width:76px;max-height:84px}

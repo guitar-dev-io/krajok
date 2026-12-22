@@ -8,7 +8,7 @@ const ai = require('./ai.js'), args = require('./args.js');
 const mac = process.platform === 'darwin', win32 = process.platform === 'win32';
 // glass: the desktop shows through the window, blurred by the system (vibrancy on a Mac, acrylic on Windows 11)
 const glassy = mac || (win32 && +require('os').release().split('.')[2] >= 22621), glassOn = () => glassy && settings.glass !== false;
-const SOLID = '#151a1b', glassOf = on => (!on ? {} : mac ? { vibrancy: 'under-window', visualEffectState: 'active' } : { backgroundMaterial: 'acrylic' });
+const TOP = 28, SOLID = '#151a1b', glassOf = on => (!on ? {} : mac ? { vibrancy: 'under-window', visualEffectState: 'active' } : { backgroundMaterial: 'acrylic' });
 function glass(win, on = glassOn()) {
   if (mac) win.setVibrancy(on ? 'under-window' : null, { animationDuration: 120 }); else if (glassy) win.setBackgroundMaterial(on ? 'acrylic' : 'none');
   win.setBackgroundColor(on ? '#00000000' : SOLID);
@@ -60,14 +60,14 @@ function createWindow(given = launch) {
   let n = 1;
   while ([...views].some(v => v.n === n)) n++;
   const last = BrowserWindow.getFocusedWindow()?.getBounds();
-  const bare = !!settings.borderless;
+  const bare = !!settings.borderless, inset = mac && !bare && glassOn(); // glass reaches the top of the window, under the window's buttons
   const win = new BrowserWindow({
     width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Krajok',
     ...(last ? { x: last.x + 40, y: last.y + 40 } : {}),
-    backgroundColor: glassOn() ? '#00000000' : SOLID, ...glassOf(glassOn()), autoHideMenuBar: true, frame: !bare,
+    backgroundColor: glassOn() ? '#00000000' : SOLID, ...glassOf(glassOn()), autoHideMenuBar: true, frame: !bare, ...(inset ? { titleBarStyle: 'hiddenInset' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  const v = { win, n, phone: null, live: false, launch: given, mouse: false, shape: '', side: 0, byUs: 0, mini: null, bare };
+  const v = { win, n, phone: null, live: false, launch: given, mouse: false, shape: '', side: 0, byUs: 0, mini: null, bare, inset };
   v.ready = new Promise(r => { v.isReady = r; });
   views.add(v);
   startCore(v);
@@ -223,7 +223,7 @@ hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the pict
   const b = win.getBounds(), area = screen.getDisplayMatching(b).workArea;
   let cw = 820, ch = 640;
   if (w && h) {
-    const f = win.getContentBounds(), dw = b.width - f.width, dh = b.height - f.height;
+    const f = win.getContentBounds(), dw = b.width - f.width, dh = b.height - f.height + (v.inset ? TOP : 0);
     const maxW = area.width * .92 - dw - side, maxH = area.height * .9 - dh;
     const r = room || { ax: 0, ay: 0, m: 0 }, k = Math.min((maxW - 2 * r.m) / (w * (1 + r.ax)), (maxH - 2 * r.m) / (h + r.ay * w), 1);
     cw = Math.round(w * k * (1 + r.ax) + 2 * r.m) + side + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + dh;
@@ -292,6 +292,7 @@ hv('mini', (v, on, w, h) => {
     if (win.isFullScreen()) win.setFullScreen(false);
     if (win.isMaximized()) win.unmaximize();
     v.mini = { back: win.getBounds() };
+    if (v.inset) win.setWindowButtonVisibility(false);
     win.setMinimumSize(120, 120);
     win.setAlwaysOnTop(true, 'floating');
     if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -300,6 +301,7 @@ hv('mini', (v, on, w, h) => {
     const { back } = v.mini;
     v.mini = null;
     win.setMinimumSize(300, 320);
+    if (v.inset) win.setWindowButtonVisibility(true);
     win.setAlwaysOnTop(!!settings.pinned);
     if (mac) win.setVisibleOnAllWorkspaces(false);
     put(v, back);
@@ -333,6 +335,7 @@ hv('minimize', ({ win }) => win.minimize());
 hv('close', ({ win }) => win.close());
 hv('bare', v => v.bare);
 hv('glassy', () => glassy);
+hv('inset', v => v.inset);
 
 app.on('second-instance', (_e, _argv, _dir, d) => { const l = d?.launch; createWindow(l && (l.mouse || l.keyboard || l.pointer || l.bad.length) ? l : launch); });
 app.whenReady().then(() => {

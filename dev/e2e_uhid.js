@@ -37,7 +37,7 @@ const KB = 1, MOUSE = 2, BTN = 11;
 
   mark(); await w.mouse.down(); await w.keyboard.down('Shift'); await wait(100); await w.keyboard.press('Escape'); await until(async () => !await held(), 'release'); await wait(200);
   assert.deepEqual(hid(MOUSE).at(-1), [0, 0, 0, 0, 0]); assert.deepEqual(hid(KB).at(-1), Array(8).fill(0)); assert(!hid(KB).some(r => r.slice(2).includes(0x29))); await w.mouse.up(); await w.keyboard.up('Shift'); ok('Esc gives the mouse back, lifts all, and does not reach Android');
-  mark(); await w.click('#b-back'); await wait(150); await w.click('#b-home'); await wait(150); await w.click('#b-apps'); await wait(150); await w.click('#b-up'); await wait(150); await w.click('#b-down'); await wait(200);
+  mark(); await w.click('#b-back'); await wait(150); await w.click('#b-home'); await wait(150); await w.click('#b-apps'); await wait(150); await w.click('#b-menu'); await w.click('#b-up'); await wait(150); await w.click('#b-menu'); await w.click('#b-down'); await wait(200);
   assert.deepEqual(hid(BTN), [[2], [0], [1], [0], [4], [0], [8], [0], [16], [0]]); assert.equal(since('key', 'exec').length, 0); ok('Back, Home, Recents and volume are HID keys, not injected');
   await wait(600); mark(); await w.focus('#screen'); await w.keyboard.press('Alt'); await until(held, 'capture by Alt'); await w.keyboard.press('Alt'); await until(async () => !await held(), 'release by Alt'); await w.keyboard.press('Meta'); await until(held, 'capture by Command'); await w.keyboard.press('Meta'); await until(async () => !await held(), 'release by Command'); assert.equal(hid(KB).length, 0); ok('Alt and Command toggle, and do not reach Android');
 

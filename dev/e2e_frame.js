@@ -85,6 +85,24 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
     await w.click('#b-rec'); await wait(1500); f = newest(t0, '.mp4') || newest(t0, '.webm'); assert(f && fs.statSync(f).size > 10000, 'no video'); ok(`a recording in the frame (${fs.statSync(f).size} bytes), ${fps} FPS on the screen`);
     assert.equal(await w.evaluate(() => krajok.screen.onPaint), null, 'nothing is drawn twice after it ends');
 
+    // the toolbar: one column, the rest in “More”
+    const bar = await w.locator('#bar').boundingBox(); assert(bar.width <= 56, 'one column: ' + bar.width);
+    assert(await w.isVisible('#b-shot') && await w.isHidden('#b-lock') && await w.isHidden('#moreMenu'));
+    await w.click('#b-menu'); await w.waitForSelector('#moreMenu:popover-open'); assert(await w.isVisible('#b-turn') && await w.isVisible('#b-gear') && await w.isHidden('#b-bt'));
+    await w.screenshot({ path: tmp + '/3.png' });
+    n = log().length; await w.keyboard.press('Escape'); await wait(200); assert(await w.isHidden('#moreMenu')); assert.equal(since('key').length, 0, 'Esc closes the menu and is not the phone\'s');
+    await w.click('#b-menu'); await w.click('#b-turn'); await wait(400); assert(await w.isHidden('#moreMenu')); assert.equal(await w.evaluate(() => krajok.screen.turn), 90);
+    await w.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+Shift+KeyO'); await wait(400); assert.equal(await w.evaluate(() => krajok.screen.turn), 180, 'its key as before');
+    await w.click('#b-menu'); await w.click('#b-turn'); await w.click('#b-menu'); await w.click('#b-turn'); await wait(300); assert.equal(await w.evaluate(() => krajok.screen.turn), 0);
+    ok('a toolbar of one column; the rest in More, with its keys, and Esc only closes it');
+    await w.click('#b-menu'); await w.click('#b-gear'); await w.waitForSelector('#settings[open]');
+    assert(await w.isHidden('#sIos') && await w.isVisible('#sDroid') && await w.isVisible('#sPointer') && await w.isHidden('#sPinned'));
+    await w.click('#sAll'); assert(await w.isVisible('#sIos')); await w.click('#settings menu .main');
+    ok('settings: only what is for an Android, the rest on request; always-on-top only in the window\'s settings');
+    await w.click('#b-out'); await w.waitForSelector('body.home'); await wait(300);
+    assert.deepEqual(await w.$$eval('footer button', b => b.map(x => x.id)), ['openPair', 'byAddress', 'openSettings', 'openDiag', 'newWindow']);
+    await w.screenshot({ path: tmp + '/4.png' }); ok('the home page: connecting first');
+
     assert.deepEqual(errs, []); ok('no errors in the window');
   } catch (e) { console.log('FAIL', e); await w.screenshot({ path: tmp + '/fail.png' }).catch(() => {}); process.exitCode = 1; }
   for (const f of made) if (f) fs.rmSync(f, { force: true });

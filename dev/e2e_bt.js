@@ -49,10 +49,10 @@ const near = (p, x, y, tol) => assert(Math.hypot(p[0] - x, p[1] - y) < tol, `${p
   n = play(true).n; await w.click('#b-type'); await w.fill('#typeText', 'Hi!'); await w.click('#typing button.main'); await wait(500); p = play(true, n); assert.deepEqual(p.ev.filter(e => e[3]).map(e => [e[1], e[3]]), [[2, 11], [0, 12], [2, 0x1e]]); ok('text');
   await w.click('#b-type'); await w.fill('#typeText', 'สวัสดี'); await w.click('#typing button.main'); await wait(300); assert((await w.textContent('#toast')).includes('เฉพาะตัวอักษรอังกฤษ')); ok('Thai text is refused with the way to type it');
   n = play(true).n; await w.click('#b-home'); await wait(300); assert.deepEqual(play(true, n).ev, [['consumer', 0x223], ['consumer', 0]]); ok('Home');
-  await w.click('#b-game'); await wait(100); assert((await w.textContent('#toast')).includes('Unsupported Feature')); ok('several fingers stay unsupported');
+  await w.click('#b-menu'); await w.click('#b-game'); await wait(100); assert((await w.textContent('#toast')).includes('Unsupported Feature')); ok('several fingers stay unsupported');
 
   // the same phone, now one that ignores absolute positions
-  await w.click('#b-bt'); await title('ควบคุมผ่าน Bluetooth อยู่'); await w.screenshot({ path: tmp + '/3.png' }); await btn('ปรับจุดชี้ใหม่'); await title('วงกลมจุดชี้อยู่กลางจอ'); await btn('ไม่อยู่กลางจอ');
+  await w.click('#b-menu'); await w.click('#b-bt'); await title('ควบคุมผ่าน Bluetooth อยู่'); await w.screenshot({ path: tmp + '/3.png' }); await btn('ปรับจุดชี้ใหม่'); await title('วงกลมจุดชี้อยู่กลางจอ'); await btn('ไม่อยู่กลางจอ');
   for (let i = 1; i <= 3; i++) {
     await w.waitForSelector('#bt p:has-text("คลิกบนภาพ")', { timeout: 20000 }); assert((await w.textContent('#bt h2')).includes(`${i} จาก 3`));
     p = play(false); if (i === 1) await w.screenshot({ path: tmp + '/4.png' });

@@ -36,12 +36,12 @@ const ok = t => console.log('ok  ' + t);
   await w.click('.shot .open'); await w.waitForSelector('#picture[open]'); await wait(200); assert.deepEqual(await w.evaluate(() => [viewImg.naturalWidth, viewImg.naturalHeight]), [750, 1334]); await w.screenshot({ path: tmp + '/shot2.png' });
   await drag('#viewImg'); await w.click('#viewCopy'); await wait(200); assert.deepEqual(await app.evaluate(async ({ clipboard, nativeImage }) => { const [i] = await clipboard.read(), b = await i.getType('image/png'); return nativeImage.createFromBuffer(Buffer.from(await b.arrayBuffer())).getSize(); }), { width: 750, height: 1334 }); assert.equal((await app.evaluate(() => globalThis.drags)).length, 2);
   await w.evaluate(() => host.drag('/etc/passwd', document.querySelector('.shot img').src)); await wait(100); assert.equal((await app.evaluate(() => globalThis.drags)).length, 2); await w.click('#picture button.main'); await w.click('.shot > button:last-child'); assert.equal(await w.locator('.shot').count(), 0); ok('preview, copy, and only its own files'); await w.click('#b-rec'); await wait(3000); await w.click('#b-rec'); await wait(1000); assert.equal(await w.locator('.shot.video').count(), 1); await w.screenshot({ path: tmp + '/shot3.png' }); ok('screenshot and recording');
-  await w.click('#b-list'); await w.waitForSelector('.app'); let a = await w.locator('.app').allTextContents(); assert.equal(a.length, 2); assert(a[0].includes('Notes X')); await w.screenshot({ path: tmp + '/3.png' });
+  await w.click('#b-menu'); await w.click('#b-list'); await w.waitForSelector('.app'); let a = await w.locator('.app').allTextContents(); assert.equal(a.length, 2); assert(a[0].includes('Notes X')); await w.screenshot({ path: tmp + '/3.png' });
   await w.click('.app:first-child button:last-child'); await w.click('.app:first-child button:last-child'); await wait(1500);
   assert.deepEqual(log().find(l => l[0] === 'uninstall'), ['uninstall', 'com.example.notes']); assert.equal(await w.locator('.app').count(), 1); ok('app list and uninstall, asked twice');
   await w.keyboard.press('Escape');
-  await w.click('#b-air'); await wait(4500); assert.equal(await w.evaluate(() => krajok.screen.codec), 1); { const f = +await w.textContent('#fps b'); assert(f > 50, f + ' FPS'); ok('AirPlay picture from one key frame, ' + f + ' FPS'); }
-  await w.click('#b-air'); await wait(1500); assert.equal(await w.evaluate(() => krajok.screen.codec), 3); ok('back to screenshots');
+  await w.click('#b-menu'); await w.click('#b-air'); await wait(4500); assert.equal(await w.evaluate(() => krajok.screen.codec), 1); { const f = +await w.textContent('#fps b'); assert(f > 50, f + ' FPS'); ok('AirPlay picture from one key frame, ' + f + ' FPS'); }
+  await w.click('#b-menu'); await w.click('#b-air'); await wait(1500); assert.equal(await w.evaluate(() => krajok.screen.codec), 3); ok('back to screenshots');
   // iOS 27 as the window drives it: capabilities on, the messages recorded
   const sent = await w.evaluate(async () => {
     const k = krajok, out = [], s = k.input.send, c = k.live.caps; Object.assign(c, { touch: true, keys: true }); k.input.send = m => out.push(m);

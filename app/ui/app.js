@@ -201,8 +201,8 @@ async function connect(req, name, quiet) {
 
 const isDroid = () => live?.os === 'android', osName = () => (isDroid() ? 'Android' : 'iOS');
 const root = document.documentElement.classList;
-/** The toolbar takes two columns in a low window, and none when it is hidden. */
-const sideOf = (w, h) => (root.contains('nobar') || root.contains('mini') ? 0 : w > h || Math.min(h, window.screen.availHeight * .9 - 30) <= 880 ? 92 : 54) + ($('bt').hidden ? 0 : 300);
+/** The toolbar's width: one column, and none when it is hidden. */
+const sideOf = () => (root.contains('nobar') || root.contains('mini') ? 0 : 54) + ($('bt').hidden ? 0 : 300);
 
 // ---- when a connection drops: wait for the phone, and go on ----
 
@@ -872,6 +872,7 @@ const I = {
   rec: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/>', game: '<path d="M6 6h8a4.5 4.5 0 0 1 4.4 5.300l-.4 2.200a2 2 0 0 1-3.5.9L13 12.500H7l-1.5 1.900a2 2 0 0 1-3.5-.9l-.4-2.200A4.5 4.5 0 0 1 6 6zM6.5 8v3M5 9.500h3M13.5 9.500h.01"/>',
   edit: '<path d="m4 16 .8-3.500L13 4.300a1.6 1.6 0 0 1 2.3 0l.4.4a1.6 1.6 0 0 1 0 2.300L7.5 15.200z"/>', air: '<path d="M5 14.500H4A1.5 1.5 0 0 1 2.5 13V5.500A1.5 1.5 0 0 1 4 4h12a1.5 1.5 0 0 1 1.5 1.500V13a1.5 1.5 0 0 1-1.5 1.500h-1M10 11.500l4 5H6z"/>',
   gear: '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.500v2.200M10 15.300v2.200M2.500 10h2.200M15.300 10h2.200M4.700 4.700l1.550 1.550M13.750 13.750l1.550 1.550M15.300 4.700l-1.550 1.550M6.250 13.750 4.700 15.300"/><circle cx="10" cy="10" r="5.2"/>',
+  menu: '<circle cx="4.500" cy="10" r="1.300" fill="currentColor"/><circle cx="10" cy="10" r="1.300" fill="currentColor"/><circle cx="15.500" cy="10" r="1.300" fill="currentColor"/>',
   full: '<path d="M3 7.500V3h4.500M12.5 3H17v4.500M17 12.500V17h-4.500M7.5 17H3v-4.5"/>', out: '<path d="M12 6V4.500A1.5 1.5 0 0 0 10.5 3h-6A1.5 1.5 0 0 0 3 4.500v11A1.5 1.5 0 0 0 4.5 17h6a1.5 1.5 0 0 0 1.5-1.500V14M8 10h9.500M15 7.500l2.5 2.5-2.5 2.5"/>',
 };
 const btn = name => () => call('button', { name }).catch(e => toast(e.message + (e.code === 'nobutton' && ['back', 'home', 'switcher'].includes(name) ? ' จับเมาส์แล้วใช้แถบนำทางหรือลากจากขอบจอของ Android แทน' : '')));
@@ -886,22 +887,52 @@ const bar = [
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
 ].map(b => b && ({ id: b[0], label: b[1], run: b[2], code: b[3], need: b[4] }));
 function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run(); }
-for (const b of bar) {
-  if (!b) { $('bar').append(el('hr')); continue; }
-  const key = b.code ? ` (${mac ? '⌘⇧' : 'Ctrl+Shift+'}${b.code.slice(3)})` : '';
-  const x = el('button', { id: 'b-' + b.id, title: b.label + key, onclick: () => { use(b); if (!document.querySelector('dialog[open]')) $('screen').focus(); } });
-  x.setAttribute('aria-label', b.label);
-  x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[b.id]}</svg>`;
-  if (b.id === 'rec') x.className = 'rec';
+// What is used all the time stays in the bar; the rest is one click away in “More”, with its keys as before.
+const MAIN = ['back', 'home', 'apps', 0, 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
+const MENU = [['lock', 'up', 'down', 'sound', 'turn'], ['list', 'game', 'edit'], ['bt', 'air'], ['more', 'full', 'gear']];
+const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
+const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
+const after = () => { if (!document.querySelector('dialog[open]')) $('screen').focus(); };
+for (const id of MAIN) {
+  if (!id) { $('bar').append(el('hr')); continue; }
+  if (id === 'menu') {
+    const x = el('button', { id: 'b-menu', title: 'เพิ่มเติม', onclick: () => $('moreMenu').togglePopover() });
+    x.setAttribute('aria-label', 'เพิ่มเติม'); x.setAttribute('aria-haspopup', 'menu'); x.innerHTML = svg('menu');
+    $('bar').append(x); continue;
+  }
+  const b = bar.find(x => x?.id === id), x = el('button', { id: 'b-' + id, title: b.label + (b.code ? ` (${keyOf(b)})` : ''), onclick: () => { use(b); after(); } });
+  x.setAttribute('aria-label', b.label); x.innerHTML = svg(id);
+  if (id === 'rec') x.className = 'rec';
   $('bar').append(x);
 }
+MENU.forEach(group => {
+  const box = el('div', { className: 'grp', role: 'group' });
+  $('moreMenu').append(box);
+  for (const id of group) {
+    const b = bar.find(x => x?.id === id), x = el('button', { id: 'b-' + id, type: 'button', role: 'menuitem', onclick: () => { $('moreMenu').hidePopover(); use(b); after(); } });
+    x.innerHTML = svg(id); x.append(el('span', { textContent: b.label }), el('kbd', { textContent: keyOf(b) }));
+    box.append(x);
+  }
+});
+$('moreMenu').addEventListener('toggle', e => {
+  const open = e.newState === 'open', m = $('moreMenu'), r = $('b-menu').getBoundingClientRect();
+  $('b-menu').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  input.release(); // nothing stays pressed while the menu has the keys
+  const right = innerWidth - r.left + 6;
+  Object.assign(m.style, { right: right + 'px', top: Math.max(6, Math.min(r.top - 8, innerHeight - m.offsetHeight - 6)) + 'px' });
+});
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 $('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
+if (await host.inset()) root.add('inset'); // the page draws the strip that holds the window's buttons
 if (await host.bare()) { // a window without a frame has no buttons of its own
   root.add('bare');
   for (const to of [$('bar'), $('edge')]) to.append(icon('min', 'ย่อหน้าต่าง', () => host.minimize()), icon('close', 'ปิดหน้าต่าง', () => host.close()));
 }
-function press(id, on) { $('b-' + id)?.setAttribute('aria-pressed', String(on)); }
+function press(id, on) {
+  $('b-' + id)?.setAttribute('aria-pressed', String(on));
+  $('b-menu')?.classList.toggle('lit', !!$('moreMenu').querySelector('[aria-pressed=true]')); // something in the menu is on
+}
 setInterval(() => {
   const n = screen.shown; screen.shown = 0;
   if (!live) return;
@@ -1010,8 +1041,13 @@ const put = (k, v) => { if (set[k] !== v) host.set(k, set[k] = v); };
 async function openSettings() {
   if (document.querySelector('dialog[open]')) return;
   input.uncapture();
+  // with a phone open, only what is for its kind; the rest is one click away
+  const only = live ? (isDroid() ? ['sIos'] : ['sDroid', 'sPointer']) : [];
+  for (const id of ['sIos', 'sDroid', 'sPointer']) $(id).hidden = only.includes(id);
+  $('sOthers').hidden = !only.length;
+  $('sAll').onclick = () => { for (const id of only) $(id).hidden = false; $('sOthers').hidden = true; };
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sPinned').checked = !!set.pinned; $('sAgain').checked = !!set.reconnect; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);
@@ -1058,7 +1094,6 @@ $('ptCal').onclick = () => { $('settings').close(); recalibrate(); };
 const speedSays = () => { $('oScroll').textContent = `${+$('sScroll').value}×`; }, sourceSays = () => { $('uxRow').hidden = document.querySelector('[name=source]:checked').value !== 'air'; };
 $('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
-$('sPinned').onchange = e => put('pinned', e.target.checked);
 $('sAgain').onchange = e => put('reconnect', e.target.checked);
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };

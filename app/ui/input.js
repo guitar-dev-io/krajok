@@ -171,7 +171,7 @@ export class Input {
   key(e, down) {
     const cmd = this.opt.mac ? e.metaKey : e.ctrlKey;
     if (down && cmd && e.shiftKey && this.opt.shortcut(e.code)) { e.preventDefault(); this.releaseKeys(); return; }
-    if (!this.on || this.editing || this.typing(e.target) || document.querySelector('dialog[open]')) return;
+    if (!this.on || this.editing || this.typing(e.target) || document.querySelector('dialog[open],:popover-open')) return;
     if (this.opt.mac && cmd && ['KeyQ', 'KeyH', 'KeyM'].includes(e.code)) return;
     if (!this.opt.mac && e.altKey && e.code === 'F4') return;
     const uhid = this.opt.uhid();
