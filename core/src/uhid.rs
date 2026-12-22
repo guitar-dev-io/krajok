@@ -1,7 +1,7 @@
 //! A mouse and a keyboard that Android's own kernel makes (UHID), so that input needs no permission to
 //! inject events. scrcpy's server opens the devices; the reports come from here.
 //!
-//! The messages, ids and the maps of the mouse and the keyboard are those of scrcpy 5.1, the version of the
+//! The messages, ids and the maps of the mouse and the keyboard are those of scrcpy 5.2, the version of the
 //! server that Krajok carries: app/src/control_msg.c, app/src/hid/hid_mouse.c and hid_keyboard.c.
 //! The third device, for Back, Home and the like, is Krajok's own, and so is the touch screen that can stand in
 //! for the mouse. That one is experimental: it is used only on a phone that says it took it for a touch screen.
@@ -164,6 +164,11 @@ pub struct View {
     pub wide: bool,
 }
 impl View {
+    /// A picture that covers the whole panel, as Kajok Companion sends it: `turn` in quarters, as the phone is held.
+    pub fn whole(turn: u8, wide: bool) -> Self {
+        Self { turn: turn & 3, part: [0.0, 0.0, 1.0, 1.0], wide }
+    }
+
     /// From the line of `dumpsys input` about the phone's own screen (DisplayViewport.h). A phone that folds has two.
     fn of(dump: &str) -> Option<Self> {
         let all: Vec<&str> = dump.lines().filter(|l| l.contains("Viewport INTERNAL:")).collect();
@@ -315,7 +320,7 @@ impl Uhid {
 /// Modifiers, key.
 pub type Chord = (u8, u8);
 /// What stands in for a button on Android 14 and later (PhoneWindowManager.java: Meta with Enter, Backspace or Tab).
-fn chord(name: &str) -> Option<Chord> {
+pub(crate) fn chord(name: &str) -> Option<Chord> {
     match name { "home" => Some((8, 0x28)), "back" => Some((8, 0x2a)), "switcher" => Some((8, 0x2b)), "paste" => Some((1, 0x19)), _ => None }
 }
 

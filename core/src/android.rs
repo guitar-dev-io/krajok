@@ -8,11 +8,31 @@ use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex, atomic::{AtomicBool, AtomicU32, Ordering::SeqCst}}, time::{Duration, Instant}};
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{Notify, mpsc, oneshot}, task::JoinHandle, time::{sleep, timeout}};
 
-mod pad;
+pub(crate) mod pad;
 
 const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
-pub const VERSION: &str = "5.1"; // the server refuses any other
+pub const VERSION: &str = "5.2"; // the server refuses any other
 const PATH: &str = "/data/local/tmp/krajok-server.jar";
+/// App Mode: a display of its own, as large as the phone's (within max_size), without the phone's bars and home screen;
+/// what is on it ends with it, and the app goes on running.
+/// It takes the shape of its window (flex_display, RESIZE_DISPLAY), and Android's keyboard shows on it, not on the phone's own screen.
+/// `dpi`: the phone's own, as much smaller as the display is than its screen, so the app has the room it has on the phone
+/// (with a size alone the server takes 160, and everything is small).
+fn app_display(size: Option<(u32, u32)>, dpi: u32) -> String {
+    let size = size.map(|(w, h)| if dpi > 0 { format!("{w}x{h}/{dpi}") } else { format!("{w}x{h}") }).unwrap_or_default();
+    format!(" new_display={size} vd_system_decorations=false vd_destroy_content=true flex_display=true display_ime_policy=local")
+}
+/// A flex display is the picture: each side is cut to max_size, not made smaller. So it is the phone's shape made to fit, upright
+/// (without a size it starts as the server's own 1280×960), and what the window asks for is kept within it the same way.
+fn fit_display(w: u32, h: u32, max: u32) -> Option<(u32, u32)> {
+    if w == 0 || h == 0 { return None }
+    let k = (max as f64 / w.max(h) as f64).min(1.0);
+    let side = |v: u32| (((v as f64 * k) as u32).max(240) + 4) & !7;
+    Some((side(w), side(h)))
+}
+
+/// Not yet known: the server tells the number of the display when it starts the app on it.
+const NO_DISPLAY: u32 = u32::MAX;
 /// Marks an Android phone among the ids that the window uses.
 pub const PREFIX: &str = "adb:";
 
@@ -40,23 +60,81 @@ pub struct Want {
     pub audio: bool,
     /// the phone tells when something is copied
     pub clip: bool,
+    /// the sound plays on the phone too (audio_dup, Android 13 and later): what apps let be captured
+    pub dup: bool,
+    /// the picture keeps one orientation when the phone turns (capture_orientation): 0 turns with it, 1 as it was at the start,
+    /// 2 to 5 upright, 90°, 180° and 270°
+    pub lock: u8,
+}
+
+const LOCKS: [&str; 6] = ["", "@", "@0", "@90", "@180", "@270"];
+
+/// What the phone does with its screen and power while Kajok shows it: scrcpy's own options, which its server
+/// puts back as they were when it ends. The default is what Kajok always did: awake while charging, the screen turned on.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Power {
+    /// stays on while charging (stay_on_while_plugged_in)
+    pub awake: bool,
+    /// stays on without charging too: the server tells Android now and then that it is in use
+    pub active: bool,
+    /// the screen is turned on at the start
+    pub wake: bool,
+    /// seconds until the screen goes off, while this lasts; 0 leaves the phone's own
+    pub timeout: u32,
+    /// the phone's own screen dark from the start; the picture and the input go on
+    pub dark: bool,
+    /// the phone goes to sleep when this ends: the window asks for it only for the last one of the phone
+    pub sleep: bool,
+    /// the phone shows where it is touched (show_touches), for those who watch
+    pub touches: bool,
+}
+
+impl Default for Power {
+    fn default() -> Self { Self { awake: true, active: false, wake: true, timeout: 0, dark: false, sleep: false, touches: false } }
+}
+
+impl Power {
+    /// After the stream's own arguments: the server takes the last of each, so nothing is added for the default.
+    fn args(&self) -> String {
+        let mut s = String::new();
+        if !self.awake { s += " stay_awake=false" }
+        if self.active { s += " keep_active=true" }
+        if !self.wake { s += " power_on=false" }
+        if self.timeout > 0 { s += &format!(" screen_off_timeout={}", self.timeout.min(86_400) as u64 * 1000) }
+        if self.touches { s += " show_touches=true" }
+        s
+    }
+}
+
+/// The answer to `settings get` of stay_on_while_plugged_in, then screen_off_timeout, against what was asked.
+fn settled(p: &Power, r: &str) -> bool {
+    let l: Vec<&str> = r.lines().map(str::trim).collect();
+    (!p.awake || l.first().is_some_and(|v| !v.is_empty() && *v != "0")) && (p.timeout == 0 || l.get(1) == Some(&(p.timeout.min(86_400) as u64 * 1000).to_string().as_str()))
+        && (!p.touches || l.get(2) == Some(&"1"))
 }
 
 impl Want {
     /// `screen` is the phone's own size; 0 where it did not tell.
-    fn args(&self, scid: u32, (a, b): (u32, u32)) -> String {
+    /// The longest side of the picture. scrcpy limits the long side, and never makes the picture larger than the screen.
+    fn max_side(&self, (a, b): (u32, u32)) -> u32 {
         let (short, long) = (a.min(b), a.max(b));
-        // scrcpy limits the long side, and never makes the picture larger than the screen
-        let max = match self.size {
+        match self.size {
             0 => 1920,
             s if short > 0 => (s.clamp(240, 4320) * long / short + 7) & !7,
             s => s.clamp(240, 4320) * 16 / 9,
-        };
+        }
+    }
+
+    fn args(&self, scid: u32, screen: (u32, u32)) -> String {
+        let max = self.max_side(screen);
         let fps = if self.fps == 0 { 120 } else { self.fps.clamp(1, 240) };
         let rate = if self.mbps.is_finite() && self.mbps > 0.0 { (self.mbps.clamp(0.5, 100.0) * 1e6) as u32 } else { 16_000_000 };
         format!("scid={scid:08x} log_level=info tunnel_forward=true audio={}{} video_codec={} max_size={max} max_fps={fps} \
             video_bit_rate={rate} stay_awake=true clipboard_autosync={}", self.audio, if self.audio { " audio_codec=opus" } else { "" },
             if self.hevc { "h265" } else { "h264" }, self.clip)
+            + if self.audio && self.dup { " audio_source=playback audio_dup=true" } else { "" }
+            + &LOCKS.get(self.lock as usize).filter(|l| !l.is_empty()).map(|l| format!(" capture_orientation={l}")).unwrap_or_default()
     }
 
     /// What to try, best first: the last one is what every phone took before.
@@ -76,10 +154,12 @@ struct About {
     version: String,
     sdk: u32,
     screen: (u32, u32),
+    /// dots per inch of the screen as it is set (wm density); 0 where it did not tell
+    density: u32,
     uhid: bool,
 }
 
-const ABOUT: &str = "getprop ro.build.version.release; getprop ro.build.version.sdk; wm size; [ -w /dev/uhid ] && echo uhid";
+const ABOUT: &str = "getprop ro.build.version.release; getprop ro.build.version.sdk; wm size; wm density; [ -w /dev/uhid ] && echo uhid";
 
 fn about(s: &str) -> About {
     let l: Vec<&str> = s.lines().map(str::trim).collect();
@@ -88,7 +168,8 @@ fn about(s: &str) -> About {
         let (w, h) = l.strip_prefix("Override size:").or_else(|| l.strip_prefix("Physical size:"))?.trim().split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
     }).unwrap_or_default();
-    About { name: String::new(), version: l.first().copied().unwrap_or_default().into(), sdk: l.get(1).and_then(|v| v.parse().ok()).unwrap_or(0), screen, uhid: l.contains(&"uhid") }
+    let density = l.iter().rev().find_map(|l| l.strip_prefix("Override density:").or_else(|| l.strip_prefix("Physical density:"))?.trim().parse().ok()).unwrap_or(0);
+    About { name: String::new(), version: l.first().copied().unwrap_or_default().into(), sdk: l.get(1).and_then(|v| v.parse().ok()).unwrap_or(0), screen, density, uhid: l.contains(&"uhid") }
 }
 
 // ---- finding phones ----
@@ -231,6 +312,14 @@ pub struct Droid {
     mode: Mutex<Input>,
     turn: tokio::sync::Mutex<()>, // one change of the mode at a time
     pads: Mutex<HashSet<u8>>,
+    /// App Mode: the app that has a display of its own on the phone, shown in a window of its own
+    window_app: Option<String>,
+    /// the phone's screen dark, and whether it goes to sleep at the end
+    dark: AtomicBool,
+    sleep: AtomicBool,
+    power: Power,
+    /// App Mode: the number of the app's display on the phone
+    shown: Arc<AtomicU32>,
     /// the first is the server's own: it ends last
     tasks: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -259,12 +348,12 @@ struct Input {
 #[derive(Default)]
 struct Turned { n: AtomicU32, news: Notify, unfit: Notify /* the touch screen was not taken for one */ }
 
-struct Steer { tx: mpsc::UnboundedSender<Cmd>, task: JoinHandle<()> }
+pub(crate) struct Steer { pub tx: mpsc::UnboundedSender<Cmd>, pub task: JoinHandle<()> }
 impl Drop for Steer {
     fn drop(&mut self) { self.task.abort() }
 }
 /// Takes the reports of a mouse that is led to the UHID mouse.
-struct Wire(mpsc::UnboundedSender<Vec<u8>>);
+pub(crate) struct Wire(pub mpsc::UnboundedSender<Vec<u8>>);
 impl Out for Wire {
     // Android's slowest pointer speed makes 0.3 px of a count: this is far enough also for the largest screens
     const SLAM: (u32, Duration, Duration) = (32, Duration::from_millis(6), Duration::from_millis(200));
@@ -292,20 +381,20 @@ impl Input {
 
 /// How the stream is doing, for the window and for noticing one that has stopped.
 #[derive(Default)]
-struct Flow {
-    frames: u32,
-    bytes: usize,
-    last: Option<Instant>,
-    lag: Lag,
+pub(crate) struct Flow {
+    pub frames: u32,
+    pub bytes: usize,
+    pub last: Option<Instant>,
+    pub lag: Lag,
 }
 
 /// How far pictures are behind the best that this connection has done, in ms. A connection that is too slow
 /// for the stream lets them queue up, and this grows.
 #[derive(Default)]
-struct Lag { last: u32, at: i64, best: Option<i64>, now: i64 }
+pub(crate) struct Lag { last: u32, at: i64, best: Option<i64>, pub now: i64 }
 impl Lag {
     /// `pts` is the phone's clock in µs, cut to 32 bits; `here` is this computer's.
-    fn add(&mut self, pts: u32, here: i64) {
+    pub fn add(&mut self, pts: u32, here: i64) {
         self.at += if self.best.is_none() { 0 } else { pts.wrapping_sub(self.last) as i32 as i64 };
         self.last = pts;
         let d = here - self.at;
@@ -328,7 +417,8 @@ impl Drop for Guard {
 }
 
 impl Droid {
-    pub async fn open(hub: &Arc<Hub>, serial: &str, want: Want, input: InputWant) -> Result<Arc<Self>> {
+    /// `app`: App Mode, the package to start on a display of its own, which is what the picture shows.
+    pub async fn open(hub: &Arc<Hub>, serial: &str, want: Want, input: InputWant, app: Option<String>, power: Power) -> Result<Arc<Self>> {
         hub.stage("กำลังเตรียม Android");
         if !adb::start().await { return Err(problem("noadb", "ไม่พบ adb")) }
         // a phone on Wi-Fi that went out of reach has to be called again
@@ -338,14 +428,40 @@ impl Droid {
         }
         let mut about = about(&adb::quick(serial, ABOUT, 8).await?);
         about.name = name_of(serial).await.map(|n| n.0).unwrap_or_default();
+        if let Some(a) = &app {
+            package(a)?;
+            if about.sdk < 29 { return Err(problem("noappwindow", format!("Android {} เปิดแอปเป็นหน้าต่างแยกไม่ได้ ต้องเป็น Android 10 ขึ้นไป", about.version))) }
+        }
+        // the sound of the phone is not one app's own: a window of an app does not play it
+        let want = if app.is_some() { Want { audio: false, ..want } } else { want };
         timeout(Duration::from_secs(20), adb::push(serial, PATH, SERVER)).await.map_err(|_| err("คัดลอกไฟล์ไปที่ Android ไม่ทัน"))??;
         let mut tries = want.tries().into_iter().peekable();
         while let Some(w) = tries.next() {
             hub.stage("กำลังเปิดภาพหน้าจอ");
-            match Self::stream(hub, serial, w, &about).await {
+            match Self::stream(hub, serial, w, &about, app.clone(), power).await {
                 Ok((s, denied)) => {
                     let d = Arc::new(s);
                     d.set_input(input).await;
+                    d.sleep.store(power.sleep, SeqCst);
+                    if power.dark { let _ = d.screen(false); }
+                    if let Some(a) = &d.window_app {
+                        d.app("launch", a).await?; // on its own display: the server starts it there
+                        // the app can end on it (Back on its first page, or it stops): the window offers to start it again
+                        let me = Arc::downgrade(&d);
+                        d.tasks.lock().unwrap().push(tokio::spawn(async move {
+                            let mut was = true;
+                            loop {
+                                sleep(Duration::from_secs(3)).await;
+                                let Some(d) = me.upgrade() else { return };
+                                let n = d.shown.load(SeqCst);
+                                if n == NO_DISPLAY { continue }
+                                let Some(r) = d.dump(&format!("dumpsys activity activities | grep -A1 '^Display #{n} '")).await else { continue };
+                                if r.trim().is_empty() { continue } // not listed (yet): nothing to be learned
+                                let has = has_task(&r);
+                                if has != was { was = has; d.hub.event("app", json!({ "open": has })) }
+                            }
+                        }));
+                    }
                     let me = Arc::downgrade(&d);
                     d.tasks.lock().unwrap().push(tokio::spawn(async move {
                         denied.notified().await;
@@ -380,13 +496,18 @@ impl Droid {
         Err(err("เปิดภาพจาก Android ไม่ได้"))
     }
 
-    async fn stream(hub: &Arc<Hub>, serial: &str, want: Want, about: &About) -> Result<(Self, Arc<Notify>)> {
+    async fn stream(hub: &Arc<Hub>, serial: &str, want: Want, about: &About, window_app: Option<String>, power: Power) -> Result<(Self, Arc<Notify>)> {
         let scid = uuid::Uuid::new_v4().as_u128() as u32 & 0x7fff_ffff;
-        let cmd = server(&want.args(scid, about.screen));
+        let cmd = server(&(want.args(scid, about.screen) + &power.args() + &if window_app.is_some() {
+            let short = about.screen.0.min(about.screen.1);
+            let fit = fit_display(short, about.screen.0.max(about.screen.1), want.max_side(about.screen));
+            app_display(fit, fit.map_or(0, |(w, _)| (about.density as u64 * w as u64 / short.max(1) as u64) as u32))
+        } else { String::new() }));
         let out = adb::open(serial, &format!("exec:{cmd} 2>&1")).await?;
         let last = Arc::new(Mutex::new(String::new()));
         let denied = Arc::new(Notify::new());
-        let mut g = Guard(vec![tokio::spawn(log(hub.clone(), out, last.clone(), denied.clone()))]);
+        let shown = Arc::new(AtomicU32::new(NO_DISPLAY));
+        let mut g = Guard(vec![tokio::spawn(log(hub.clone(), out, last.clone(), denied.clone(), shown.clone()))]);
         let name = format!("localabstract:scrcpy_{scid:08x}");
         // it takes a moment until the server listens; a byte comes when it does
         let start = Instant::now();
@@ -460,7 +581,7 @@ impl Droid {
         g.0.push(tokio::spawn(watch(hub.clone(), serial.to_owned(), flow, lost)));
         Ok((Self {
             serial: serial.into(), about: about.clone(), want, size, turned, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(),
-            hub: hub.clone(), mode: Mutex::default(), turn: Default::default(), pads: Mutex::default(), tasks: Mutex::new(std::mem::take(&mut g.0)),
+            hub: hub.clone(), mode: Mutex::default(), turn: Default::default(), pads: Mutex::default(), window_app, power, shown, dark: AtomicBool::new(false), sleep: AtomicBool::new(false), tasks: Mutex::new(std::mem::take(&mut g.0)),
         }, denied))
     }
 
@@ -486,7 +607,8 @@ impl Droid {
     }
 
     async fn apply(self: &Arc<Self>) -> Value {
-        let (mouse, mut keyboard, direct, fresh) = { let m = self.mode.lock().unwrap(); let (a, b) = m.want.uhid(m.denied); (a, b, m.want.pointer == Pointer::Direct, !m.uhid.any()) };
+        // UHID goes to the screen that Android has in front, not to an app's own display: there, only what the server injects
+        let (mouse, mut keyboard, direct, fresh) = { let m = self.mode.lock().unwrap(); let (a, b) = if self.window_app.is_some() { (false, false) } else { m.want.uhid(m.denied) }; (a, b, m.want.pointer == Pointer::Direct, !m.uhid.any()) };
         // a touch screen first; on a phone that did not take it for one, a mouse that is led
         let mut pointer = mouse.then(|| if direct && self.mode.lock().unwrap().screen != Some(false) { Kind::Touch } else { Kind::Mouse });
         let mut blocked = false;
@@ -651,10 +773,15 @@ impl Droid {
     }
 
     pub fn describe(&self) -> Value {
+        let own = self.window_app.is_some();
         json!({ "mode": "android", "os": "android", "ios": self.about.version, "name": self.about.name, "udid": format!("{PREFIX}{}", self.serial), "stream": self.want, "screen": self.about.screen,
-            "input": self.mode.lock().unwrap().describe(), "caps": {
-            "stream": true, "touch": true, "multi": true, "keys": true, "buttons": true, "back": true, "clipboard": true, "launch": true,
-            "quality": true, "audio": self.about.sdk >= 30, "pad": self.about.uhid, "clip": true } })
+            "input": self.mode.lock().unwrap().describe(), "app": self.window_app, "dark": self.dark.load(SeqCst), "caps": {
+            // the screen and power through scrcpy's server: its options at the start, and SET_DISPLAY_POWER
+            "power": true, "resize": own,
+            "stream": true, "touch": true, "multi": true, "keys": true, "buttons": !own, "back": true, "clipboard": true, "launch": !own,
+            "quality": true, "audio": self.about.sdk >= 30 && !own, "dup": self.about.sdk >= 33 && !own, "lock": true, "pad": self.about.uhid && !own, "clip": true,
+            // App Mode: Android 10 and later make a display for one app (scrcpy's new_display)
+            "window": self.about.sdk >= 29 && !own } })
     }
 
     /// How long the phone takes to answer, in ms.
@@ -668,8 +795,45 @@ impl Droid {
         self.ctl.send(b).map_err(|_| err("ช่องทางควบคุม Android ปิดไปแล้ว"))
     }
 
+    /// The phone's own screen on or off; the picture goes on. The server turns it on again when it ends, also when Kajok does not end well.
+    pub fn screen(&self, on: bool) -> Result<()> {
+        self.send(vec![10, on as u8])?;
+        self.dark.store(!on, SeqCst);
+        Ok(())
+    }
+
+    /// App Mode: the app's display takes this size, in the picture's pixels; the app lays itself out anew.
+    pub fn resize(&self, w: u32, h: u32) -> Result<()> {
+        if self.window_app.is_none() { return Err(crate::hub::unsupported("เปลี่ยนขนาดจอของแอป")) }
+        let Some((w, h)) = fit_display(w.min(4096), h.min(4096), self.want.max_side(self.about.screen)) else { return Err(err("ขนาดไม่ถูกต้อง")) };
+        let (w, h) = (w as u16, h as u16);
+        self.send([vec![21], w.to_be_bytes().to_vec(), h.to_be_bytes().to_vec()].concat())
+    }
+
+    /// `wake`: the screen on (KEYCODE_WAKEUP, which never turns it off; a lock screen stays). `sleep`: whether it goes to sleep at the end.
+    /// `check`: whether the phone's settings are still as this one's server made them: another one that ended may have put them back.
+    pub async fn power(&self, what: &str, on: bool) -> Result<Value> {
+        match what {
+            "check" => {
+                let r = self.dump("settings get global stay_on_while_plugged_in; settings get system screen_off_timeout; settings get system show_touches").await.unwrap_or_default();
+                return Ok(json!({ "settled": settled(&self.power, &r) }));
+            }
+            "screen" => self.screen(on)?,
+            "wake" => { self.send(key(0, 224, 0, 0))?; self.send(key(1, 224, 0, 0))?; }
+            "sleep" => self.sleep.store(on, SeqCst),
+            _ => return Err(err(format!("unknown power {what}"))),
+        }
+        Ok(json!({ "dark": self.dark.load(SeqCst), "sleep": self.sleep.load(SeqCst) }))
+    }
+
     pub async fn close(&self) {
         self.release();
+        if self.sleep.load(SeqCst) {
+            // its own screen first, which the server would turn on after the sleep; then KEYCODE_SLEEP, which never wakes it
+            if self.dark.load(SeqCst) { let _ = self.send(vec![10, 1]); }
+            let _ = self.send(key(0, 223, 0, 0));
+            let _ = self.send(key(1, 223, 0, 0));
+        }
         let pads: Vec<_> = self.pads.lock().unwrap().iter().copied().collect();
         for n in pads { let _ = self.pad(n, false, 0, &[]); }
         {
@@ -915,7 +1079,7 @@ mod notice_tests {
 }
 
 /// What the server says. The last complaint explains a connection that fails.
-async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>, denied: Arc<Notify>) {
+async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>, denied: Arc<Notify>, shown: Arc<AtomicU32>) {
     let mut l = BufReader::new(s).lines();
     let mut told = false;
     while let Ok(Some(s)) = l.next_line().await {
@@ -924,9 +1088,19 @@ async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>, denied: Arc<
             told = true;
             denied.notify_one();
         }
+        if let Some(n) = display_of(&s) { shown.store(n, SeqCst) }
         if s.contains("ERROR") || s.contains("Exception") { *last.lock().unwrap() = s }
     }
 }
+
+/// `Starting app "…" [package] on display 229...`, as the server says it.
+fn display_of(s: &str) -> Option<u32> {
+    if !s.contains("Starting app") { return None }
+    s.rsplit_once("on display ")?.1.trim_end_matches('.').trim().parse().ok()
+}
+
+/// The lines of `dumpsys activity activities` after a display's own: whether an app is on it.
+fn has_task(r: &str) -> bool { r.lines().nth(1).is_some_and(|l| l.trim_start().starts_with("* Task")) }
 
 /// Tells the window each second how the stream does. A phone that went out of Wi-Fi leaves its socket open for many
 /// minutes with a picture that stands still: one that also does not answer is gone.
@@ -1089,6 +1263,31 @@ mod tests {
     }
 
     #[test]
+    fn app_display_as_the_server_tells_it() {
+        assert_eq!(display_of("[server] INFO: Starting app \"Settings\" [com.android.settings] on display 229..."), Some(229));
+        assert_eq!(display_of("[server] INFO: Device: [Xiaomi]"), None);
+        assert!(has_task("Display #229 (activities from top to bottom):\n  * Task{ac63b41 #28673 type=standard"));
+        assert!(!has_task("Display #229 (activities from top to bottom):\nDisplay #0 (activities from top to bottom):"));
+        assert_eq!(app_display(fit_display(1200, 2608, 1920), 352), " new_display=880x1920/352 vd_system_decorations=false vd_destroy_content=true flex_display=true display_ime_policy=local");
+        assert!(app_display(fit_display(0, 0, 1920), 0).starts_with(" new_display= "));
+        assert!(app_display(Some((880, 1920)), 0).starts_with(" new_display=880x1920 "));
+        assert_eq!(fit_display(2560, 1920, 1920), Some((1920, 1440)));
+        assert_eq!(fit_display(1000, 600, 1920), Some((1000, 600)), "within it: as asked");
+    }
+
+    #[test]
+    fn power_as_scrcpy_reads_it() {
+        assert_eq!(Power::default().args(), "", "nothing more for what Kajok always did");
+        assert_eq!(Power { awake: false, active: true, wake: false, timeout: 300, dark: true, sleep: true, touches: true }.args(),
+            " stay_awake=false keep_active=true power_on=false screen_off_timeout=300000 show_touches=true");
+        assert!(settled(&Power { touches: true, ..Power::default() }, "7\n60000\n1") && !settled(&Power { touches: true, ..Power::default() }, "7\n60000\n0"));
+        let p: Power = serde_json::from_str("{}").unwrap();
+        assert_eq!(p, Power::default());
+        assert!(settled(&p, "7\n60000\n") && !settled(&p, "0\n60000\n") && settled(&Power { awake: false, ..p }, "0\n60000"));
+        assert!(settled(&Power { timeout: 60, ..p }, "3\n60000") && !settled(&Power { timeout: 300, ..p }, "3\n60000"));
+    }
+
+    #[test]
     fn nothing_chosen_is_as_before() {
         assert_eq!(Want::default().args(0x12ab, (1080, 2400)), "scid=000012ab log_level=info tunnel_forward=true audio=false video_codec=h264 max_size=1920 max_fps=120 \
             video_bit_rate=16000000 stay_awake=true clipboard_autosync=false");
@@ -1097,7 +1296,9 @@ mod tests {
 
     #[test]
     fn chosen_stream() {
-        let w = Want { size: 720, fps: 60, mbps: 4.0, hevc: true, audio: true, clip: true };
+        let w = Want { size: 720, fps: 60, mbps: 4.0, hevc: true, audio: true, clip: true, ..Want::default() };
+        assert!(Want { audio: true, dup: true, lock: 3, ..Want::default() }.args(1, (0, 0)).ends_with(" audio_source=playback audio_dup=true capture_orientation=@90"));
+        assert!(!Want { audio: false, dup: true, lock: 9, ..Want::default() }.args(1, (0, 0)).contains("audio_dup"), "no sound, nothing to play twice");
         let a = w.args(1, (2400, 1080));
         for s in ["max_size=1600 ", "max_fps=60 ", "video_bit_rate=4000000 ", "video_codec=h265 ", "audio=true ", "clipboard_autosync=true"] { assert!(a.contains(s), "{s} in {a}") }
         assert!(w.args(1, (0, 0)).contains("max_size=1280 "));
@@ -1109,6 +1310,7 @@ mod tests {
     #[test]
     fn facts() {
         assert_eq!(about("14\n34\nPhysical size: 1440x3200\nOverride size: 1080x2400\nuhid\n"), About { version: "14".into(), sdk: 34, screen: (1080, 2400), uhid: true, ..About::default() });
+        assert_eq!(about("17\n37\nPhysical size: 1200x2608\nPhysical density: 560\nOverride density: 480\n").density, 480);
         assert_eq!(about("16\n"), About { version: "16".into(), ..About::default() });
     }
 

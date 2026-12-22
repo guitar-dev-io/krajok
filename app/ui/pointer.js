@@ -11,6 +11,15 @@ const way = (provider, mode, coordinates, precision, gestures, more) => ({ provi
  */
 export function pointerOf(live, bt = {}, here = true) {
   if (!live) return null;
+  if (live.mode === 'aoa') {
+    switch (live.input?.pointer) {
+      case 'touch': return way('aoa-touch', 'direct', 'absolute-hid', 'exact', ONE, { experimental: true });
+      case 'check': return way('aoa-touch', 'direct', 'absolute-hid', 'none', [], { experimental: true, state: 'check' });
+      case 'steps': return way('aoa-mouse', 'direct', 'relative-hid', bt.on ? 'calibrated' : 'none', bt.on ? ONE : [], { calibration: true, experimental: true, state: bt.on ? 'active' : 'calibrate' });
+      case 'capture': return way('aoa-mouse', 'relative', 'relative-hid', 'none', [...ONE, 'right'], { experimental: true });
+    }
+    return way('none', 'direct', 'none', 'none', [], { state: 'unsupported' }); // view only
+  }
   if (live.os === 'android') {
     switch (live.input?.pointer) {
       case 'touch': return way('uhid-touch', 'direct', 'absolute-hid', 'exact', MANY, { experimental: true });
@@ -25,5 +34,5 @@ export function pointerOf(live, bt = {}, here = true) {
   return way('bluetooth', 'direct', bt.on && !bt.curve ? 'absolute-hid' : 'relative-hid', !bt.on ? 'none' : bt.curve ? 'calibrated' : 'exact', bt.on ? ONE : [], { calibration: true, state: bt.on ? 'active' : 'calibrate' });
 }
 
-export const PROVIDERS = { sdk: 'SDK', 'uhid-touch': 'UHID Touchscreen (ทดลอง)', 'uhid-mouse': 'UHID Mouse', coredevice: 'CoreDevice HID', bluetooth: 'Bluetooth HID', none: '-' };
+export const PROVIDERS = { sdk: 'SDK', 'uhid-touch': 'UHID Touchscreen (ทดลอง)', 'uhid-mouse': 'UHID Mouse', 'aoa-touch': 'AOA HID Touchscreen (ทดลอง)', 'aoa-mouse': 'AOA HID Mouse (ทดลอง)', coredevice: 'CoreDevice HID', bluetooth: 'Bluetooth HID', none: '-' };
 export const stateOf = p => ({ check: 'กำลังตรวจกับ Android', calibrate: 'Calibration Required', unsupported: 'Unsupported' })[p.state] ?? (p.mode === 'relative' ? 'Relative Pointer Active' : 'Direct Pointer Active');

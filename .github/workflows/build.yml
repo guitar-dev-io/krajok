@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  SCRCPY: '5.1' # must match VERSION in core/src/android.rs; adb for macOS comes from its archives
+  SCRCPY: '5.2' # must match VERSION in core/src/android.rs; adb for macOS comes from its archives
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -42,6 +42,10 @@ jobs:
       - name: Unit tests of the window
         working-directory: dev
         run: node test_input.js && node test_ai.js && node test_frame.js && node test_lang.js
+      - name: USB Companion against a fake phone
+        run: |
+          (cd core && cargo build --features fake-aoa)
+          node dev/e2e_aoa.js
       - name: Core
         working-directory: core
         run: |
@@ -104,9 +108,44 @@ jobs:
           path: out/*.zip
           if-no-files-found: error
 
+  # Kajok Companion, the Android app for USB Companion (AOA). Signed with a release key when the secrets
+  # KAJOK_KEYSTORE_BASE64, KAJOK_KEYSTORE_PASSWORD, KAJOK_KEY_ALIAS and KAJOK_KEY_PASSWORD are set; with the
+  # runner's debug key otherwise, and then a newer build does not install over an older one.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - name: Build and test
+        working-directory: android-companion
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KAJOK_KEYSTORE_BASE64 }}
+          KAJOK_KEYSTORE_PASSWORD: ${{ secrets.KAJOK_KEYSTORE_PASSWORD }}
+          KAJOK_KEY_ALIAS: ${{ secrets.KAJOK_KEY_ALIAS }}
+          KAJOK_KEY_PASSWORD: ${{ secrets.KAJOK_KEY_PASSWORD }}
+        run: |
+          kind=debug-signed
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kajok.keystore"
+            export KAJOK_KEYSTORE="$RUNNER_TEMP/kajok.keystore"
+            kind=release
+          fi
+          gradle --no-daemon testReleaseUnitTest assembleRelease
+          v=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk "../out/Kajok-Companion-$v-$kind.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [mac, windows]
+    needs: [mac, windows, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -116,4 +155,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.apk --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes

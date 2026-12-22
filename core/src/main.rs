@@ -4,6 +4,7 @@
 mod adb;
 mod airplay;
 mod android;
+mod aoa;
 mod bt;
 mod device;
 mod hub;
@@ -68,6 +69,12 @@ struct Connect {
     air: bool,
     input: uhid::Want,
     stream: android::Want,
+    /// App Mode: the package that opens on a display of its own (Android)
+    app: String,
+    /// the screen and power of an Android
+    power: android::Power,
+    /// USB Companion: switch the phone although another program works with it
+    force: bool,
 }
 
 #[derive(Default)]
@@ -91,14 +98,18 @@ impl App {
 
     async fn connect(&self, r: Connect) -> Result<Value> {
         self.cancel();
+        // one stream after another, as for another quality: the phone does not go to sleep in between
+        if let Ok(s) = self.hub.session() { let _ = s.power("sleep", false).await; }
         self.hub.disconnect().await;
         let hub = self.hub.clone();
         let t = spawn_local(async move {
-            if let Some(serial) = r.udid.strip_prefix(android::PREFIX) {
-                android::Droid::open(&hub, serial, r.stream, r.input).await.map(Phone::Android)
+            if let Some(id) = r.udid.strip_prefix(aoa::PREFIX) {
+                aoa::Companion::open(&hub, id, r.stream, r.input, r.force).await.map(Phone::Aoa)
+            } else if let Some(serial) = r.udid.strip_prefix(android::PREFIX) {
+                android::Droid::open(&hub, serial, r.stream, r.input, (!r.app.is_empty()).then(|| r.app.clone()), r.power).await.map(Phone::Android)
             } else if r.addr.contains(':') {
                 let serial = android::by_address(r.addr.trim()).await?;
-                android::Droid::open(&hub, &serial, r.stream, r.input).await.map(Phone::Android)
+                android::Droid::open(&hub, &serial, r.stream, r.input, (!r.app.is_empty()).then(|| r.app.clone()), r.power).await.map(Phone::Android)
             } else if r.addr.is_empty() {
                 let (p, usb) = device::by_udid(&r.udid).await?;
                 Session::open(&hub, p, &r.udid, false, usb && !r.air, r.stream.mbps).await.map(Phone::Ios)
@@ -123,7 +134,8 @@ impl App {
         let h = &self.hub;
         Ok(match q.op.as_str() {
             "devices" => {
-                let (ios, mut droids) = tokio::join!(device::list(), android::list());
+                // `text` is the connection mode: which ways to an Android are offered
+                let (ios, mut droids) = tokio::join!(device::list(), droids(&q.text));
                 match ios {
                     Ok(Value::Array(mut v)) => { v.append(&mut droids); v.into() }
                     Err(_) if !droids.is_empty() => droids.into(),
@@ -155,8 +167,8 @@ impl App {
             }
             // the phone's own channel where it has one, and Bluetooth otherwise
             "touch" => { let s = h.session()?; if s.direct() { s.touch(q.c)? } else { self.bt("แตะหน้าจอ")?.touch(&q.c)? } Value::Null }
-            "hover" => { let s = h.session()?; if let Some(d) = s.led() { d.hover(q.x, q.y)? } else { self.bt("จุดชี้")?.hover(q.x, q.y)? } Value::Null }
-            "wheel" => { let s = h.session()?; if let Some(d) = s.led() { d.wheel(q.x, q.y, q.n as i32)? } else { self.bt("เลื่อนหน้าจอ")?.wheel(q.x, q.y, q.n as i32)? } Value::Null }
+            "hover" => { let s = h.session()?; if s.led() { s.hover(q.x, q.y)? } else { self.bt("จุดชี้")?.hover(q.x, q.y)? } Value::Null }
+            "wheel" => { let s = h.session()?; if s.led() { s.wheel(q.x, q.y, q.n as i32)? } else { self.bt("เลื่อนหน้าจอ")?.wheel(q.x, q.y, q.n as i32)? } Value::Null }
             "key" => { let s = h.session()?; if s.direct() { s.key(q.u, q.d)? } else { self.bt("คีย์บอร์ด")?.key(q.u, q.d)? } Value::Null }
             "mouse" => { h.session()?.mouse(q.b, [q.x, q.y, q.v, q.h])?; Value::Null }
             "release" => {
@@ -193,11 +205,11 @@ impl App {
             // the pointer that is led by steps: `aspect` is of the screen as it is held now, and may be left out
             "btmode" => {
                 let c = q.curve.map(|c| c.turned(q.aspect));
-                match h.session() { Ok(Phone::Android(d)) => d.curve(c)?, _ => self.bt("จุดชี้")?.mode(c)? }
+                match h.session() { Ok(s) if s.led() => s.curve(c)?, _ => self.bt("จุดชี้")?.mode(c)? }
                 Value::Null
             }
             "bttest" => {
-                match h.session() { Ok(Phone::Android(d)) => d.test(q.n as usize).await?, _ => self.bt("จุดชี้")?.test(q.n as usize).await? }
+                match h.session() { Ok(s) if s.led() => s.test(q.n as usize).await?, _ => self.bt("จุดชี้")?.test(q.n as usize).await? }
                 h.settle().await;
                 Value::Null
             }
@@ -214,6 +226,7 @@ impl App {
                 *self.pairing.lock().unwrap() = Some(wait);
                 code
             }
+            "apkqr" => wireless::squares("https://github.com/guitar-dev-io/krajok/releases/latest")?,
             "forget" => {
                 let addr = q.udid.strip_prefix(android::PREFIX).unwrap_or(&q.udid);
                 if addr.parse::<std::net::SocketAddr>().is_ok() { let _ = adb::ask(&format!("host:disconnect:{addr}")).await; }
@@ -228,9 +241,25 @@ impl App {
             "notifications" => h.session()?.notifications().await?,
             "push" => h.session()?.push(&q.text, &q.to).await?.into(),
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
+            "power" => h.session()?.power(&q.name, q.on).await?,
+            "resize" => { h.session()?.resize(q.x as u32, q.y as u32)?; Value::Null }
             o => return Err(err(format!("unknown op {o:?}"))),
         })
     }
+}
+
+/// The Android phones of the chosen connection mode: "adb" (cable), "wireless", "aoa", or all of them. A phone that
+/// adb has is not offered a second time for USB Companion, so that choosing nothing never switches a phone away from adb.
+async fn droids(mode: &str) -> Vec<Value> {
+    let (mut adb, aoa) = tokio::join!(async { if mode == "aoa" { vec![] } else { android::list().await } }, async { if matches!(mode, "adb" | "wireless") { vec![] } else { aoa::list().await } });
+    match mode {
+        "adb" => adb.retain(|d| d["conn"] == "USB"),
+        "wireless" => adb.retain(|d| d["conn"] == "Network"),
+        _ => {}
+    }
+    let known: Vec<Value> = adb.iter().flat_map(|d| [d["serial"].clone(), d["udid"].as_str().and_then(|u| u.strip_prefix(android::PREFIX)).into()]).filter(|s| s.is_string()).collect();
+    adb.extend(aoa.into_iter().filter(|d| !known.contains(&d["serial"])));
+    adb
 }
 
 impl App {
