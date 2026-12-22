@@ -92,6 +92,7 @@
     <h3>ทั่วไป</h3>
     <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
     <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
+    <label class="row"><span>ดูว่ามีเวอร์ชันใหม่บน GitHub เมื่อเปิดโปรแกรม</span><input type="checkbox" id="sUpdates"></label>
     <label class="row" id="glassRow" hidden><span>หน้าต่างแบบกระจก มองเห็นพื้นหลังจางๆ</span><input type="checkbox" id="sGlass"></label>
     <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
   </section>
@@ -103,7 +104,7 @@
     <p id="aiSays" role="status"></p>
   </section>
   <p id="sOthers" hidden><button type="button" class="quiet" id="sAll">แสดงการตั้งค่าของเครื่องแบบอื่นด้วย</button></p>
-  <menu><small id="sVer"></small><button class="main" value="ok">เสร็จ</button></menu>
+  <menu><small id="sVer"><span id="sVerText"></span> · โดย <a href="#" id="sDev">guitar-dev-io</a> · <button type="button" class="link" id="sUpdate">ตรวจหาอัปเดต</button></small><button class="main" value="ok">เสร็จ</button></menu>
 </form></dialog>
 
 <dialog id="address"><form method="dialog">
@@ -119,12 +120,12 @@
   <p id="vNone" hidden></p>
   <div id="vQuality">
     <label class="row"><span>คุณภาพ</span><select id="vProfile">
-      <option value="">ค่าเดิม (1920 px, 16 Mbps)</option><option value="low">หน่วงต่ำ 720p 60 FPS 4 Mbps</option><option value="balanced">สมดุล 1080p 60 FPS 8 Mbps</option>
-      <option value="high">คมชัด 1440p 60 FPS 16 Mbps</option><option value="game">เกม 1080p 120 FPS 16 Mbps</option><option value="custom">กำหนดเอง</option></select></label>
+      <option value="" data-sub="1920 px · 16 Mbps">ค่าเดิม</option><option value="low" data-sub="720p · 60 FPS · 4 Mbps">หน่วงต่ำ</option><option value="balanced" data-sub="1080p · 60 FPS · 8 Mbps">สมดุล</option>
+      <option value="high" data-sub="1440p · 60 FPS · 16 Mbps">คมชัด</option><option value="game" data-sub="1080p · 120 FPS · 16 Mbps">เกม</option><option value="custom">กำหนดเอง</option></select></label>
     <div id="vCustom" class="three" hidden><label>ด้านสั้น (px)<input type="number" id="vSize" min="240" max="4320" step="8"></label><label>FPS<input type="number" id="vFps" min="5" max="240"></label><label>Mbps<input type="number" id="vMbps" min="0.5" max="100" step="0.5"></label></div>
     <p class="note">ภาพไม่เกินที่จอและตัวเข้ารหัสของมือถือทำได้</p>
     <label class="row"><span>ใช้ H.265 ถ้ามือถือรองรับ (ทดลอง)</span><input type="checkbox" id="vHevc"></label>
-    <label class="row"><span>ลดคุณภาพเองเมื่อเครือข่ายช้า (ทดลอง)</span><input type="checkbox" id="vAuto"></label>
+    <label class="row"><span>ลดคุณภาพเองเมื่อเครือข่ายช้า</span><input type="checkbox" id="vAuto"></label>
   </div>
   <label class="row" id="vSoundRow"><span>ส่งเสียงมือถือมาที่คอมพิวเตอร์</span><input type="checkbox" id="vSound"></label>
   <label class="row" id="vVolumeRow"><span>ระดับเสียง</span><input type="range" id="vVolume" min="0" max="1" step="0.01"></label>

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, clipboard, ClipboardItem, shell, systemPreferences, dialog, Menu, nativeImage, screen, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, ClipboardItem, shell, systemPreferences, dialog, Menu, nativeImage, screen, powerSaveBlocker, net } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -274,7 +274,33 @@ h('ai-install', () => {
   return ai.install(aiList(), ...aiArgs());
 });
 h('ai-remove', () => ai.remove(aiList()));
-h('about', () => ({ version: app.getVersion(), camera: mac ? systemPreferences.getMediaAccessStatus('camera') : null }));
+h('about', () => ({ version: app.getVersion(), camera: mac ? systemPreferences.getMediaAccessStatus('camera') : null, dev: OWNER, devName: settings.devName || OWNER }));
+
+// ---- a newer Krajok on GitHub: told about, never put in by itself ----
+
+const OWNER = 'guitar-dev-io', REPO = OWNER + '/krajok';
+const later = (a, b) => { const x = a.split('.').map(n => +n || 0), y = b.split('.').map(n => +n || 0); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+let latest = null, told = false;
+async function github(p) {
+  const r = await net.fetch('https://api.github.com/' + p, { headers: { 'User-Agent': 'Krajok', Accept: 'application/vnd.github+json' } });
+  if (r.status === 404) return null; // no release yet
+  if (!r.ok) throw new Error(r.status === 403 ? 'GitHub ให้ถามได้จำกัดต่อชั่วโมง ลองใหม่ภายหลัง' : 'GitHub ตอบ ' + r.status);
+  return r.json();
+}
+h('update', async force => {
+  if (!force && (!app.isPackaged || settings.updates === false)) return null; // asked for, from the source it is not
+  if (force || !latest || Date.now() - latest.at > 6 * 3600e3) {
+    const [rel, who] = await Promise.all([github(`repos/${REPO}/releases/latest`), github('users/' + OWNER).catch(() => null)]);
+    if (who?.name && who.name !== settings.devName) { settings.devName = who.name; save(); }
+    const version = rel?.tag_name?.replace(/^v/, '') || null, want = mac ? `-mac-${process.arch}.zip` : win32 ? '-windows-x64.zip' : null;
+    const file = want && rel?.assets?.find(a => a.name.endsWith(want))?.browser_download_url;
+    latest = { at: Date.now(), current: app.getVersion(), version, newer: !!version && later(version, app.getVersion()), page: rel?.html_url || `https://github.com/${REPO}/releases`, file: file || null };
+  }
+  const tell = latest.newer && !told; if (!force) told ||= latest.newer; // one window says it, once
+  return { ...latest, tell, devName: settings.devName || OWNER };
+});
+h('get-update', () => { if (latest) shell.openExternal(latest.file || latest.page); });
+h('developer', () => shell.openExternal('https://github.com/' + OWNER));
 
 // ---- a small window over everything else, and all windows side by side ----
 

@@ -93,19 +93,20 @@ fn about(s: &str) -> About {
 
 // ---- finding phones ----
 
-/// What a phone is called: (name, version, maker, model). The model lets the window draw the frame of that phone.
-type Named = (String, String, String, String);
+/// What a phone is called: (name, version, maker, model, serial). The model lets the window draw the frame of that phone;
+/// the serial is the same on a cable and on Wi-Fi, so the window can go from one to the other.
+type Named = (String, String, String, String, String);
 static NAMES: LazyLock<Mutex<HashMap<String, Named>>> = LazyLock::new(Mutex::default);
 
 async fn name_of(serial: &str) -> Option<Named> {
     if let Some(n) = NAMES.lock().unwrap().get(serial) {
         return Some(n.clone());
     }
-    let cmd = "getprop ro.product.marketname; getprop ro.product.model; getprop ro.build.version.release; getprop ro.product.manufacturer";
+    let cmd = "getprop ro.product.marketname; getprop ro.product.model; getprop ro.build.version.release; getprop ro.product.manufacturer; getprop ro.serialno";
     let r = adb::quick(serial, cmd, 3).await.ok()?;
     let l: Vec<&str> = r.lines().map(str::trim).collect();
-    let (market, model, version, maker) = match l[..] { [a, b, c, d, ..] => (a, b, c, d), [a, b, c] => (a, b, c, ""), _ => return None };
-    let n = (if market.is_empty() { model } else { market }.to_owned(), version.to_owned(), maker.to_owned(), model.to_owned());
+    let (market, model, version, maker, me) = match l[..] { [a, b, c, d, e, ..] => (a, b, c, d, e), [a, b, c, d] => (a, b, c, d, ""), [a, b, c] => (a, b, c, "", ""), _ => return None };
+    let n = (if market.is_empty() { model } else { market }.to_owned(), version.to_owned(), maker.to_owned(), model.to_owned(), me.to_owned());
     NAMES.lock().unwrap().insert(serial.into(), n.clone());
     Some(n)
 }
@@ -121,17 +122,63 @@ pub async fn list() -> Vec<Value> {
     // an address can belong to another phone the next time
     NAMES.lock().unwrap().retain(|s, _| all.iter().any(|(a, state)| a == s && state == "device"));
     // side by side: one that does not answer holds up only itself
-    futures_util::future::join_all(all.into_iter().map(|(serial, state)| async move {
+    let rows = futures_util::future::join_all(all.into_iter().map(|(serial, state)| async move {
         let conn = if serial.contains(':') || serial.contains("._tcp") { "Network" } else { "USB" };
         let mut v = json!({ "udid": format!("{PREFIX}{serial}"), "os": "android", "conn": conn, "name": "Android", "paired": false, "mode": "android" });
-        if state == "device" && let Some((name, version, maker, model)) = name_of(&serial).await {
+        if state == "device" && let Some((name, version, maker, model, me)) = name_of(&serial).await {
             (v["name"], v["version"], v["paired"]) = (name.into(), version.into(), true.into());
             (v["maker"], v["model"]) = (maker.into(), model.into());
+            if !me.is_empty() { v["serial"] = me.into() }
         } else if state != "unauthorized" {
             return None; // offline, or still starting
         }
         Some(v)
-    })).await.into_iter().flatten().collect()
+    })).await.into_iter().flatten().collect::<Vec<_>>();
+    one_each(rows, adb::services).await
+}
+
+/// adb can hold one phone more than once: on the cable, at its address, and under the name it announces on the network
+/// (adb connects to that by itself). One row for each phone: the cable first, then the address; the others are `also`.
+async fn one_each<F: std::future::Future<Output = Vec<(String, String, String)>>>(all: Vec<Value>, services: impl FnOnce() -> F) -> Vec<Value> {
+    let rank = |v: &Value| if v["conn"] == "USB" { 0 } else if v["udid"].as_str().is_some_and(|u| u.contains("._tcp")) { 2 } else { 1 };
+    let mut out: Vec<Value> = Vec::new();
+    for v in all {
+        let same = v["serial"].as_str().filter(|s| !s.is_empty()).and_then(|s| out.iter().position(|o| o["serial"] == s));
+        let Some(i) = same else { out.push(v); continue };
+        let (keep, other) = if rank(&v) < rank(&out[i]) { (v, out.remove(i)) } else { (out.remove(i), v) };
+        let mut keep = keep;
+        let mut also: Vec<Value> = keep["also"].as_array().cloned().unwrap_or_default();
+        also.push(other["udid"].clone());
+        also.extend(other["also"].as_array().cloned().unwrap_or_default());
+        if other["conn"] == "Network" || other["wifi"] == true { keep["wifi"] = true.into() }
+        keep["also"] = also.into();
+        out.insert(i, keep);
+    }
+    // a phone known only by its announced name: its address, so the window knows it is the one it saw before
+    if out.iter().any(|v| v["udid"].as_str().is_some_and(|u| u.contains("._tcp"))) {
+        let near = services().await;
+        for v in &mut out {
+            let Some(serial) = v["udid"].as_str().and_then(|u| u.strip_prefix(PREFIX)).map(str::to_owned) else { continue };
+            if let Some((_, _, addr)) = near.iter().find(|(name, _, _)| crate::wireless::is(&serial, name)) { v["addr"] = addr.clone().into() }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod one_each_tests {
+    use super::*;
+    fn row(udid: &str, conn: &str, serial: &str) -> Value { json!({ "udid": format!("{PREFIX}{udid}"), "conn": conn, "serial": serial }) }
+    #[tokio::test]
+    async fn one_row_for_each_phone() {
+        let near = || async { vec![("adb-67d2-x".to_owned(), "_adb-tls-connect._tcp".to_owned(), "192.168.21.30:41197".to_owned())] };
+        let l = one_each(vec![row("1.2.3.4:5", "Network", "B"), row("192.168.21.30:41197", "Network", "A"), row("adb-67d2-x._adb-tls-connect._tcp", "Network", "A"), row("R5C", "USB", "A")], near).await;
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[1]["udid"], "adb:R5C"); assert_eq!(l[1]["wifi"], true);
+        assert_eq!(l[1]["also"], json!(["adb:192.168.21.30:41197", "adb:adb-67d2-x._adb-tls-connect._tcp"]));
+        let l = one_each(vec![row("adb-67d2-x._adb-tls-connect._tcp", "Network", "A"), row("9.9.9.9:1", "Network", "")], near).await;
+        assert_eq!(l.len(), 2, "no serial: not joined"); assert_eq!(l[0]["addr"], "192.168.21.30:41197");
+    }
 }
 
 /// Lets the phone be reached over Wi-Fi until it restarts.

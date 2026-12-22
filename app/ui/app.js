@@ -4,7 +4,7 @@ import { Sound } from './audio.js';
 import { Pads } from './pad.js';
 import { pointerOf, stateOf, PROVIDERS } from './pointer.js';
 import { BACKS, MODES as FRAME_MODES, EXPORTS, layoutOf, layoutCustom, roomOf, dress, drawFrame, drawCut, Composer, backCss, fits, loadFrame, openFrame, choiceOf } from './frame.js';
-import { matchProfile, profileById, compatible, finishName } from './devices.js';
+import { matchProfile, profileById, compatible, finishName, railOf } from './devices.js';
 
 const $ = id => document.getElementById(id), host = window.host, mac = host.platform === 'darwin';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -95,7 +95,7 @@ function devices(list, err) {
 const ipOf = a => a?.replace(/^adb:/, '').replace(/:\d+$/, '');
 /** Android phones on the network: those that were connected before, and those that announce themselves. */
 function wireless(list) {
-  const here = new Set(list.map(d => ipOf(d.udid))), rows = [], known = Object.entries(set.droids || {}).filter(([, d]) => !here.has(ipOf(d.addr)));
+  const here = new Set(list.flatMap(d => [d.udid, d.addr, ...(d.also || [])].filter(Boolean).map(ipOf))), rows = [], known = Object.entries(set.droids || {}).filter(([, d]) => !here.has(ipOf(d.addr)));
   const row = (name, text, addr, ...more) => el('div', { className: 'dev' }, el('div', {}, el('b', { textContent: name }), el('small', { textContent: text })),
     elsewhere.includes('adb:' + addr) ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone('adb:' + addr) })
       : el('button', { className: 'go', textContent: 'เชื่อมต่อ', onclick: () => connect({ udid: 'adb:' + addr, wireless: true }, name) }), ...more);
@@ -122,10 +122,10 @@ function drawDevices(list, err) {
   if (!list.length) return box.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'เสียบ iPhone หรือ Android เข้ากับคอมพิวเตอร์' }),
     el('p', { textContent: 'ครั้งแรกต้องใช้สาย iPhone ให้แตะ “เชื่อถือ” ส่วน Android ให้เปิดการแก้ไขจุดบกพร่อง USB ในตัวเลือกสำหรับนักพัฒนาก่อน' })));
   box.replaceChildren(...list.map(d => {
-    const droid = d.os === 'android', how = { android: 'แตะและเล่นเกมได้', native: 'ภาพ 60 FPS สั่งงานได้ทันที', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
+    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { android: 'แตะและเล่นเกมได้', native: 'ภาพ 60 FPS สั่งงานได้ทันที', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
     const row = el('div', { className: 'dev' },
-      el('div', {}, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : 'สาย USB'} · ${how}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
-      elsewhere.includes(d.udid) ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone(d.udid) })
+      el('div', {}, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'} · ${how}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
+      open ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone(open) })
         : el('button', { className: 'main go', textContent: 'เชื่อมต่อ', disabled: d.mode === 'old' || (droid && !d.paired), onclick: () => connect({ udid: d.udid }, d.name) }));
     if (d.paired && d.conn !== 'Network') {
       const c = el('input', { type: 'checkbox', checked: !!set.wifi?.[d.udid] });
@@ -178,7 +178,7 @@ async function connect(req, name, quiet) {
     live = { ...await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: asked = inputWanted(), ...req, stream: wanted() } }), at: Date.now() };
     stopAgain();
     const row = listed.get(live.udid) || listed.get(id);
-    if (row) live = { ...live, model: live.model ?? row.model, maker: live.maker ?? row.maker };
+    if (row) live = { ...live, model: live.model ?? row.model, maker: live.maker ?? row.maker, serial: row.serial };
     if (live.name) lastName = live.name;
     if (live.udid && (live.udid !== id || lastName !== name)) host.phone(live.udid, lastName);
     if (/^adb:.*:\d+$/.test(live.udid)) { // on Wi-Fi: found again without a cable
@@ -224,6 +224,23 @@ async function tryAgain(list) {
   if (again === a) a.next = Date.now() + a.wait;
 }
 
+/** The cable came out, and the same phone is still there on Wi-Fi: go on there, in the same window. */
+async function handoff(was, gone) {
+  if (/^adb:.*:\d+$/.test(was.udid)) return false; // it was on Wi-Fi already
+  const list = (await Promise.all([call('devices').catch(() => []), gone]))[0]; // the old one ends before the new one starts
+  // an Android has another name on Wi-Fi, with the same serial; an iPhone keeps its own
+  const twin = list.find(d => d.paired && d.conn === 'Network' && (was.droid ? !!was.serial && d.serial === was.serial : d.udid === was.udid));
+  if (!twin || live) return false;
+  $('wait').textContent = 'สายหลุด กำลังสลับไปใช้ WiFi';
+  await connect({ udid: twin.udid }, was.name, true);
+  $('wait').textContent = 'กำลังรอภาพ';
+  if (!live) return false;
+  if (was.rec) afterFirst = () => startRec(); // on, in a new file: the old one is saved
+  toast('สายหลุด สลับไปใช้ WiFi แล้ว' + (was.rec ? ' อัดวิดีโอต่อในไฟล์ใหม่' : ''), null, 6000);
+  return true;
+}
+let afterFirst = null;
+
 function enter() {
   document.body.className = 'live';
   $('wait').hidden = screen.first;
@@ -243,14 +260,17 @@ async function leave(why, lost) {
   if (!live) return;
   // some phones end the whole stream when their sound fails: the picture has to come without it
   const mute = lost && live.stream?.audio && Date.now() - live.at < 15000;
+  const was = { udid: live.udid, serial: live.serial, droid: isDroid(), name: lastName, rec: !!rec };
   await stopRec();
   if (!live) return;
+  afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
   for (const d of ['view', 'picture']) if ($(d).open) $(d).close();
   setGame(false); input.uncapture(); input.on = false; live = null; eased = null; customFrame = draft = null;
   btStop();
-  call('airplay', { on: false }).catch(() => {}); call('disconnect').catch(() => {});
+  call('airplay', { on: false }).catch(() => {}); const gone = call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
+  if (lost && await handoff(was, gone)) return;
   document.body.className = 'home'; host.live(false); host.fit(); host.phone(null);
   shownDevices = '';
   if (mute) { noSound = true; startAgain(20000); } else if (lost && set.reconnect) startAgain();
@@ -443,6 +463,33 @@ function hwPress(n) { if (live) use(hwBar(n)); $('screen').focus(); }
 for (const [k, t] of Object.entries(FRAME_MODES)) $('fMode').append(el('option', { value: k, textContent: t }));
 for (const [k, b] of Object.entries(BACKS)) $('fBack').append(el('option', { value: k, textContent: b.name }));
 for (const [k, t] of Object.entries(EXPORTS)) $('fExport').append(el('option', { value: k, textContent: t }));
+
+/** Each choice as a button that can be seen at once, not a list that drops down. The <select> under it still holds the value:
+ *  what sets it, by code or by hand, shows here. `dot` gives a button its colour, where the choice is one. */
+function picker(sel, dot) {
+  const box = el('div', { className: 'pick' + (dot ? ' dots' : ''), role: 'radiogroup' });
+  box.setAttribute('aria-label', sel.closest('label')?.querySelector('span')?.textContent || '');
+  sel.classList.add('under'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+  sel.closest('label').append(box); // inside: the row hides with it
+  const draw = () => box.replaceChildren(...[...sel.options].map(o => {
+    const on = o.value === sel.value, b = el('button', { type: 'button', title: o.dataset.sub ? o.textContent + ' · ' + o.dataset.sub : o.textContent,
+      onclick: () => { if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event('change')); } } });
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.dataset.v = o.value;
+    if (dot) { const c = dot(o.value); b.append(el('i', { style: 'background:' + (c || 'repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/8px 8px') })); }
+    b.append(el('span', { textContent: o.textContent }));
+    if (o.dataset.sub) b.append(el('small', { textContent: o.dataset.sub }));
+    return b;
+  }));
+  const own = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  Object.defineProperty(sel, 'value', { get() { return own.get.call(this); }, set(v) { own.set.call(this, v); draw(); } });
+  sel.addEventListener('change', draw);
+  new MutationObserver(draw).observe(sel, { childList: true });
+  draw();
+}
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+for (const id of ['vProfile', 'vFit', 'fMode', 'fModel', 'fExport']) picker($(id));
+picker($('fFinish'), k => hex(railOf(profileNow(frameSet()), k)));
+picker($('fBack'), k => backCss(k));
 function frameOpen() {
   const f = frameSet(), m = matchNow(), p = profileNow(f), on = f.mode !== 'none';
   $('fWho').textContent = !live ? '' : m.how === 'generic' ? '· ไม่รู้รุ่น ใช้กรอบทั่วไป' : `· ${m.profile.model}${m.how === 'resolution' ? ' (ดูจากขนาดจอ)' : ''}`;
@@ -569,7 +616,7 @@ const screen = new Screen($('screen'), {
     if (rec) stopRec().then(startRec); // one file cannot change shape
     layoutView(); reshape();
   },
-  onFirst: () => { $('wait').hidden = true; },
+  onFirst: () => { $('wait').hidden = true; const f = afterFirst; afterFirst = null; f?.(); },
   onError: e => leave(e === 'hevc' ? 'การ์ดจอนี้ถอดรหัสภาพ HEVC ไม่ได้ อัปเดตไดรเวอร์การ์ดจอแล้วลองใหม่' : 'ถอดรหัสภาพไม่ได้: ' + e),
 });
 const input = new Input($('screen'), screen, send, {
@@ -924,6 +971,20 @@ $('moreMenu').addEventListener('toggle', e => {
 });
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 $('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
+// ---- a newer Krajok on GitHub ----
+async function checkUpdate(asked) {
+  const b = $('sUpdate');
+  try {
+    const u = await host.update(asked);
+    if (!u) return;
+    $('sDev').textContent = u.devName;
+    if (u.newer) { b.textContent = `ดาวน์โหลด ${u.version}`; b.classList.add('new'); } else if (asked) b.textContent = u.version ? `ล่าสุดแล้ว (${u.version})` : 'ยังไม่มีเวอร์ชันบน GitHub';
+    if (u.tell || (asked && u.newer)) toast(`มี Krajok ${u.version} แล้ว (ที่ใช้อยู่ ${u.current})`, ['ดาวน์โหลด', () => host.getUpdate()], 15000);
+  } catch (e) { if (asked) b.textContent = 'ตรวจไม่ได้: ' + e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+}
+$('sUpdate').onclick = () => ($('sUpdate').classList.contains('new') ? host.getUpdate() : checkUpdate(true));
+$('sDev').onclick = e => { e.preventDefault(); host.developer(); };
+setTimeout(() => checkUpdate(false), 5000);
 if (await host.inset()) root.add('inset'); // the page draws the strip that holds the window's buttons
 if (await host.bare()) { // a window without a frame has no buttons of its own
   root.add('bare');
@@ -1047,7 +1108,7 @@ async function openSettings() {
   $('sOthers').hidden = !only.length;
   $('sAll').onclick = () => { for (const id of only) $(id).hidden = false; $('sOthers').hidden = true; };
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isDroid() ? `กำลังเปิด ${lastName} ผ่าน${/:/.test(phoneKey().slice(4)) ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);
@@ -1059,7 +1120,7 @@ async function openSettings() {
   $('settings').showModal();
   aiSays();
   const [a, c] = await Promise.all([host.about(), call('about').catch(() => null)]);
-  $('sVer').textContent = 'Krajok ' + a.version; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
+  $('sVerText').textContent = 'Krajok ' + a.version; $('sDev').textContent = a.devName; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
   $('usbSays').textContent = c && !c.usbLive ? 'ภาพนิ่งต่อเนื่อง ส่วน iOS 27 เป็นภาพสด' : 'ภาพสด 60 FPS ไม่ต้องเปิดสะท้อนหน้าจอบน iPhone' + ($('sCam').hidden ? '' : ' ตอนนี้ Mac ยังไม่อนุญาตกล้อง จึงได้แค่ภาพนิ่ง');
   facts = c ? [['adb', c.adb || (c.adbOn ? 'ใช้ตัวที่โปรแกรมอื่นเปิดไว้' : 'ไม่พบ ให้ติดตั้ง Android platform-tools')], ['scrcpy server', c.scrcpy]] : []; drawFacts();
 }
@@ -1095,6 +1156,7 @@ const speedSays = () => { $('oScroll').textContent = `${+$('sScroll').value}×`;
 $('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
 $('sAgain').onchange = e => put('reconnect', e.target.checked);
+$('sUpdates').onchange = e => put('updates', e.target.checked);
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
 $('sAi').onchange = e => { put('ai', e.target.checked); aiSays(); };

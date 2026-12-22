@@ -102,7 +102,7 @@ pub async fn nearby() -> Vec<Value> {
 }
 
 /// A serial that adb made of the announced name: `name._adb-tls-connect._tcp`.
-fn is(serial: &str, name: &str) -> bool {
+pub(crate) fn is(serial: &str, name: &str) -> bool {
     serial.strip_prefix(name).is_some_and(|r| r.is_empty() || r.starts_with('.'))
 }
 

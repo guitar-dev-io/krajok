@@ -103,6 +103,28 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
     assert.deepEqual(await w.$$eval('footer button', b => b.map(x => x.id)), ['openPair', 'byAddress', 'openSettings', 'openDiag', 'newWindow']);
     await w.screenshot({ path: tmp + '/4.png' }); ok('the home page: connecting first');
 
+    // the cable comes out of a phone that is on Wi-Fi too: it goes on there, in the same window, and keeps recording
+    // adb holds it three times: on the cable, at its address, and by the name it announces; it is one phone, in one row
+    await tell('test:phone:192.168.1.77:5555|SER1'); await tell('test:phone:adb-SER1-x._adb-tls-connect._tcp|SER1');
+    await w.waitForSelector('.dev:has-text("สาย USB และ WiFi")', { timeout: 9000 });
+    assert.equal(await w.locator('#devices .dev').count(), 1, 'one row for the one phone'); ok('one phone held by adb three ways: one row');
+    await tell('test:gone:adb-SER1-x._adb-tls-connect._tcp');
+    await w.click('.dev:has-text("สาย USB") .go'); await w.waitForSelector('body.live'); await wait(2000);
+    assert.equal(await w.evaluate(() => krajok.live.udid), 'adb:SER1');
+    await w.evaluate(() => { window.wentHome = false; new MutationObserver(() => { if (document.body.className === 'home') window.wentHome = true; }).observe(document.body, { attributes: true }); });
+    const t1 = Date.now(); await w.click('#b-rec'); await wait(1500);
+    await tell('test:gone:SER1'); await tell('test:drop');
+    await w.waitForFunction(() => krajok.live?.udid === 'adb:192.168.1.77:5555' && krajok.screen.first, null, { timeout: 20000 });
+    assert(!await w.evaluate(() => window.wentHome), 'stays in the window');
+    assert((await w.textContent('#toast')).includes('สลับไปใช้ WiFi'), await w.textContent('#toast'));
+    await wait(1500); assert.equal(await w.getAttribute('#b-rec', 'aria-pressed'), 'true', 'still recording');
+    n = log().length; [x, y] = await tapX(.5, .5); assert(Math.abs(x - 432) < 4 && Math.abs(y - 960) < 6, 'taps on Wi-Fi');
+    await w.click('#b-rec'); await wait(1500);
+    const clips = [tmp, os.homedir()].map(h => path.join(h, 'Movies/Krajok')).flatMap(d => { try { return fs.readdirSync(d).map(f => path.join(d, f)); } catch { return []; } })
+      .filter(f => path.basename(f).startsWith('Xiaomi จำลอง') && fs.statSync(f).mtimeMs >= t1);
+    made.push(...clips); assert.equal(clips.length, 2, clips.join()); assert(clips.every(f => fs.statSync(f).size > 10000));
+    ok('cable out: on to Wi-Fi in the same window, taps there, the recording goes on in a second file');
+
     assert.deepEqual(errs, []); ok('no errors in the window');
   } catch (e) { console.log('FAIL', e); await w.screenshot({ path: tmp + '/fail.png' }).catch(() => {}); process.exitCode = 1; }
   for (const f of made) if (f) fs.rmSync(f, { force: true });
