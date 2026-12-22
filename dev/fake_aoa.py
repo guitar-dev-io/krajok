@@ -22,7 +22,7 @@ def message(kind, data=b"", flags=0, pts=0):
 
 def serve(sock):
     send_lock, got, buf, state = threading.Lock(), b"", b"", {"control": "--view-only" not in FLAGS, "touch": False}
-    alive = threading.Event()
+    alive, want_key = threading.Event(), threading.Event()
     alive.set()
 
     def send(*m):
@@ -40,7 +40,9 @@ def serve(sock):
         n = 0
         while alive.is_set():
             pts = int(time.monotonic() * 1e6)
-            send(VIDEO, b"\0\0\0\1\x65KEY" if n % 30 == 0 else b"\0\0\0\1\x41P", 1 if n % 30 == 0 else 0, pts)
+            key = n % 30 == 0 or want_key.is_set()
+            want_key.clear()
+            send(VIDEO, b"\0\0\0\1\x65KEY" if key else b"\0\0\0\1\x41P", 1 if key else 0, pts)
             send(AUDIO, b"opus", 0, pts)
             n += 1
             time.sleep(1 / 30)
@@ -86,6 +88,8 @@ def serve(sock):
                     send(PONG)
                     continue
                 log(message=what, data=body.decode("utf-8", "replace"))
+                if what == KEYFRAME:
+                    want_key.set()
                 if what == HOST_HELLO and not started:
                     started = True
                     send(HELLO, json.dumps({"name": "Pixel Fake", "maker": "Google", "model": "Pixel 8", "android": "15", "sdk": 35,

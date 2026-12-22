@@ -66,8 +66,9 @@ const reports = (log, id) => log.filter(l => l.control === 57 && l.id === id).ma
     assert(events.some(e => e.ev === 'input' && e.data.pointer === 'touch'), 'the phone listed the touch screen');
     ok('HID keyboard, buttons and touch screen are registered; touch is used once the phone lists it');
 
+    for (let i = 0; i < 100 && frames.filter(f => f[0] === 1).length <= 5; i++) await sleep(100);
     const video = frames.filter(f => f[0] === 1), key = video.find(f => f[1] === 1);
-    assert(video.length > 5); assert.deepEqual([...key.slice(6, 12)], [0, 0, 0, 1, 0x67, 0x42]);
+    assert(video.length > 5, `${video.length} pictures`); assert.deepEqual([...key.slice(6, 12)], [0, 0, 0, 1, 0x67, 0x42]);
     assert(frames.some(f => f[0] === 5));
     ok('video arrives with its parameter sets on key frames, and sound');
 
