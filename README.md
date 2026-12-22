@@ -157,6 +157,13 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
     node e2e_more.js      # คุณภาพ เสียง จอยเกม ต่อไร้สาย และการต่อใหม่ กับ Android จำลอง
     node e2e.js   # ใช้ python3 openssl ffmpeg กับ iOS 16 จำลอง
 
+ทำไฟล์แอปสำหรับ Mac (ต้องมี adb จาก scrcpy อยู่ใน dev/mac-arm64 และ dev/mac-x64 ดูวิธีใน .github/workflows/build.yml)
+
+    cd core && cargo build --release --target aarch64-apple-darwin && cargo build --release --target x86_64-apple-darwin
+    cd ../dev && node pack.mjs ../out darwin-arm64 darwin-x64
+
+GitHub Actions ทำไฟล์สำหรับ Mac และ Windows ให้ทุกครั้งที่ push (ดาวน์โหลดได้ที่หน้า Actions) และสร้าง Release ให้เมื่อ push tag เช่น `git tag v1.5.0 && git push origin v1.5.0`
+
 ผลตรวจ ตารางความเข้ากันได้ และรายการที่ต้องลองกับเครื่องจริงอยู่ใน [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md)
 
 ## สิทธิ์ใช้งาน

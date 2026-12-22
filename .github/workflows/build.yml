@@ -1,0 +1,117 @@
+# Builds Krajok for macOS (Apple silicon and Intel) and Windows x64 on every push and pull request.
+# The zips are kept as artifacts of the run. Pushing a tag v* also puts them in a GitHub release:
+#   git tag v1.5.0 && git push origin v1.5.0
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SCRCPY: '5.1' # must match VERSION in core/src/android.rs; adb for macOS comes from its archives
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: mac-cargo-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: mac-cargo-
+      - name: Rust
+        run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Test
+        working-directory: core
+        run: cargo test
+      - name: Unit tests of the window
+        working-directory: dev
+        run: node test_input.js && node test_ai.js
+      - name: Core
+        working-directory: core
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+      - name: adb from scrcpy
+        working-directory: dev
+        run: |
+          for a in aarch64:arm64 x86_64:x64; do
+            mkdir -p mac-${a#*:}
+            curl -fsSL "https://github.com/Genymobile/scrcpy/releases/download/v$SCRCPY/scrcpy-macos-${a%%:*}-v$SCRCPY.tar.gz" | tar -xz -C mac-${a#*:} --strip-components=1
+          done
+          # the server that the core carries has to be the one of this scrcpy
+          cmp ../core/assets/scrcpy-server mac-arm64/scrcpy-server
+      - name: Pack
+        working-directory: dev
+        run: |
+          npm ci --ignore-scripts
+          node pack.mjs ../out darwin-arm64 darwin-x64
+          v=$(node -p "require('../app/package.json').version")
+          for a in arm64 x64; do ditto -c -k --sequesterRsrc --keepParent ../out/Krajok-darwin-$a/Krajok.app ../out/Krajok-$v-mac-$a.zip; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: out/*.zip
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: win-cargo-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: win-cargo-
+      - name: Rust
+        run: rustup update stable; rustup default stable
+      - name: Core
+        working-directory: core
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Pack
+        working-directory: dev
+        shell: bash
+        env:
+          KRAJOK_WIN_TARGET: x86_64-pc-windows-msvc
+        run: |
+          npm ci --ignore-scripts
+          node pack.mjs ../out win32-x64
+          v=$(node -p "require('../app/package.json').version")
+          cd ../out && 7z a -tzip "Krajok-$v-windows-x64.zip" Krajok-win32-x64 > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "Krajok ${GITHUB_REF_NAME#v}" --generate-notes
