@@ -23,7 +23,7 @@ use idevice::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex as Lock}, time::{Duration, Instant}};
+use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex as Lock, atomic::{AtomicU32, Ordering::Relaxed}}, time::{Duration, Instant}};
 use tokio::{sync::{Mutex, mpsc, oneshot}, task::JoinHandle, time::{interval, sleep, timeout}};
 
 type Stream = Box<dyn ReadWrite>;
@@ -83,6 +83,8 @@ pub struct Session {
     touch: Option<mpsc::UnboundedSender<Vec<Contact>>>,
     indigo: Option<mpsc::UnboundedSender<Indigo>>,
     key: Option<mpsc::UnboundedSender<()>>,
+    /// how the interface is turned, while touches go over a live picture that turns with it
+    turn: Option<Arc<AtomicU32>>,
     usb: Option<Usb>,
     media: Mutex<Option<DisplayServiceClient<Stream>>>,
     tasks: Lock<Vec<JoinHandle<()>>>,
@@ -136,7 +138,7 @@ impl Session {
             caps.launch = false;
         }
         caps.live = usb.is_some();
-        let mut s = Self { provider, tunnel: None, major: ver.0, udid: id.into(), caps, touch: None, indigo: None, key: None, usb, media: Mutex::default(), tasks: Lock::default() };
+        let mut s = Self { provider, tunnel: None, major: ver.0, udid: id.into(), caps, touch: None, indigo: None, key: None, turn: None, usb, media: Mutex::default(), tasks: Lock::default() };
         if caps.stream
             && let Some(t) = &mut tun
         {
@@ -152,6 +154,26 @@ impl Session {
                     }
                     (s.touch, s.indigo, s.key) = (None, None, None);
                     caps = Caps { stream: false, touch: false, keys: false, buttons: false, ..caps };
+                }
+            }
+        }
+        // Wired Control: under the live picture over the cable, touches and keys through CoreDevice, if the phone offers them
+        if caps.live && !caps.touch
+            && let Some(t) = &mut tun
+            && t.has(TOUCH) && t.has(INDIGO)
+        {
+            hub.stage("กำลังเปิดการควบคุมผ่านสาย");
+            let turn = Arc::new(AtomicU32::new(0));
+            let mut more = Tasks::default();
+            match timeout(Duration::from_secs(15), s.start_hid(hub, t, &mut more, Some(turn.clone()))).await {
+                Ok(Ok(())) => {
+                    tasks.0.append(&mut more.0);
+                    s.turn = Some(turn);
+                    caps = Caps { touch: true, keys: true, buttons: true, ..caps };
+                }
+                r => {
+                    hub.event("log", format!("wired control refused: {}", r.map_or("timeout".into(), |r| r.err().map(|e| e.msg).unwrap_or_default())));
+                    (s.touch, s.indigo) = (None, None);
                 }
             }
         }
@@ -223,6 +245,11 @@ impl Session {
         tasks.0.push(tokio::spawn(receive(hub.clone(), audio, video, ssrc, key_rx)));
 
         sleep(Duration::from_millis(300)).await; // the phone ties input to the new stream
+        self.start_hid(hub, t, tasks, None).await
+    }
+
+    /// Touches, keys and buttons. With `turn`, the picture turns with the interface, and touches are turned back.
+    async fn start_hid(&mut self, hub: &Arc<Hub>, t: &mut Tunnel, tasks: &mut Tasks, turn: Option<Arc<AtomicU32>>) -> Result<()> {
         let touch = UniversalHidServiceClient::connect_rsd(&mut t.adapter, &mut t.rsd).await?;
         let indigo = IndigoHidClient::connect_rsd(&mut t.adapter, &mut t.rsd).await?;
         let (itx, irx) = mpsc::unbounded_channel();
@@ -231,7 +258,7 @@ impl Session {
         tasks.0.push(tokio::spawn(run_touch(hub.clone(), touch, trx, itx.clone())));
         (self.touch, self.indigo) = (Some(ttx), Some(itx));
         if let Ok(sb) = SpringBoardServicesClient::connect(&*self.provider).await {
-            tasks.0.push(tokio::spawn(watch_rotation(hub.clone(), sb)));
+            tasks.0.push(tokio::spawn(watch_rotation(hub.clone(), sb, turn)));
         }
         Ok(())
     }
@@ -241,6 +268,10 @@ impl Session {
         if c.is_empty() || c.iter().any(|c| c.id > 4 || !c.x.is_finite() || !c.y.is_finite()) {
             return Err(err("bad touch"));
         }
+        let c = match &self.turn {
+            Some(r) => c.into_iter().map(|c| { let (x, y) = turned(r.load(Relaxed), c.x, c.y); Contact { x, y, ..c } }).collect(),
+            None => c,
+        };
         t.send(c).map_err(|_| err("ช่องทางแตะหน้าจอปิดไปแล้ว"))
     }
 
@@ -587,8 +618,19 @@ async fn run_indigo(hub: Arc<Hub>, mut c: IndigoHidClient<Stream>, mut rx: mpsc:
     }
 }
 
+/// From a place on a picture turned `rot` degrees clockwise from the upright screen to the same place upright.
+fn turned(rot: u32, x: f64, y: f64) -> (f64, f64) {
+    match rot {
+        90 => (y, 1.0 - x),
+        180 => (1.0 - x, 1.0 - y),
+        270 => (1.0 - y, x),
+        _ => (x, y),
+    }
+}
+
 /// The stream stays upright, so the window has to know how the interface is turned.
-async fn watch_rotation(hub: Arc<Hub>, mut c: SpringBoardServicesClient) {
+/// A live picture over the cable turns by itself: then only the touches need to know, through `turn`.
+async fn watch_rotation(hub: Arc<Hub>, mut c: SpringBoardServicesClient, turn: Option<Arc<AtomicU32>>) {
     let mut last = None;
     while let Ok(o) = c.get_interface_orientation().await {
         let deg = match o {
@@ -600,7 +642,10 @@ async fn watch_rotation(hub: Arc<Hub>, mut c: SpringBoardServicesClient) {
         };
         if last != Some(deg) {
             last = Some(deg);
-            hub.event("rotation", deg);
+            match &turn {
+                Some(t) => t.store(deg, Relaxed),
+                None => hub.event("rotation", deg),
+            }
         }
         sleep(Duration::from_millis(700)).await;
     }
@@ -632,6 +677,14 @@ mod tests {
         let up = contacts(&mut held, &[c(0, false)]);
         assert!(up.len() == 2 && !up[0].touching && up[1].touching);
         assert_eq!(contacts(&mut held, &[c(3, true)]).len(), 1);
+    }
+
+    #[test]
+    fn touches_turn_back_upright() {
+        assert_eq!(turned(0, 0.25, 0.75), (0.25, 0.75));
+        assert_eq!(turned(90, 0.25, 0.75), (0.75, 0.75));
+        assert_eq!(turned(180, 0.25, 0.75), (0.75, 0.25));
+        assert_eq!(turned(270, 0.25, 0.75), (0.25, 0.25));
     }
 
     #[test]
