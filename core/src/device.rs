@@ -59,8 +59,8 @@ pub fn version(s: &str) -> (u32, u32) {
 }
 
 pub async fn list() -> Result<Value> {
-    let mut out = Vec::new();
-    for d in devices().await? {
+    // side by side: one that does not answer holds up only itself
+    let all = devices().await?.into_iter().map(|d| async move {
         let p: Provider = Arc::new(d.to_provider(mux(), LABEL));
         let conn = if matches!(d.connection_type, Connection::Network(_)) { "Network" } else { "USB" };
         let mut v = json!({ "udid": d.udid, "conn": conn, "name": "iPhone", "paired": false });
@@ -72,9 +72,9 @@ pub async fn list() -> Result<Value> {
             v["version"] = ver.into();
             v["paired"] = true.into();
         }
-        out.push(v);
-    }
-    Ok(out.into())
+        v
+    });
+    Ok(futures_util::future::join_all(all).await.into())
 }
 
 pub async fn by_udid(udid: &str) -> Result<(Provider, bool)> {
@@ -106,7 +106,7 @@ pub async fn back(udid: &str) -> Result<Provider> {
 
 /// A phone at an address on the network. It must have been paired with this computer:
 /// the pairing record that opens it is the one of `known` that it accepts.
-pub async fn by_address(addr: &str, known: &[String]) -> Result<Provider> {
+pub async fn by_address(addr: &str, known: &[String]) -> Result<(Provider, String)> {
     let ip: IpAddr = addr.trim().parse().map_err(|_| err("ที่อยู่ IP ไม่ถูกต้อง เช่น 192.168.1.23"))?;
     let mut ids: Vec<String> = devices().await?.into_iter().map(|d| d.udid).collect();
     ids.extend(known.iter().filter(|k| !ids.contains(k)).cloned().collect::<Vec<_>>());
@@ -115,7 +115,7 @@ pub async fn by_address(addr: &str, known: &[String]) -> Result<Provider> {
         let Ok(pairing_file) = pairing(&id).await else { continue };
         let p: Provider = Arc::new(TcpProvider { addr: ip, scope_id: None, pairing_file, label: LABEL.into() });
         match timeout(Duration::from_secs(5), lockdown(&p)).await {
-            Ok(Ok(_)) => return Ok(p),
+            Ok(Ok(_)) => return Ok((p, id)),
             Ok(Err(e)) => last = e.into(),
             Err(_) => return Err(err("iPhone ไม่ตอบที่ที่อยู่นี้ ตรวจว่าเปิด “ให้ต่อผ่าน WiFi ได้” แล้วและอยู่ WiFi เดียวกัน")),
         }

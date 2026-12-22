@@ -78,6 +78,7 @@ pub struct Session {
     provider: Provider,
     tunnel: Option<Mutex<Tunnel>>,
     major: u32,
+    udid: String,
     pub caps: Caps,
     touch: Option<mpsc::UnboundedSender<Vec<Contact>>>,
     indigo: Option<mpsc::UnboundedSender<Indigo>>,
@@ -94,7 +95,8 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub async fn open(hub: &Arc<Hub>, mut provider: Provider, udid: Option<&str>, by_address: bool, cable: bool) -> Result<Arc<Self>> {
+    pub async fn open(hub: &Arc<Hub>, mut provider: Provider, id: &str, by_address: bool, cable: bool, mbps: f64) -> Result<Arc<Self>> {
+        let udid = Some(id).filter(|_| !by_address); // what usbmuxd can be asked about
         hub.stage("กำลังตรวจการจับคู่");
         let mut tasks = Tasks::default();
         if by_address {
@@ -104,7 +106,7 @@ impl Session {
         // first of all: the phone comes up anew on the cable for this, which ends its other connections
         let mut usb = None;
         if let Some(id) = udid.filter(|_| cable && Usb::HERE && ver.0 < 27) {
-            match Usb::start(hub, id, device::on_cable().await == 1).await {
+            match Usb::start(hub, id, device::on_cable().await == 1, mbps).await {
                 Ok(u) => usb = Some(u),
                 Err(e) => {
                     hub.event("log", format!("live picture over the cable: {}", e.msg));
@@ -134,7 +136,7 @@ impl Session {
             caps.launch = false;
         }
         caps.live = usb.is_some();
-        let mut s = Self { provider, tunnel: None, major: ver.0, caps, touch: None, indigo: None, key: None, usb, media: Mutex::default(), tasks: Lock::default() };
+        let mut s = Self { provider, tunnel: None, major: ver.0, udid: id.into(), caps, touch: None, indigo: None, key: None, usb, media: Mutex::default(), tasks: Lock::default() };
         if caps.stream
             && let Some(t) = &mut tun
         {
@@ -169,6 +171,10 @@ impl Session {
             let _ = k.send(());
         }
         if let Some(u) = &self.usb { u.keyframe() }
+    }
+
+    pub fn volume(&self, v: f64) {
+        if let Some(u) = &self.usb { u.volume(v) }
     }
 
     pub async fn close(&self) {
@@ -294,15 +300,21 @@ impl Session {
             };
             match timeout(limit, first).await {
                 Ok(Ok((mut c, p))) if image_kind(&p).is_some() => {
-                    let hub = hub.clone();
+                    let (hub, provider) = (hub.clone(), self.provider.clone());
                     return Ok(tokio::spawn(async move {
-                        let mut last = show(&hub, p, 0);
+                        let (mut last, mut failed) = (show(&hub, p, 0), 0);
                         loop {
                             rest(&hub).await;
-                            match timeout(limit, c.take_screenshot()).await {
-                                Ok(Ok(p)) => last = show(&hub, p, last),
-                                _ => return hub.lost("iPhone หยุดส่งภาพ ปลดล็อกแล้วเชื่อมต่อใหม่"),
+                            if let Ok(Ok(p)) = timeout(limit, c.take_screenshot()).await {
+                                (last, failed) = (show(&hub, p, last), 0);
+                                continue;
                             }
+                            // the service of iOS 16 gives up at times, as when the phone locks: a new one goes on
+                            failed += 1;
+                            if failed > 3 { return hub.lost("iPhone หยุดส่งภาพ ปลดล็อกแล้วเชื่อมต่อใหม่") }
+                            hub.event("log", format!("screenshotr: opening again, {failed}"));
+                            sleep(Duration::from_millis(500 * failed)).await;
+                            if let Ok(Ok(n)) = timeout(Duration::from_secs(5), ScreenshotService::connect(&*provider)).await { c = n }
                         }
                     }));
                 }
@@ -379,7 +391,7 @@ impl Session {
     }
 
     pub fn describe(&self) -> Value {
-        json!({ "mode": if self.caps.stream { "native" } else if self.caps.live { "live" } else { "view" }, "ios": self.major, "caps": self.caps })
+        json!({ "mode": if self.caps.stream { "native" } else if self.caps.live { "live" } else { "view" }, "ios": self.major, "udid": self.udid, "sound": self.usb.is_some(), "caps": self.caps })
     }
 }
 

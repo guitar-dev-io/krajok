@@ -1,6 +1,6 @@
 //! What is connected: an iPhone or an Android phone.
 
-use crate::{android::Droid, hub::Result, session::{Contact, Session}};
+use crate::{android::Droid, hub::{Result, unsupported}, session::{Contact, Session}};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -22,6 +22,11 @@ impl Phone {
     pub async fn button(&self, name: &str) -> Result<()> { match self { Ios(s) => s.button(name).await, Android(d) => d.button(name).await } }
     /// Returns whether it was also pasted.
     pub async fn text(&self, t: &str) -> Result<bool> { match self { Ios(s) => s.text(t).await, Android(d) => d.text(t).map(|_| true) } }
+    pub fn pad(&self, n: u8, on: bool, buttons: u32, axes: &[f64]) -> Result<()> { match self { Ios(_) => Err(unsupported("จอยเกม")), Android(d) => d.pad(n, on, buttons, axes) } }
+    /// Into the phone's clipboard only.
+    pub fn copy(&self, t: &str) -> Result<()> { match self { Ios(_) => Err(unsupported("ซิงก์คลิปบอร์ด")), Android(d) => d.copy(t, false) } }
+    /// For sound that the core plays itself; the window plays the rest.
+    pub fn volume(&self, v: f64) { if let Ios(s) = self { s.volume(v) } }
     /// Input goes in without Bluetooth.
     pub fn direct(&self) -> bool { match self { Ios(s) => s.caps.touch, Android(_) => true } }
     /// The picture is a stream, not a row of screenshots.

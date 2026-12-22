@@ -39,6 +39,8 @@ impl From<std::io::Error> for Error {
 pub struct Client {
     pub ctl: mpsc::UnboundedSender<String>,
     pub video: mpsc::Sender<Vec<u8>>,
+    /// apart from the pictures, so that a large one does not hold up the sound
+    pub sound: mpsc::Sender<Vec<u8>>,
     pub wait_key: AtomicBool,
 }
 
@@ -124,6 +126,13 @@ impl Hub {
     pub fn frame(&self, f: Frame) {
         if !self.use_air.load(SeqCst) {
             self.push(f);
+        }
+    }
+
+    /// A packet of sound. One that finds no room is dropped: late sound is worse than a gap.
+    pub fn sound(&self, ts: u32, data: Vec<u8>) {
+        if let Some(c) = self.client() {
+            let _ = c.sound.try_send(pack(&Frame { codec: rtp::OPUS, key: true, ts, data }));
         }
     }
 

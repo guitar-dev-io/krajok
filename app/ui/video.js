@@ -38,15 +38,16 @@ export class Screen {
     Object.assign(this, { needKey, onSize, onError, onFirst });
     this.crop = null; this.auto = 0; this.turn = 0;
     this.reset();
-    const tick = () => { this.paint(); requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
   }
+
+  // Paints with the next refresh of the display, and does nothing while there is nothing new.
+  soon() { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); }); }
 
   reset() {
     try { this.dec?.close(); } catch { /* already closed */ }
     this.dec = null; this.codec = 0; this.str = ''; this.waitKey = true; this.busy = false; this.queued = null;
     this.next?.close?.(); this.next = null; this.last?.close?.(); this.last = null;
-    this.shown = 0; this.w = this.h = 0; this.fails = 0; this.first = false; this.gen = (this.gen || 0) + 1;
+    this.shown = 0; this.w = this.h = 0; this.fails = 0; this.first = false; this.pts = new Map(); this.shownPts = null; this.owed = this.wait = 0; this.gen = (this.gen || 0) + 1;
   }
 
   // Degrees the streamed picture is turned clockwise to be shown.
@@ -63,6 +64,9 @@ export class Screen {
     if (!this.dec || this.dec.state !== 'configured') return;
     if (this.dec.decodeQueueSize > 8 && !key && !this.upright) { this.waitKey = true; this.needKey(); return; }
     this.t = (this.t || 0) + 16667;
+    this.pts.set(this.t, ts);
+    if (this.pts.size > 64) this.pts.delete(this.pts.keys().next().value);
+    this.owed ||= performance.now(); this.wait++;
     try { this.dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: this.t, data })); } catch (e) { this.fail(e); }
   }
 
@@ -70,14 +74,24 @@ export class Screen {
     try { this.dec?.close(); } catch { /* already closed */ }
     this.codec = codec; this.str = str;
     const dec = new VideoDecoder({
-      output: f => { if (this.dec !== dec) return f.close(); this.fails = 0; this.next?.close(); this.next = f; },
+      output: f => { if (this.dec !== dec) return f.close(); this.fails = 0; this.owed = this.wait = 0; this.next?.close(); this.next = f; this.soon(); },
       error: e => { if (this.dec === dec) this.fail(e); },
     });
     this.dec = dec;
     try { dec.configure({ codec: str, optimizeForLatency: true, hardwareAcceleration: this.fails > 1 ? 'prefer-software' : 'no-preference' }); } catch (e) { this.fail(e); }
   }
 
+  /** A decoder that takes pictures and gives none back, with no error, is started again. */
+  check() {
+    // some hold the last few back while the picture stands still: that is no fault
+    if (!this.owed || this.wait < 10 || this.upright || !this.dec || performance.now() - this.owed < 3000) return;
+    const { dec } = this;
+    this.fail(new Error('ตัวถอดรหัสไม่ตอบ'));
+    try { dec.close(); } catch { /* already closed */ }
+  }
+
   fail(e) {
+    this.owed = this.wait = 0;
     this.dec = null; this.waitKey = true;
     if (++this.fails >= 4) return this.onError(this.codec === HEVC ? 'hevc' : String(e.message || e));
     this.needKey();
@@ -92,19 +106,20 @@ export class Screen {
       for (let d = data; d; d = this.queued, this.queued = null) {
         const b = await createImageBitmap(new Blob([d]));
         if (gen !== this.gen) { b.close(); return; }
-        this.next?.close(); this.next = b;
+        this.next?.close(); this.next = b; this.soon();
       }
     } catch { /* a broken picture: the next one follows */ }
     if (gen === this.gen) this.busy = false;
   }
 
-  repaint() { this.dirty = true; }
+  repaint() { this.dirty = true; this.soon(); }
 
   paint() {
     if (this.next) { this.last?.close(); this.last = this.next; this.next = null; this.shown++; } else if (!this.dirty) return;
     this.dirty = false;
     const f = this.last;
     if (!f) return;
+    this.shownPts = this.pts.get(f.timestamp) ?? null;
     let w = f.displayWidth ?? f.width, h = f.displayHeight ?? f.height;
     if (this.codec !== JPEG && !this.upright && this.crop) { // the encoder pads the picture on the right and below
       w = Math.min(w, this.crop.w); h = Math.min(h, this.crop.h);

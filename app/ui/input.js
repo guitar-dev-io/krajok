@@ -17,6 +17,7 @@ export class Input {
     this.f = new Map();      // finger id -> last place on the shown picture
     this.keys = new Set();   // HID usages held
     this.held = new Map();   // game control -> finger id
+    this.real = new Map();   // pointer id of a touch screen -> finger id
     this.on = false; this.game = null; this.editing = false;
     cv.addEventListener('pointerdown', e => this.down(e));
     cv.addEventListener('pointermove', e => this.move(e));
@@ -51,6 +52,13 @@ export class Input {
     this.cv.focus();
     if (this.pick) { if (e.button === 0) { const p = this.pick; this.pick = null; p(this.screen.toPhone(...this.at(e))); } return; }
     if (!this.opt.can('touch')) return this.opt.unsupported('การแตะหน้าจอ');
+    if (e.pointerType === 'touch' && this.opt.can('multi')) { // a touch screen: each finger is one on the phone
+      const id = this.f.has(0) ? this.finger() : 0;
+      if (id < 0) return;
+      try { this.cv.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+      this.real.set(e.pointerId, id);
+      return this.touch([[id, ...this.at(e), true]]);
+    }
     if (this.locked) return this.control('Mouse' + e.button, true);
     if (e.button === 2) return this.opt.button(this.opt.alt());
     if (e.button === 1) { e.preventDefault(); return this.opt.button('switcher'); }
@@ -64,6 +72,7 @@ export class Input {
 
   move(e) {
     if (!this.on) return;
+    if (this.real.has(e.pointerId)) return this.touch([[this.real.get(e.pointerId), ...this.at(e), true]]);
     if (this.locked) return this.look(e.movementX, e.movementY);
     if (!this.drag) {
       if (this.opt.pointer() && !this.editing) { const [px, py] = this.screen.toPhone(...this.at(e)); this.send({ op: 'hover', x: px, y: py }); }
@@ -74,6 +83,7 @@ export class Input {
   }
 
   up(e) {
+    if (this.real.has(e.pointerId)) { const id = this.real.get(e.pointerId); this.real.delete(e.pointerId); return this.touch([[id, ...this.at(e), false]]); }
     if (this.locked) return this.control('Mouse' + e.button, false);
     if (!this.drag || (e.type === 'pointerup' && e.button !== 0)) return;
     const [x, y] = this.at(e);
@@ -84,6 +94,7 @@ export class Input {
   // The wheel is a finger that drags by the same distance and lifts when the wheel rests.
   wheel(e) {
     e.preventDefault();
+    if (this.opt.zoom && (this.opt.mac ? e.metaKey : e.ctrlKey)) return this.opt.zoom(-Math.sign(e.deltaY));
     if (!this.on || this.drag || this.locked || this.editing) return;
     if (!this.opt.can('touch')) return this.opt.unsupported('การเลื่อนหน้าจอ');
     const r = this.cv.getBoundingClientRect(), unit = e.deltaMode === 1 ? 20 : 1;
@@ -215,7 +226,7 @@ export class Input {
   release() {
     this.releaseKeys();
     clearTimeout(this.scroll?.t); clearTimeout(this.lookAt?.t);
-    this.scroll = this.lookAt = null; this.drag = false; this.held.clear();
+    this.scroll = this.lookAt = null; this.drag = false; this.held.clear(); this.real.clear();
     this.game?.forEach(c => c.on?.clear());
     this.touch([...this.f].map(([id, [x, y]]) => [id, x, y, false]));
   }

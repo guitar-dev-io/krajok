@@ -67,17 +67,32 @@ async fn connect() -> Result<TcpStream> {
 
 /// A question to the server itself.
 pub async fn ask(what: &str) -> Result<String> {
-    let mut s = connect().await?;
-    send(&mut s, what).await?;
-    block(&mut s).await
+    ask_for(what, 6).await
+}
+
+/// The same for answers that take longer. Without a limit, a phone that left the network would hold everything up.
+pub async fn ask_for(what: &str, secs: u64) -> Result<String> {
+    let all = async {
+        let mut s = connect().await?;
+        send(&mut s, what).await?;
+        block(&mut s).await
+    };
+    timeout(Duration::from_secs(secs), all).await.map_err(|_| silent())?
+}
+
+fn silent() -> crate::hub::Error {
+    err("adb ไม่ตอบ ตรวจสายหรือ WiFi ของมือถือ")
 }
 
 /// A service on the phone: from here on, the socket is that service's.
 pub async fn open(serial: &str, service: &str) -> Result<TcpStream> {
-    let mut s = connect().await?;
-    send(&mut s, &format!("host:transport:{serial}")).await?;
-    send(&mut s, service).await?;
-    Ok(s)
+    let all = async {
+        let mut s = connect().await?;
+        send(&mut s, &format!("host:transport:{serial}")).await?;
+        send(&mut s, service).await?;
+        Ok(s)
+    };
+    timeout(Duration::from_secs(8), all).await.map_err(|_| silent())?
 }
 
 /// Runs a command to its end, with `input` as its standard input.
@@ -87,6 +102,11 @@ pub async fn run(serial: &str, cmd: &str, input: &[u8]) -> Result<String> {
     let mut b = Vec::new();
     s.read_to_end(&mut b).await?;
     Ok(String::from_utf8_lossy(&b).into())
+}
+
+/// Runs a short command that has to answer in time.
+pub async fn quick(serial: &str, cmd: &str, secs: u64) -> Result<String> {
+    timeout(Duration::from_secs(secs), run(serial, cmd, &[])).await.map_err(|_| silent())?
 }
 
 /// Writes a file on the phone.
@@ -113,8 +133,29 @@ pub fn devices(list: &str) -> Vec<(String, String)> {
     }).collect()
 }
 
+/// What the server's mDNS finds on the network: (instance, kind, address). Empty from a server without mDNS.
+pub async fn services() -> Vec<(String, String, String)> {
+    ask("host:mdns:services").await.map(|l| parse_services(&l)).unwrap_or_default()
+}
+
+fn parse_services(l: &str) -> Vec<(String, String, String)> {
+    l.lines().filter_map(|l| {
+        let mut w = l.split('\t').map(str::trim);
+        let (name, kind, addr) = (w.next()?, w.next()?, w.next()?);
+        addr.parse::<std::net::SocketAddr>().ok()?;
+        Some((name.to_owned(), kind.trim_end_matches('.').to_owned(), addr.to_owned()))
+    }).collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mdns_list() {
+        let v = super::parse_services("adb-R5-x1\t_adb-tls-connect._tcp.\t192.168.1.9:37001\nstudio-a\t_adb-tls-pairing._tcp\t192.168.1.9:40001\nbroken\t_adb._tcp\t\n\n");
+        assert_eq!(v, [("adb-R5-x1", "_adb-tls-connect._tcp", "192.168.1.9:37001"), ("studio-a", "_adb-tls-pairing._tcp", "192.168.1.9:40001")]
+            .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned())));
+    }
+
     #[test]
     fn device_list() {
         let v = super::devices("abc123  device product:x model:Y\n192.168.1.5:5555 offline\nzz unauthorized usb:1\n\n");

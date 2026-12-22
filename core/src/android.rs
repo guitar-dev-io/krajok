@@ -2,9 +2,12 @@
 //! Apache-2.0), a program that runs on the phone while it is connected and installs nothing.
 
 use crate::{adb, hub::{Hub, Result, err, problem}, rtp::{self, Frame}, session::Contact};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}, time::{Duration, Instant}};
+use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex, atomic::{AtomicBool, Ordering::SeqCst}}, time::{Duration, Instant}};
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::mpsc, task::JoinHandle, time::{sleep, timeout}};
+
+mod pad;
 
 const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
 const VERSION: &str = "5.1"; // the server refuses any other
@@ -21,6 +24,72 @@ fn package(id: &str) -> Result<&str> {
     if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_') { Ok(id) } else { Err(err("ชื่อแอปไม่ถูกต้อง")) }
 }
 
+// ---- what is asked of the phone ----
+
+/// The stream that the window wants. Zeros are Krajok's own values, as before there was a choice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Want {
+    /// the short side in pixels, as in "1080p"
+    pub size: u32,
+    pub fps: u32,
+    pub mbps: f64,
+    pub hevc: bool,
+    /// the sound plays on this computer instead of on the phone
+    pub audio: bool,
+    /// the phone tells when something is copied
+    pub clip: bool,
+}
+
+impl Want {
+    /// `screen` is the phone's own size; 0 where it did not tell.
+    fn args(&self, scid: u32, (a, b): (u32, u32)) -> String {
+        let (short, long) = (a.min(b), a.max(b));
+        // scrcpy limits the long side, and never makes the picture larger than the screen
+        let max = match self.size {
+            0 => 1920,
+            s if short > 0 => (s.clamp(240, 4320) * long / short + 7) & !7,
+            s => s.clamp(240, 4320) * 16 / 9,
+        };
+        let fps = if self.fps == 0 { 120 } else { self.fps.clamp(1, 240) };
+        let rate = if self.mbps.is_finite() && self.mbps > 0.0 { (self.mbps.clamp(0.5, 100.0) * 1e6) as u32 } else { 16_000_000 };
+        format!("scid={scid:08x} log_level=info tunnel_forward=true audio={}{} video_codec={} max_size={max} max_fps={fps} \
+            video_bit_rate={rate} stay_awake=true clipboard_autosync={}", self.audio, if self.audio { " audio_codec=opus" } else { "" },
+            if self.hevc { "h265" } else { "h264" }, self.clip)
+    }
+
+    /// What to try, best first: the last one is what every phone took before.
+    fn tries(self) -> Vec<Self> {
+        let mut v = vec![self];
+        for w in [Self { hevc: false, ..self }, Self { hevc: false, audio: false, ..self }, Self { clip: self.clip, ..Self::default() }] {
+            if !v.contains(&w) { v.push(w) }
+        }
+        v
+    }
+}
+
+/// Facts about a phone that decide what it is offered.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct About {
+    name: String,
+    version: String,
+    sdk: u32,
+    screen: (u32, u32),
+    uhid: bool,
+}
+
+const ABOUT: &str = "getprop ro.build.version.release; getprop ro.build.version.sdk; wm size; [ -w /dev/uhid ] && echo uhid";
+
+fn about(s: &str) -> About {
+    let l: Vec<&str> = s.lines().map(str::trim).collect();
+    // an override comes after the physical size, and is the one that counts
+    let screen = l.iter().rev().find_map(|l| {
+        let (w, h) = l.strip_prefix("Override size:").or_else(|| l.strip_prefix("Physical size:"))?.trim().split_once('x')?;
+        Some((w.parse().ok()?, h.parse().ok()?))
+    }).unwrap_or_default();
+    About { name: String::new(), version: l.first().copied().unwrap_or_default().into(), sdk: l.get(1).and_then(|v| v.parse().ok()).unwrap_or(0), screen, uhid: l.contains(&"uhid") }
+}
+
 // ---- finding phones ----
 
 static NAMES: LazyLock<Mutex<HashMap<String, (String, String)>>> = LazyLock::new(Mutex::default);
@@ -30,7 +99,7 @@ async fn name_of(serial: &str) -> Option<(String, String)> {
         return Some(n.clone());
     }
     let cmd = "getprop ro.product.marketname; getprop ro.product.model; getprop ro.build.version.release";
-    let r = timeout(Duration::from_secs(3), adb::run(serial, cmd, &[])).await.ok()?.ok()?;
+    let r = adb::quick(serial, cmd, 3).await.ok()?;
     let l: Vec<&str> = r.lines().map(str::trim).collect();
     let [market, model, version] = l[..] else { return None };
     let n = (if market.is_empty() { model } else { market }.to_owned(), version.to_owned());
@@ -45,31 +114,38 @@ pub async fn list() -> Vec<Value> {
         Err(_) if adb::start().await => adb::ask("host:devices-l").await.unwrap_or_default(),
         Err(_) => return vec![],
     };
-    let mut out = Vec::new();
-    for (serial, state) in adb::devices(&l) {
+    let all = adb::devices(&l);
+    // an address can belong to another phone the next time
+    NAMES.lock().unwrap().retain(|s, _| all.iter().any(|(a, state)| a == s && state == "device"));
+    // side by side: one that does not answer holds up only itself
+    futures_util::future::join_all(all.into_iter().map(|(serial, state)| async move {
         let conn = if serial.contains(':') || serial.contains("._tcp") { "Network" } else { "USB" };
         let mut v = json!({ "udid": format!("{PREFIX}{serial}"), "os": "android", "conn": conn, "name": "Android", "paired": false, "mode": "android" });
         if state == "device" && let Some((name, version)) = name_of(&serial).await {
             (v["name"], v["version"], v["paired"]) = (name.into(), version.into(), true.into());
         } else if state != "unauthorized" {
-            continue; // offline, or still starting
+            return None; // offline, or still starting
         }
-        out.push(v);
-    }
-    out
+        Some(v)
+    })).await.into_iter().flatten().collect()
 }
 
 /// Lets the phone be reached over Wi-Fi until it restarts.
 pub async fn set_wifi(serial: &str, on: bool) -> Result<()> {
     if !on {
-        for (s, _) in adb::devices(&adb::ask("host:devices-l").await?) {
-            if s.ends_with(":5555") { let _ = adb::ask(&format!("host:disconnect:{s}")).await; }
+        // only this phone's own address: others may be in use, here or in another program
+        let me = adb::quick(serial, "getprop ro.serialno", 4).await.unwrap_or_default().trim().to_owned();
+        for (s, state) in adb::devices(&adb::ask("host:devices-l").await?) {
+            if s == serial || state != "device" || !s.ends_with(":5555") || me.is_empty() { continue }
+            if adb::quick(&s, "getprop ro.serialno", 4).await.is_ok_and(|o| o.trim() == me) {
+                let _ = adb::ask(&format!("host:disconnect:{s}")).await;
+            }
         }
         let mut s = adb::open(serial, "usb:").await?;
         let _ = s.read_to_end(&mut Vec::new()).await;
         return Ok(());
     }
-    let r = adb::run(serial, "ip -f inet addr show wlan0", &[]).await?;
+    let r = adb::quick(serial, "ip -f inet addr show wlan0", 6).await?;
     let ip = r.split_whitespace().skip_while(|w| *w != "inet").nth(1).and_then(|a| a.split('/').next())
         .ok_or_else(|| err("Android ยังไม่ได้ต่อ WiFi"))?.to_owned();
     let mut s = adb::open(serial, "tcpip:5555").await?;
@@ -84,7 +160,7 @@ pub async fn set_wifi(serial: &str, on: bool) -> Result<()> {
 pub async fn by_address(addr: &str) -> Result<String> {
     if addr.parse::<std::net::SocketAddr>().is_err() { return Err(err("ที่อยู่ไม่ถูกต้อง เช่น 192.168.1.23:5555")) }
     if !adb::start().await { return Err(problem("noadb", "ไม่พบ adb")) }
-    let r = adb::ask(&format!("host:connect:{addr}")).await?;
+    let r = adb::ask_for(&format!("host:connect:{addr}"), 15).await?;
     if r.contains("connected to") { Ok(addr.into()) } else { Err(err(format!("ต่อ Android ไม่ได้: {r}"))) }
 }
 
@@ -92,13 +168,40 @@ pub async fn by_address(addr: &str) -> Result<String> {
 
 pub struct Droid {
     serial: String,
-    version: String,
+    about: About,
+    want: Want,
     size: Arc<Mutex<(u16, u16)>>,
     ctl: mpsc::UnboundedSender<Vec<u8>>,
     fingers: Mutex<HashSet<u8>>,
     keys: Mutex<HashMap<u64, u32>>, // held, with the number of repeats
     asked: Mutex<Option<Instant>>,
+    pads: Mutex<HashSet<u8>>,
     tasks: Vec<JoinHandle<()>>,
+}
+
+/// How the stream is doing, for the window and for noticing one that has stopped.
+#[derive(Default)]
+struct Flow {
+    frames: u32,
+    bytes: usize,
+    last: Option<Instant>,
+    lag: Lag,
+}
+
+/// How far pictures are behind the best that this connection has done, in ms. A connection that is too slow
+/// for the stream lets them queue up, and this grows.
+#[derive(Default)]
+struct Lag { last: u32, at: i64, best: Option<i64>, now: i64 }
+impl Lag {
+    /// `pts` is the phone's clock in µs, cut to 32 bits; `here` is this computer's.
+    fn add(&mut self, pts: u32, here: i64) {
+        self.at += if self.best.is_none() { 0 } else { pts.wrapping_sub(self.last) as i32 as i64 };
+        self.last = pts;
+        let d = here - self.at;
+        let best = self.best.map_or(d, |b| b.min(d));
+        self.best = Some(best);
+        self.now = (d - best) / 1000;
+    }
 }
 
 impl Drop for Droid {
@@ -114,15 +217,32 @@ impl Drop for Guard {
 }
 
 impl Droid {
-    pub async fn open(hub: &Arc<Hub>, serial: &str) -> Result<Arc<Self>> {
+    pub async fn open(hub: &Arc<Hub>, serial: &str, want: Want) -> Result<Arc<Self>> {
         hub.stage("กำลังเตรียม Android");
         if !adb::start().await { return Err(problem("noadb", "ไม่พบ adb")) }
-        let version = adb::run(serial, "getprop ro.build.version.release", &[]).await?.trim().to_owned();
-        adb::push(serial, PATH, SERVER).await?;
-        hub.stage("กำลังเปิดภาพหน้าจอ");
+        // a phone on Wi-Fi that went out of reach has to be called again
+        if serial.parse::<std::net::SocketAddr>().is_ok()
+            && !adb::devices(&adb::ask("host:devices-l").await?).iter().any(|(s, st)| s == serial && st == "device") {
+            by_address(serial).await?;
+        }
+        let mut about = about(&adb::quick(serial, ABOUT, 8).await?);
+        about.name = name_of(serial).await.map(|n| n.0).unwrap_or_default();
+        timeout(Duration::from_secs(20), adb::push(serial, PATH, SERVER)).await.map_err(|_| err("คัดลอกไฟล์ไปที่ Android ไม่ทัน"))??;
+        let mut tries = want.tries().into_iter().peekable();
+        while let Some(w) = tries.next() {
+            hub.stage("กำลังเปิดภาพหน้าจอ");
+            match Self::stream(hub, serial, w, &about).await {
+                Ok(s) => return Ok(Arc::new(s)),
+                Err(e) if tries.peek().is_none() || e.code.is_some() => return Err(e),
+                Err(e) => hub.event("log", format!("{w:?} refused: {}", e.msg)),
+            }
+        }
+        Err(err("เปิดภาพจาก Android ไม่ได้"))
+    }
+
+    async fn stream(hub: &Arc<Hub>, serial: &str, want: Want, about: &About) -> Result<Self> {
         let scid = uuid::Uuid::new_v4().as_u128() as u32 & 0x7fff_ffff;
-        let cmd = server(&format!("scid={scid:08x} log_level=info tunnel_forward=true audio=false video_codec=h264 max_size=1920 max_fps=120 \
-            video_bit_rate=16000000 stay_awake=true clipboard_autosync=false"));
+        let cmd = server(&want.args(scid, about.screen));
         let out = adb::open(serial, &format!("exec:{cmd} 2>&1")).await?;
         let last = Arc::new(Mutex::new(String::new()));
         let mut g = Guard(vec![tokio::spawn(log(hub.clone(), out, last.clone()))]);
@@ -137,33 +257,78 @@ impl Droid {
             }
             sleep(Duration::from_millis(120)).await;
         };
+        // the server takes its sockets in this order
+        let sound = if want.audio { Some(adb::open(serial, &name).await?) } else { None };
         let control = adb::open(serial, &name).await?;
         let mut head = [0; 68]; // the phone's name, then the codec
         timeout(Duration::from_secs(10), video.read_exact(&mut head)).await.map_err(|_| err("Android ไม่ส่งภาพ ปลดล็อกหน้าจอแล้วลองใหม่"))??;
-        if &head[64..] != b"h264" { return Err(err("Android ส่งภาพในรูปแบบที่ไม่รู้จัก")) }
+        let codec = match &head[64..] { b"h264" => rtp::H264, b"h265" => rtp::HEVC, _ => return Err(err("Android ส่งภาพในรูปแบบที่ไม่รู้จัก")) };
 
-        let (mut r, mut w) = control.into_split();
+        let (r, mut w) = control.into_split();
         let (ctl, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
         g.0.push(tokio::spawn(async move {
             while let Some(b) = rx.recv().await {
-                if w.write_all(&b).await.is_err() { return }
+                let mut all = vec![b];
+                while let Ok(b) = rx.try_recv() { all.push(b) }
+                if w.write_all(&squeeze(all).concat()).await.is_err() { return }
             }
         }));
-        g.0.push(tokio::spawn(async move { while matches!(r.read(&mut [0; 4096]).await, Ok(1..)) {} }));
-        let size = Arc::new(Mutex::new((0, 0)));
-        let (h, z) = (hub.clone(), size.clone());
+        let h = hub.clone();
+        g.0.push(tokio::spawn(async move { let _ = told(BufReader::new(r), |s| h.event("clip", s)).await; }));
+        if let Some(s) = sound {
+            let h = hub.clone();
+            g.0.push(tokio::spawn(async move {
+                if let Err(why) = listen(BufReader::new(s), |ts, d| h.sound(ts, d)).await { h.event("audio", json!({ "on": false, "why": why })) }
+            }));
+        }
+        let (size, flow, gone) = (Arc::new(Mutex::new((0, 0))), Arc::new(Mutex::new(Flow::default())), Arc::new(AtomicBool::new(false)));
+        let lost = {
+            let (h, gone) = (hub.clone(), gone.clone());
+            move || if !gone.swap(true, SeqCst) { h.lost("การเชื่อมต่อกับ Android หลุด") }
+        };
+        let (h, z, f, l) = (hub.clone(), size.clone(), flow.clone(), lost.clone());
         g.0.push(tokio::spawn(async move {
-            let _ = pump(BufReader::with_capacity(1 << 18, video), &z, |f| h.frame(f)).await;
-            h.lost("การเชื่อมต่อกับ Android หลุด");
+            let start = Instant::now();
+            let _ = pump(BufReader::with_capacity(1 << 18, video), codec, &z, |p| {
+                {
+                    let mut f = f.lock().unwrap();
+                    (f.frames, f.bytes, f.last) = (f.frames + 1, f.bytes + p.data.len(), Some(Instant::now()));
+                    f.lag.add(p.ts, start.elapsed().as_micros() as i64);
+                }
+                h.frame(p)
+            }).await;
+            l();
         }));
-        Ok(Arc::new(Self {
-            serial: serial.into(), version, size, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(), tasks: std::mem::take(&mut g.0),
-        }))
+        let pump = g.0.len() - 1;
+        // an encoder can refuse what it was asked for after the greeting: see a picture before saying that it works
+        if want != Want::default() {
+            let start = Instant::now();
+            while flow.lock().unwrap().last.is_none() {
+                if g.0[pump].is_finished() || start.elapsed() > Duration::from_secs(8) {
+                    gone.store(true, SeqCst);
+                    return Err(err(format!("Android ไม่ส่งภาพตามค่าที่เลือก {}", last.lock().unwrap())));
+                }
+                sleep(Duration::from_millis(50)).await;
+            }
+        }
+        g.0.push(tokio::spawn(watch(hub.clone(), serial.to_owned(), flow, lost)));
+        Ok(Self {
+            serial: serial.into(), about: about.clone(), want, size, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(),
+            pads: Mutex::default(), tasks: std::mem::take(&mut g.0),
+        })
     }
 
     pub fn describe(&self) -> Value {
-        json!({ "mode": "android", "os": "android", "ios": self.version, "caps": {
-            "stream": true, "touch": true, "multi": true, "keys": true, "buttons": true, "back": true, "clipboard": true, "launch": true } })
+        json!({ "mode": "android", "os": "android", "ios": self.about.version, "name": self.about.name, "udid": format!("{PREFIX}{}", self.serial), "stream": self.want, "screen": self.about.screen, "caps": {
+            "stream": true, "touch": true, "multi": true, "keys": true, "buttons": true, "back": true, "clipboard": true, "launch": true,
+            "quality": true, "audio": self.about.sdk >= 30, "pad": self.about.uhid, "clip": true } })
+    }
+
+    /// How long the phone takes to answer, in ms.
+    pub async fn ping(&self) -> Result<u64> {
+        let t = Instant::now();
+        adb::quick(&self.serial, "echo", 4).await?;
+        Ok(t.elapsed().as_millis() as u64)
     }
 
     fn send(&self, b: Vec<u8>) -> Result<()> {
@@ -175,8 +340,16 @@ impl Droid {
         let _ = self.touch(up);
         let held: Vec<_> = self.keys.lock().unwrap().keys().copied().collect();
         for u in held { let _ = self.key(u, false); }
+        let pads: Vec<_> = self.pads.lock().unwrap().iter().copied().collect();
+        for n in pads { let _ = self.pad(n, false, 0, &[]); }
         sleep(Duration::from_millis(60)).await;
-        self.tasks.iter().for_each(|t| t.abort());
+        // the server ends with its sockets, and puts the phone's settings back: a next one has to find them so
+        self.tasks[1..].iter().for_each(|t| t.abort());
+        for _ in 0..30 {
+            if self.tasks[0].is_finished() { break }
+            sleep(Duration::from_millis(50)).await;
+        }
+        self.tasks[0].abort();
     }
 
     /// The encoder starts anew for this, so not more often than it can.
@@ -229,9 +402,26 @@ impl Droid {
 
     /// Any language: through the clipboard, and pasted at once.
     pub fn text(&self, s: &str) -> Result<()> {
+        self.copy(s, true)
+    }
+
+    /// A game controller of this computer, as one that is plugged into the phone.
+    pub fn pad(&self, n: u8, on: bool, buttons: u32, axes: &[f64]) -> Result<()> {
+        if n > 7 { return Err(err("bad pad")) }
+        if !self.about.uhid { return Err(crate::hub::unsupported("จอยเกม")) }
+        let id = (3 + n as u16).to_be_bytes(); // 1 and 2 are scrcpy's keyboard and mouse
+        let mut pads = self.pads.lock().unwrap();
+        if !on {
+            return if pads.remove(&n) { self.send([&[14], &id[..]].concat()) } else { Ok(()) };
+        }
+        if pads.insert(n) { self.send(pad::create(id))? }
+        self.send(pad::input(id, buttons, axes))
+    }
+
+    pub fn copy(&self, s: &str, paste: bool) -> Result<()> {
         let mut end = s.len().min(200_000);
         while !s.is_char_boundary(end) { end -= 1 }
-        let mut b = vec![9, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        let mut b = vec![9, 0, 0, 0, 0, 0, 0, 0, 0, paste as u8];
         b.extend_from_slice(&(end as u32).to_be_bytes());
         b.extend_from_slice(&s.as_bytes()[..end]);
         self.send(b)
@@ -281,8 +471,80 @@ async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>) {
     }
 }
 
+/// Tells the window each second how the stream does. A phone that went out of Wi-Fi leaves its socket open for many
+/// minutes with a picture that stands still: one that also does not answer is gone.
+async fn watch(hub: Arc<Hub>, serial: String, flow: Arc<Mutex<Flow>>, lost: impl Fn()) {
+    let (mut missed, mut asked) = (0, Instant::now());
+    loop {
+        sleep(Duration::from_secs(1)).await;
+        let (quiet, news) = {
+            let mut f = flow.lock().unwrap();
+            let v = json!({ "fps": f.frames, "kbps": f.bytes / 125, "lag": if f.frames > 0 { f.lag.now } else { 0 } });
+            (f.frames, f.bytes) = (0, 0);
+            (f.last.is_none_or(|t| t.elapsed() > Duration::from_secs(3)), v)
+        };
+        hub.event("net", news);
+        if !quiet { missed = 0; continue }
+        if asked.elapsed() < Duration::from_secs(3) { continue }
+        missed = if adb::quick(&serial, "echo", 4).await.is_ok() { 0 } else { missed + 1 };
+        asked = Instant::now();
+        if missed >= 2 { return lost() }
+    }
+}
+
+/// Of a finger's moves that wait in a row only the last one matters: on a slow connection the others are delay.
+fn squeeze(all: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let is_move = |b: &[u8]| b.len() == 32 && b[0] == 2 && b[1] == 2;
+    let mut later: HashSet<Vec<u8>> = HashSet::new(); // fingers with a newer move, and nothing else in between
+    let mut out: Vec<Vec<u8>> = all.into_iter().rev().filter(|b| {
+        if is_move(b) { return later.insert(b[2..10].to_vec()) }
+        later.clear();
+        true
+    }).collect();
+    out.reverse();
+    out
+}
+
+/// Reads what the phone says on the control socket: what was copied, and answers that nothing waits for.
+async fn told(mut r: impl AsyncRead + Unpin, mut clip: impl FnMut(String)) -> std::io::Result<()> {
+    loop {
+        let n = match r.read_u8().await? {
+            0 => r.read_u32().await? as usize,
+            1 => { r.read_u64().await?; continue }
+            2 => { r.read_u16().await?; let n = r.read_u16().await? as usize; r.read_exact(&mut vec![0; n]).await?; continue }
+            _ => return Err(std::io::ErrorKind::InvalidData.into()),
+        };
+        if n > 1 << 18 { return Err(std::io::ErrorKind::InvalidData.into()) }
+        let mut b = vec![0; n];
+        r.read_exact(&mut b).await?;
+        clip(String::from_utf8_lossy(&b).into());
+    }
+}
+
+/// Reads the audio socket. An error says why there is no sound; the picture goes on without it.
+async fn listen(mut r: impl AsyncRead + Unpin, mut out: impl FnMut(u32, Vec<u8>)) -> std::result::Result<(), &'static str> {
+    let mut id = [0; 4];
+    r.read_exact(&mut id).await.map_err(|_| "เสียงหยุดไป")?;
+    match &id {
+        b"opus" => {}
+        [0, 0, 0, 0] => return Err("Android เครื่องนี้ไม่ให้รับเสียง ต้องเป็น Android 11 ขึ้นไป และปลดล็อกจอไว้ตอนเริ่ม"),
+        _ => return Err("Android เปิดเสียงไม่ได้"),
+    }
+    loop {
+        let mut h = [0; 12];
+        r.read_exact(&mut h).await.map_err(|_| "เสียงหยุดไป")?;
+        let n = u32::from_be_bytes([h[8], h[9], h[10], h[11]]) as usize;
+        if n > 1 << 20 { return Err("เสียงหยุดไป") }
+        let mut d = vec![0; n];
+        r.read_exact(&mut d).await.map_err(|_| "เสียงหยุดไป")?;
+        if h[0] & 0x40 == 0 { out(u32::from_be_bytes([h[4], h[5], h[6], h[7]]), d) } // the header is always the same
+    }
+}
+
+
+
 /// Reads the video socket: packets of 12 bytes and their picture.
-async fn pump(mut r: impl AsyncRead + Unpin, size: &Mutex<(u16, u16)>, mut out: impl FnMut(Frame)) -> std::io::Result<()> {
+async fn pump(mut r: impl AsyncRead + Unpin, codec: u8, size: &Mutex<(u16, u16)>, mut out: impl FnMut(Frame)) -> std::io::Result<()> {
     let mut config = Vec::new();
     loop {
         let mut h = [0; 12];
@@ -301,7 +563,7 @@ async fn pump(mut r: impl AsyncRead + Unpin, size: &Mutex<(u16, u16)>, mut out: 
         }
         let key = h[0] & 0x20 != 0;
         // decoding can start at any key frame, so each has its parameter sets
-        out(Frame { codec: rtp::H264, key, ts: n(4), data: if key { [&config[..], &d].concat() } else { d } });
+        out(Frame { codec, key, ts: n(4), data: if key { [&config[..], &d].concat() } else { d } });
     }
 }
 
@@ -370,6 +632,59 @@ mod tests {
     }
 
     #[test]
+    fn nothing_chosen_is_as_before() {
+        assert_eq!(Want::default().args(0x12ab, (1080, 2400)), "scid=000012ab log_level=info tunnel_forward=true audio=false video_codec=h264 max_size=1920 max_fps=120 \
+            video_bit_rate=16000000 stay_awake=true clipboard_autosync=false");
+        assert_eq!(Want::default().tries(), [Want::default()]);
+    }
+
+    #[test]
+    fn chosen_stream() {
+        let w = Want { size: 720, fps: 60, mbps: 4.0, hevc: true, audio: true, clip: true };
+        let a = w.args(1, (2400, 1080));
+        for s in ["max_size=1600 ", "max_fps=60 ", "video_bit_rate=4000000 ", "video_codec=h265 ", "audio=true ", "clipboard_autosync=true"] { assert!(a.contains(s), "{s} in {a}") }
+        assert!(w.args(1, (0, 0)).contains("max_size=1280 "));
+        assert!(Want { size: 1, fps: 9999, mbps: f64::NAN, ..w }.args(1, (0, 0)).contains("max_size=426 max_fps=240 video_bit_rate=16000000"));
+        assert_eq!(w.tries().len(), 4);
+        assert_eq!(w.tries()[3], Want { clip: true, ..Want::default() });
+    }
+
+    #[test]
+    fn facts() {
+        assert_eq!(about("14\n34\nPhysical size: 1440x3200\nOverride size: 1080x2400\nuhid\n"), About { version: "14".into(), sdk: 34, screen: (1080, 2400), uhid: true, ..About::default() });
+        assert_eq!(about("16\n"), About { version: "16".into(), ..About::default() });
+    }
+
+    #[test]
+    fn waiting_moves_become_one() {
+        let t = |a, id| touch(a, &Contact { id, x: 0.5, y: 0.5, down: true }, (100, 100));
+        let v = vec![t(0, 0), t(2, 0), t(2, 1), t(2, 0), t(1, 0), t(2, 1), key(0, 4, 0, 0), t(2, 1)];
+        assert_eq!(squeeze(v), [t(0, 0), t(2, 1), t(2, 0), t(1, 0), t(2, 1), key(0, 4, 0, 0), t(2, 1)]);
+    }
+
+    #[test]
+    fn lag_grows_when_pictures_queue() {
+        let mut l = Lag::default();
+        for (pts, here) in [(u32::MAX - 9_999, 500_000), (10_000, 520_000), (30_000, 545_000)] { l.add(pts, here) } // the clock wraps
+        assert_eq!(l.now, 5);
+        l.add(50_000, 1_565_000);
+        assert_eq!(l.now, 1005);
+    }
+
+    #[tokio::test]
+    async fn sound_and_clipboard() {
+        let mut b = b"opus".to_vec();
+        b.extend([&[0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 7][..], &[0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 2, 5, 6]].concat());
+        let mut v = Vec::new();
+        assert!(listen(&b[..], |t, d| v.push((t, d))).await.is_err()); // it ends with the stream
+        assert_eq!(v, [(9, vec![5, 6])]);
+        assert!(listen(&[0u8, 0, 0, 0][..], |_, _| {}).await.unwrap_err().contains("Android 11"));
+        let mut c = Vec::new();
+        let _ = told(&[1u8, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 1, 9, 0, 0, 0, 0, 2, b'h', b'i'][..], |s| c.push(s)).await;
+        assert_eq!(c, ["hi"]);
+    }
+
+    #[test]
     fn keys() {
         assert_eq!([0x04, 0x1d, 0x1e, 0x27, 0xe3].map(keycode), [Some(29), Some(54), Some(8), Some(7), Some(113)]);
         assert_eq!(keycode(0x46), None);
@@ -389,7 +704,7 @@ mod tests {
         let mut p = |flags: u8, d: &[u8]| { b.extend_from_slice(&[flags, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, d.len() as u8]); b.extend_from_slice(d) };
         p(0x40, b"cfg"); p(0x20, b"KEY"); p(0, b"d");
         let (size, mut v) = (Mutex::new((0, 0)), Vec::new());
-        assert!(pump(&b[..], &size, |f| v.push((f.key, f.data))).await.is_err()); // it ends with the stream
+        assert!(pump(&b[..], rtp::H264, &size, |f| v.push((f.key, f.data))).await.is_err()); // it ends with the stream
         assert_eq!(*size.lock().unwrap(), (1080, 1920));
         assert_eq!(v, [(true, b"cfgKEY".to_vec()), (false, b"d".to_vec())]);
     }

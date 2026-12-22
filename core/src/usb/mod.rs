@@ -33,9 +33,9 @@ impl Usb {
     pub const HERE: bool = cfg!(any(target_os = "macos", feature = "fake-bt"));
 
     /// Returns once the first picture is there. `alone` says that no other iPhone is on a cable.
-    pub async fn start(hub: &Arc<Hub>, udid: &str, alone: bool) -> Result<Self> {
+    pub async fn start(hub: &Arc<Hub>, udid: &str, alone: bool, mbps: f64) -> Result<Self> {
         let (tx, mut rx) = mpsc::unbounded_channel::<Frame>();
-        let capture = Arc::new(capture::Capture::start(hub, udid, alone, tx).await?);
+        let capture = Arc::new(capture::Capture::start(hub, udid, alone, rate(mbps), tx).await?);
         let first = timeout(Duration::from_secs(12), rx.recv()).await.ok().flatten();
         let Some(first) = first else {
             capture.stop();
@@ -58,6 +58,15 @@ impl Usb {
     pub fn keyframe(&self) {
         self.capture.keyframe();
     }
+
+    pub fn volume(&self, v: f64) {
+        if v.is_finite() { self.capture.volume(v.clamp(0.0, 1.0) as f32) }
+    }
+}
+
+/// Bits per second between this computer's encoder and the window. 0 is Krajok's own value.
+fn rate(mbps: f64) -> i32 {
+    if mbps.is_finite() && mbps > 0.0 { (mbps.clamp(1.0, 100.0) * 1e6) as i32 } else { 20_000_000 }
 }
 
 /// VideoToolbox puts a length before each unit, the window's decoder wants start codes. Also says whether it is a key frame.
@@ -94,6 +103,11 @@ mod tests {
         let params = [vec![0x67, 1], vec![0x68]];
         assert_eq!(annexb(&[0, 0, 0, 2, 0x65, 9, 0, 0, 0, 1, 0x06], &params), (vec![0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x68, 0, 0, 0, 1, 0x65, 9, 0, 0, 0, 1, 0x06], true));
         assert_eq!(annexb(&[0, 0, 0, 1, 0x41, 0, 0, 0, 9, 1], &params), (vec![0, 0, 0, 1, 0x41], false)); // cut short
+    }
+
+    #[test]
+    fn rates() {
+        assert_eq!([0.0, f64::NAN, 4.0, 0.1, 1e9].map(rate), [20_000_000, 20_000_000, 4_000_000, 1_000_000, 100_000_000]);
     }
 
     #[test]

@@ -32,7 +32,7 @@ fn find(set: &str) -> Result<PathBuf> {
         .ok_or_else(|| problem("nouxplay", "หา UxPlay ไม่เจอ ถ้าติดตั้งแล้วให้เลือกไฟล์ uxplay ถ้ายัง ดูวิธีในคู่มือ"))
 }
 
-pub async fn start(hub: Arc<Hub>, set: &str, name: &str, second: bool) -> Result<AirPlay> {
+pub async fn start(hub: Arc<Hub>, set: &str, name: &str, second: bool, mute: bool) -> Result<AirPlay> {
     let bin = find(set)?;
     let udp = UdpSocket::bind("127.0.0.1:0").await?;
     let port = udp.local_addr()?.port();
@@ -40,6 +40,7 @@ pub async fn start(hub: Arc<Hub>, set: &str, name: &str, second: bool) -> Result
     cmd.args(["-n", name, "-nh", "-nohold", "-fps", "60", "-s", "1920x1080@60", "-vrtp"])
         .arg(format!("config-interval=1 ! udpsink host=127.0.0.1 port={port}"))
         .args(second.then_some("-m")) // an address of its own, or phones take it for the first one
+        .args(if mute { &["-as", "0"][..] } else { &[] }) // UxPlay plays the sound itself: it can only be told at its start
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // no console window
