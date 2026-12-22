@@ -1,0 +1,44 @@
+/* The home page: the phones there are, and what to do when there are none. */
+
+#home { height: 100%; overflow: auto; display: flex; flex-direction: column; padding: 44px 48px 20px; gap: 26px; max-width: 860px; margin: auto }
+h1 { margin: 0; width: max-content; line-height: 0 }
+h1 img { width: 210px; height: 60px }
+header p { margin: 12px 0 0; color: var(--soft); font-size: 16px }
+
+#devices { display: flex; flex-direction: column; gap: 10px }
+.dev {
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; align-items: center;
+  background: var(--pane); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px;
+}
+.dev b { font-size: 18px; overflow-wrap: anywhere }
+.dev small { color: var(--soft); font-size: 14px; display: block }
+.dev .go { grid-row: span 2 }
+.dev label { color: var(--soft); font-size: 14px; display: flex; gap: 8px; align-items: center; width: max-content }
+.dev .forget { justify-self: start; padding: 2px 0; font-size: 14px; grid-column: 1 }
+
+.empty { border: 1px dashed var(--line); border-radius: 10px; padding: 26px 24px }
+.empty b { font-size: 18px }
+.empty p { margin: 6px 0 0; color: var(--soft); max-width: 56ch }
+
+#busy, #again { display: flex; align-items: center; gap: 18px; background: var(--pane); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px }
+#busy p, #again p { margin: 0; flex: 1 }
+.scan { width: 22px; height: 40px; border: 2px solid var(--act); border-radius: 5px; position: relative; overflow: hidden }
+.scan::after { content: ""; position: absolute; inset: -60% 0 auto; height: 60%; background: linear-gradient(transparent, var(--act)); animation: scan 1.3s linear infinite }
+@keyframes scan { to { transform: translateY(270%) } }
+
+#help { background: var(--pane); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px }
+#help h2 { margin: 0 0 6px; font-size: 19px }
+#help ol { margin: 8px 0 14px; padding-left: 22px }
+#help li { margin: 4px 0; max-width: 66ch }
+#help code { font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--glass); border-radius: 4px; padding: 2px 5px; user-select: all; overflow-wrap: anywhere }
+#help .acts { display: flex; gap: 8px; flex-wrap: wrap }
+
+footer { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: center }
+footer .grow { flex: 1 }
+footer button:not(.quiet) { font-size: 14px; padding: 6px 14px }
+
+@media (max-width: 560px) {
+  #home { padding: 26px 20px 12px }
+  .dev { grid-template-columns: 1fr }
+  .dev .go { grid-row: auto }
+}

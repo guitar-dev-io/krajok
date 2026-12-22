@@ -92,10 +92,12 @@ function createWindow(given = launch) {
 // ---- where a phone's window was, for each phone and each way that it is held ----
 
 const place = v => v.phone + (v.shape ? '|' + v.shape : '');
-const put = (v, b) => { v.byUs = Date.now(); v.win.setBounds(b); };
+const put = (v, b) => { v.byUs = Date.now(); v.ours = b; v.win.setBounds(b); };
+/** The window is as the program just made it: a change right after that, to another size, is the person's. */
+const ours = v => { const b = v.win.getBounds(), o = v.ours; return Date.now() - v.byUs < 500 && !!o && ['x', 'y', 'width', 'height'].every(k => o[k] === undefined || Math.abs(b[k] - o[k]) <= 2); };
 /** Only what the person did counts, not the fitting of the program itself. */
 function remember(v) {
-  if (!v.live || !v.phone || !v.shape || v.mini || Date.now() - v.byUs < 500) return;
+  if (!v.live || !v.phone || !v.shape || v.mini || ours(v)) return;
   clearTimeout(v.t);
   v.t = setTimeout(() => {
     const { win } = v;

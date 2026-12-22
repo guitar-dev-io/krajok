@@ -1,0 +1,28 @@
+/* Glass (see base.css): panes are frosted, buttons lit from the top edge, and the toolbar is a thin sheet. */
+
+.glass, .glass #live { background: transparent }
+.glass body { background: var(--ground) }
+.glass #bar { background: rgba(255, 255, 255, .16); border-left-color: var(--line); box-shadow: inset 1px 0 0 var(--rim) }
+@media (prefers-color-scheme: dark) { .glass #bar { background: rgba(255, 255, 255, .035) } }
+.glass #bar button { border-radius: 9px }
+.glass #bar button[aria-pressed=true] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 8px color-mix(in srgb, var(--act) 45%, transparent) }
+.glass button:not(.quiet):not(.main) { background: var(--btn); border-color: var(--line); box-shadow: inset 0 1px 0 var(--rim) }
+.glass #bar button, .glass #edge button, .glass #toast button.x { background: none; box-shadow: none }
+.glass button.main { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 10px color-mix(in srgb, var(--act) 35%, transparent) }
+
+.glass dialog, .glass #toast, .glass #editor, .glass #ai, .glass #settings menu { -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8) }
+.glass dialog, .glass #toast, .glass #editor { background: var(--pane); border-color: var(--line); box-shadow: inset 0 1px 0 var(--rim), var(--lift) }
+.glass dialog { border-radius: 16px }
+.glass dialog::backdrop { background: rgba(8, 12, 12, .18); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px) }
+.glass #settings menu, .glass dialog form > menu { background: var(--thick) }
+.glass #moreMenu { background: var(--thick); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px) }
+.glass #moreMenu button { background: none; box-shadow: none }
+
+.glass .dev, .glass #busy, .glass #again, .glass #help { background: var(--pane); border-color: var(--line); box-shadow: inset 0 1px 0 var(--rim), 0 4px 16px rgba(0, 0, 0, .06); border-radius: 14px }
+.glass .empty { border-color: var(--line); border-radius: 14px }
+.glass #bt { background: var(--pane); border-left-color: var(--line); box-shadow: inset 1px 0 0 var(--rim) }
+.glass .way { border-color: var(--line); background: var(--btn) }
+.glass .way:has(:checked) { background: var(--glass); border-color: var(--act) }
+.glass dialog input[type=text], .glass dialog input[type=number], .glass textarea, .glass select { background: var(--btn); border-color: var(--line) }
+.glass .shot .open { background: var(--pane); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px) }
+.glass #ai { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), var(--lift) }
