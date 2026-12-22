@@ -36,7 +36,9 @@ jobs:
         run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Test
         working-directory: core
-        run: cargo test
+        run: |
+          brew install ffmpeg # the RTP tests encode with it
+          cargo test
       - name: Unit tests of the window
         working-directory: dev
         run: node test_input.js && node test_ai.js
