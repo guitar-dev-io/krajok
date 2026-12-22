@@ -107,4 +107,4 @@ host.onAi(async (id, tool, args) => {
   clearTimeout(aiT); aiT = setTimeout(() => { $('ai').hidden = true; }, 6000);
   host.aiReply(id, r);
 });
-$('aiStop').onclick = () => { ctx.input.release(); $('ai').hidden = true; ctx.put('ai', false); toast('หยุดแล้ว AI ควบคุมต่อไม่ได้จนกว่าจะอนุญาตใหม่', ['ตั้งค่า', () => ctx.openSettings()], 9000); };
+$('aiStop').onclick = () => { ctx.input.release(); $('ai').hidden = true; ctx.put('ai', false); toast('หยุดแล้ว AI ควบคุมต่อไม่ได้จนกว่าจะอนุญาตใหม่', ['ตั้งค่า', () => ctx.openSettings('ai')], 9000); };

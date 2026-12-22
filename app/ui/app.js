@@ -16,6 +16,7 @@ import { sendFile, draggedOut } from './drop.js';
 import { startNotes, stopNotes, notifyOn, readNotes } from './notes.js';
 import { appStart, appPicture, appAsked, appState } from './appwin.js';
 import { strip } from './launcher.js';
+import { drawPhone } from './shelf.js';
 import { powerWanted, powerStart, powerAgain, powerGame, powerPeers, powerSays, toggleDark, wake } from './power.js';
 setLang(await window.host.lang()); // before anything else is shown
 
@@ -111,7 +112,7 @@ let shownDevices = '', elsewhere = [], near = [];
 let listed = new Map(); // udid -> what the core said about it: an iPhone's ProductType, an Android's maker and model
 const connMode = () => (['adb', 'wireless', 'aoa'].includes(set.conn) ? set.conn : 'auto');
 function devices(list, err) {
-  if (list) listed = new Map(list.map(d => [d.udid, d]));
+  if (list) { listed = new Map(list.map(d => [d.udid, d])); learnSerials(list); }
   const key = JSON.stringify([list, err?.code, elsewhere, near, set.droids]);
   if (key === shownDevices) return; // keeps focus and clicks steady
   drawDevices(list, err);
@@ -119,20 +120,32 @@ function devices(list, err) {
   shownDevices = key;
 }
 const ipOf = a => a?.replace(/^adb:/, '').replace(/:\d+$/, '');
+/** A remembered phone that is in the list already, at another address: by its serial. One saved without a serial goes by its
+ *  name, and only against a phone that is on Wi-Fi itself: two phones of one model are not one phone. */
+const sameAs = (d, list) => list.some(l => l.os === 'android' && l.paired && (d.serial && l.serial ? d.serial === l.serial : !d.serial && l.conn === 'Network' && d.name === l.name));
+/** The serial of each remembered phone, once the list says it. */
+function learnSerials(list) {
+  let more = null;
+  for (const [id, d] of Object.entries(set.droids || {})) {
+    const l = !d.serial && list.find(l => l.serial && [l.udid, l.addr, ...(l.also || [])].some(a => a && a.replace(/^adb:/, '') === d.addr));
+    if (l) (more ??= { ...set.droids })[id] = { ...d, serial: l.serial };
+  }
+  if (more) host.set('droids', set.droids = more);
+}
 /** Android phones on the network: those that were connected before, and those that announce themselves. */
 function wireless(list) {
   if (['adb', 'aoa'].includes(connMode())) return [];
-  const here = new Set(list.flatMap(d => [d.udid, d.addr, ...(d.also || [])].filter(Boolean).map(ipOf))), rows = [], known = Object.entries(set.droids || {}).filter(([, d]) => !here.has(ipOf(d.addr)));
-  const row = (name, text, addr, ...more) => el('div', { className: 'dev' }, el('div', {}, el('b', { textContent: name }), el('small', { textContent: text })),
+  const here = new Set(list.flatMap(d => [d.udid, d.addr, ...(d.also || [])].filter(Boolean).map(ipOf))), rows = [], known = Object.entries(set.droids || {}).filter(([, d]) => !here.has(ipOf(d.addr)) && !sameAs(d, list));
+  const row = (name, text, addr, lit, ...more) => el('div', { className: 'dev' + (lit ? '' : ' away') }, el('div', { className: 'stand' }, drawPhone({ platform: 'android', name }, lit)), el('div', { className: 'who' }, el('b', { textContent: name }), el('small', { textContent: text, title: addr })),
     elsewhere.includes('adb:' + addr) ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone('adb:' + addr) })
       : el('button', { className: 'go', textContent: 'เชื่อมต่อ', onclick: () => connect({ udid: 'adb:' + addr, wireless: true }, name) }), ...more);
   for (const [id, d] of known) {
-    const addr = near.find(n => ipOf(n.addr) === ipOf(d.addr))?.addr ?? d.addr; // the port changes when the phone restarts
-    rows.push(row(d.name, `Android · WiFi · เคยต่อไว้ที่ ${addr}`, addr, el('button', { className: 'quiet forget', textContent: 'ลืมเครื่องนี้', onclick: () => {
+    const seen = near.find(n => ipOf(n.addr) === ipOf(d.addr)), addr = seen?.addr ?? d.addr; // the port changes when the phone restarts
+    rows.push(row(d.name, 'Android · WiFi · เคยต่อไว้', addr, !!seen, el('button', { className: 'quiet forget', textContent: 'ลืมเครื่องนี้', onclick: () => {
       const { [id]: _, ...rest } = set.droids; host.set('droids', set.droids = rest); call('forget', { udid: 'adb:' + addr }).catch(() => {}); refresh();
     } })));
   }
-  for (const n of near) if (!known.some(([, d]) => ipOf(d.addr) === ipOf(n.addr))) rows.push(row('Android ใน WiFi', `${n.addr} · ถ้ายังไม่เคยจับคู่ กด “Android ไร้สาย” ด้านล่างก่อน`, n.addr));
+  for (const n of near) if (!known.some(([, d]) => ipOf(d.addr) === ipOf(n.addr))) rows.push(row('Android ใน WiFi', `${n.addr} · ถ้ายังไม่เคยจับคู่ กด “Android ไร้สาย” ด้านล่างก่อน`, n.addr, true));
   return rows;
 }
 function drawDevices(list, err) {
@@ -149,9 +162,9 @@ function drawDevices(list, err) {
   if (!list.length) return box.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'เสียบ iPhone หรือ Android เข้ากับคอมพิวเตอร์' }),
     el('p', { textContent: 'ครั้งแรกต้องใช้สาย iPhone ให้แตะ “เชื่อถือ” ส่วน Android ให้เปิดการแก้ไขจุดบกพร่อง USB ในตัวเลือกสำหรับนักพัฒนาก่อน' })));
   box.replaceChildren(...list.map(d => {
-    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { aoa: 'USB Companion ไม่ใช้ adb (ทดลอง)', android: 'แตะและเล่นเกมได้', native: 'ภาพ 60 FPS สั่งงานได้ทันที', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
-    const row = el('div', { className: 'dev' },
-      el('div', {}, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? d.conn === 'AOA' ? `Android · สาย USB · ${how}` : `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'} · ${how}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
+    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { aoa: 'USB Companion ไม่ใช้ adb (ทดลอง)', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
+    const row = el('div', { className: 'dev' + (open ? ' open' : '') }, el('div', { className: 'stand' }, drawPhone({ platform: droid ? 'android' : 'ios', model: d.model, name: d.name, maker: d.maker }, d.paired && d.mode !== 'old')),
+      el('div', { className: 'who' }, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? d.conn === 'AOA' ? `Android · สาย USB · ${how}` : `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'}${how ? ' · ' + how : ''}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
       open ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone(open) })
         : el('button', { className: 'main go', textContent: 'เชื่อมต่อ', disabled: d.mode === 'old' || (droid && !d.paired), onclick: () => connect({ udid: d.udid }, d.name) }));
     if (d.paired && d.conn !== 'Network') {
@@ -223,8 +236,8 @@ async function connect(req, name, quiet) {
     const own = live.udid && live.udid + (live.app ? '#' + live.app : '');
     if (own && (own !== id || lastName !== name)) host.phone(own, lastName);
     if (/^adb:.*:\d+$/.test(live.udid)) { // on Wi-Fi: found again without a cable
-      const old = Object.entries(set.droids || {}).filter(([k, d]) => k !== live.udid && ipOf(d.addr) !== ipOf(live.udid)), had = set.droids?.[live.udid]?.name;
-      host.set('droids', set.droids = { ...Object.fromEntries(old), [live.udid]: { name: live.name || name || had || 'Android', addr: live.udid.slice(4) } });
+      const old = Object.entries(set.droids || {}).filter(([k, d]) => k !== live.udid && ipOf(d.addr) !== ipOf(live.udid) && !(live.serial && d.serial === live.serial)), had = set.droids?.[live.udid]?.name;
+      host.set('droids', set.droids = { ...Object.fromEntries(old), [live.udid]: { name: live.name || name || had || 'Android', addr: live.udid.slice(4), ...(live.serial ? { serial: live.serial } : {}) } });
     }
     enter();
   } catch (e) {
@@ -262,6 +275,7 @@ new ResizeObserver(() => {
 function placeBar() {
   for (const s of ['left', 'top', 'bottom']) root.toggle('bar-' + s, barSide() === s);
   $('bar').setAttribute('aria-orientation', ['top', 'bottom'].includes(barSide()) ? 'horizontal' : 'vertical');
+  roomBar();
 }
 
 // ---- when a connection drops: wait for the phone, and go on ----
@@ -755,6 +769,7 @@ function showCaps() {
   $('b-mode').hidden = !isDroid(); $('b-mode').textContent = modeName(); $('b-mode').title = 'โหมดควบคุมที่ใช้อยู่: ' + modeSays() + (live ? ' · ' + stateOf(pointerNow()) : '');
   $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-notify').hidden = !isDroid() || isAoa(); $('b-air').hidden = isDroid() || !!live?.caps.live; $('b-sound').hidden = !can('audio');
   press('bt', bt.on); press('sound', hasSound() && !set.muted);
+  roomBar(); // which buttons this phone has
   if (live && frameSet().keys) layoutView();
 }
 function typeHint() { $('typeHint').textContent = isDroid() ? 'แตะช่องข้อความบนมือถือก่อน แล้วพิมพ์ที่นี่ได้ทุกภาษา' : live?.caps.clipboard ? 'แตะช่องข้อความบน iPhone ก่อน แล้วพิมพ์ที่นี่ได้ทุกภาษา' : 'แตะช่องข้อความบน iPhone ก่อน ผ่าน Bluetooth ส่งได้เฉพาะภาษาอังกฤษ และแป้นพิมพ์บน iPhone ต้องเป็น English (US)'; }
@@ -996,14 +1011,18 @@ const bar = [
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
 ].map(b => b && ({ id: b[0], label: b[1], run: b[2], code: b[3], need: b[4] }));
 function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run(); }
-// What is used all the time stays in the bar; the rest is one click away in “More”, with its keys as before.
-const MAIN = ['back', 'home', 'apps', 0, 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
-const MENU = [['lock', 'dark', 'wake', 'up', 'down', 'sound', 'turn'], ['list', 'notify', 'still', 'game', 'edit'], ['bt', 'air'], ['more', 'full', 'gear']];
+// What is used all the time stays in the bar; the rest is one click away in “More”, with its keys as before. Between the two are
+// those of ROOM, the first ones first: in the bar while the window has the room, and at the top of the menu when it has not.
+const MAIN = ['back', 'home', 'apps', 'lock', 0, 'room', 'list', 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
+const ROOM = [['up', 'down'], ['turn'], ['full']];
+const MENU = [ROOM.flat(), ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air'], ['more', 'gear']];
+const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
 const after = () => { if (!document.querySelector('dialog[open]')) $('screen').focus(); };
 for (const id of MAIN) {
   if (!id) { $('bar').append(el('hr')); continue; }
+  if (id === 'room') { $('bar').append(el('hr', { id: 'roomEnd', hidden: true })); continue; }
   if (id === 'menu') {
     const x = el('button', { id: 'b-menu', title: 'เพิ่มเติม', onclick: () => $('moreMenu').togglePopover() });
     x.setAttribute('aria-label', 'เพิ่มเติม'); x.setAttribute('aria-haspopup', 'menu'); x.innerHTML = svg('menu');
@@ -1018,11 +1037,38 @@ MENU.forEach(group => {
   const box = el('div', { className: 'grp', role: 'group' });
   $('moreMenu').append(box);
   for (const id of group) {
-    const b = bar.find(x => x?.id === id), x = el('button', { id: 'b-' + id, type: 'button', role: 'menuitem', onclick: () => { $('moreMenu').hidePopover(); use(b); after(); } });
+    const b = bar.find(x => x?.id === id), x = el('button', { id: 'b-' + id, type: 'button', role: 'menuitem', onclick: () => {
+      if (AGAIN.includes(id) && $('moreMenu').contains(x)) return use(b); // the menu stays for the next press
+      $('moreMenu').hidePopover(); use(b); after();
+    } });
     x.innerHTML = svg(id); x.append(el('span', { textContent: b.label }), el('kbd', { textContent: keyOf(b) }));
+    if (SWITCHES.includes(id)) { x.setAttribute('role', 'menuitemcheckbox'); x.append(el('i')); }
     box.append(x);
   }
 });
+/** Puts those of ROOM where there is room for them: a bar at a side does not scroll for them, and one at the top or bottom takes no other row. */
+function roomBar() {
+  const box = $('bar'), home = $('moreMenu').firstElementChild, end = $('roomEnd'), row = ['top', 'bottom'].includes(barSide());
+  if (!box.clientHeight) return; // no phone is open, or the window is the small one
+  const put = (ids, up) => { for (const id of ids) {
+    const x = $('b-' + id), b = bar.find(y => y?.id === id);
+    if (up) { end.before(x); x.title = b.label + (b.code ? ` (${keyOf(b)})` : ''); x.setAttribute('aria-label', b.label); x.removeAttribute('role'); }
+    else { x.removeAttribute('title'); x.removeAttribute('aria-label'); x.setAttribute('role', 'menuitem'); }
+  } end.hidden = !end.previousElementSibling.matches('button'); };
+  const had = document.activeElement, all = ROOM.flat();
+  home.append(...all.map(id => $('b-' + id))); put(all, false);
+  const base = box.offsetHeight; box.style.paddingBottom = row ? '' : '26px'; // the time of a recording comes under the FPS
+  for (const ids of ROOM) {
+    put(ids, true);
+    if (row ? box.offsetHeight <= base : box.scrollHeight <= box.clientHeight) continue;
+    home.prepend(...ids.map(id => $('b-' + id))); put(ids, false); break;
+  }
+  box.style.paddingBottom = '';
+  // in the menu they keep their order, whatever went up
+  home.append(...all.map(id => $('b-' + id)).filter(x => home.contains(x)));
+  if (had !== document.activeElement && had?.isConnected) had.focus();
+}
+new ResizeObserver(() => roomBar()).observe($('live'));
 $('moreMenu').addEventListener('toggle', e => {
   const open = e.newState === 'open', m = $('moreMenu'), r = $('b-menu').getBoundingClientRect();
   $('b-menu').setAttribute('aria-expanded', String(open));
@@ -1032,6 +1078,7 @@ $('moreMenu').addEventListener('toggle', e => {
   const s = barSide(), st = m.style; st.left = st.right = st.top = st.bottom = 'auto';
   if (s === 'right' || s === 'left') {
     Object.assign(st, s === 'right' ? { right: innerWidth - r.left + 6 + 'px', maxWidth: Math.max(200, r.left - 12) + 'px' } : { left: r.right + 6 + 'px', maxWidth: Math.max(200, innerWidth - r.right - 12) + 'px' });
+    st.maxHeight = innerHeight - 12 + 'px'; st.overflowY = 'auto'; // a low window: it scrolls
     st.top = Math.max(6, Math.min(r.top - 8, innerHeight - m.offsetHeight - 6)) + 'px';
   } else {
     st.maxWidth = innerWidth - 12 + 'px'; st.maxHeight = (s === 'top' ? innerHeight - r.bottom : r.top) - 12 + 'px'; st.overflowY = 'auto';
@@ -1040,15 +1087,17 @@ $('moreMenu').addEventListener('toggle', e => {
   }
 });
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
-$('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings() }), el('div', { id: 'fps' }));
+for (const id of SWITCHES) press(id, false);
+$('bar').append(el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings('control', true) }), el('div', { id: 'fps' }));
 if (await host.inset()) root.add('inset'); // the page draws the strip that holds the window's buttons
 if (await host.bare()) { // a window without a frame has no buttons of its own
   root.add('bare');
   for (const to of [$('bar'), $('edge')]) to.append(icon('min', 'ย่อหน้าต่าง', () => host.minimize()), icon('close', 'ปิดหน้าต่าง', () => host.close()));
 }
 function press(id, on) {
-  $('b-' + id)?.setAttribute('aria-pressed', String(on));
-  $('b-menu')?.classList.toggle('lit', !!$('moreMenu').querySelector('[aria-pressed=true]')); // something in the menu is on
+  const x = $('b-' + id); x?.setAttribute('aria-pressed', String(on));
+  if (SWITCHES.includes(id)) x.setAttribute('aria-checked', String(on));
+  $('b-menu')?.classList.toggle('lit', ['still', 'game'].some(k => $('b-' + k)?.getAttribute('aria-pressed') === 'true')); // the mouse and keys do something else now
 }
 setInterval(() => {
   const n = screen.shown; screen.shown = 0;
@@ -1151,7 +1200,22 @@ for (const id of ['address']) $(id).addEventListener('keydown', e => { if (e.key
 // ---- settings ----
 
 const put = (k, v) => { if (set[k] !== v) host.set(k, set[k] = v); };
-async function openSettings() {
+const tabs = [...document.querySelectorAll('#tabs [role=tab]')], panelOf = t => $('t-' + t.dataset.tab);
+function showTab(name) {
+  const t = tabs.find(t => t.dataset.tab === name && !t.hidden) ?? tabs.find(t => !t.hidden);
+  for (const x of tabs) { x.setAttribute('aria-selected', String(x === t)); x.tabIndex = x === t ? 0 : -1; panelOf(x).hidden = x !== t; }
+  $('panels').scrollTop = 0; t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+/** A tab that has nothing for the phone that is open is not there. */
+const trimTabs = () => { for (const t of tabs) t.hidden = ![...panelOf(t).children].some(s => !s.hidden); };
+const tabNow = () => tabs.find(t => t.getAttribute('aria-selected') === 'true')?.dataset.tab;
+for (const t of tabs) t.onclick = () => showTab(t.dataset.tab);
+$('tabs').onkeydown = e => {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], l = tabs.filter(t => !t.hidden); if (!step) return;
+  e.preventDefault(); const t = l[(l.findIndex(t => t.dataset.tab === tabNow()) + step + l.length) % l.length]; showTab(t.dataset.tab); t.focus();
+};
+/** `tab`: which one to show, else the one shown last. `more`: with its advanced part open. */
+async function openSettings(tab, more) {
   if (document.querySelector('dialog[open]')) return;
   input.uncapture();
   // with a phone open, only what is for its kind; the rest is one click away
@@ -1159,7 +1223,9 @@ async function openSettings() {
   for (const id of ['sIos', 'sConn', 'sDroid', 'sPointer', 'sPower']) $(id).hidden = only.includes(id);
   powerSays();
   $('sOthers').hidden = !only.length;
-  $('sAll').onclick = () => { for (const id of only) $(id).hidden = false; $('sOthers').hidden = true; };
+  $('sAll').onclick = () => { for (const id of only) $(id).hidden = false; $('sOthers').hidden = true; trimTabs(); };
+  $('sMore').open = !!more || !!launch.keyboard || !!launch.mouse || !!launch.pointer || (MODES[set.input] ? set.input : 'sdk') !== 'sdk'; $('fMoreAdb').open = !!set.adb; // what is not as usual is in sight
+  trimTabs(); showTab(typeof tab === 'string' ? tab : tabNow());
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
   $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
@@ -1212,7 +1278,7 @@ function pointerSays(now) {
 }
 $('ptCal').onclick = () => { $('settings').close(); recalibrate(); };
 const speedSays = () => { $('oScroll').textContent = `${+$('sScroll').value}×`; }, sourceSays = () => { $('uxRow').hidden = document.querySelector('[name=source]:checked').value !== 'air'; };
-$('openSettings').onclick = openSettings; host.onOpenSettings(openSettings);
+$('openSettings').onclick = () => openSettings(); host.onOpenSettings(() => openSettings());
 $('sScroll').oninput = () => { speedSays(); set.scroll = +$('sScroll').value; }; $('sScroll').onchange = () => host.set('scroll', set.scroll);
 $('sAgain').onchange = e => put('reconnect', e.target.checked);
 $('sUpdates').onchange = e => put('updates', e.target.checked);

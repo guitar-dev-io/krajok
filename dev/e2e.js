@@ -5,12 +5,15 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajok2-'), logf = tmp + '/ios.log', wait = ms => new Promise(r => setTimeout(r, ms));
 const log = () => fs.readFileSync(logf, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
 const ok = t => console.log('ok  ' + t);
+// The core built with fake-bt: a click on the picture starts Bluetooth, and macOS ends a core that asks for the real one when the
+// program the test was started from (a terminal, an editor) does not say in its Info.plist what it uses Bluetooth for.
+const CORE = process.env.CORE || path.join(__dirname, '../core/target/fake/release/krajok-core');
 (async () => {
-  const fake = spawn('python3', [__dirname + '/fake_ios16.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const fake = spawn('python3', [__dirname + '/fake_ios16.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => fake.kill()); // also when a step fails
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ uxplay: __dirname + '/fake_uxplay.sh' }));
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_CORE: process.env.CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
+    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_USB: 'no', KRAJOK_CORE: CORE } });
   const w = await app.firstWindow(), errs = [];
   w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const toast = () => w.textContent('#toast');
@@ -37,7 +40,7 @@ const ok = t => console.log('ok  ' + t);
   await w.click('.shot .open'); await w.waitForSelector('#picture[open]'); await wait(200); assert.deepEqual(await w.evaluate(() => [viewImg.naturalWidth, viewImg.naturalHeight]), [750, 1334]); await w.screenshot({ path: tmp + '/shot2.png' });
   await drag('#viewImg'); await w.click('#viewCopy'); await wait(200); assert.deepEqual(await app.evaluate(async ({ clipboard, nativeImage }) => { const [i] = await clipboard.read(), b = await i.getType('image/png'); return nativeImage.createFromBuffer(Buffer.from(await b.arrayBuffer())).getSize(); }), { width: 750, height: 1334 }); assert.equal((await app.evaluate(() => globalThis.drags)).length, 2);
   await w.evaluate(() => host.drag('/etc/passwd', document.querySelector('.shot img').src)); await wait(100); assert.equal((await app.evaluate(() => globalThis.drags)).length, 2); await w.click('#picture button.main'); await w.click('.shot > button:last-child'); assert.equal(await w.locator('.shot').count(), 0); ok('preview, copy, and only its own files'); await w.click('#b-rec'); await wait(3000); await w.click('#b-rec'); await wait(1000); assert.equal(await w.locator('.shot.video').count(), 1); await w.screenshot({ path: tmp + '/shot3.png' }); ok('screenshot and recording');
-  await w.click('#b-menu'); await w.click('#b-list'); await w.waitForSelector('.app'); let a = await w.locator('.app').allTextContents(); assert.equal(a.length, 2); assert(a[0].includes('Notes X')); await w.screenshot({ path: tmp + '/3.png' });
+  await w.click('#b-list'); await w.waitForSelector('.app'); let a = await w.locator('.app').allTextContents(); assert.equal(a.length, 2); assert(a[0].includes('Notes X')); await w.screenshot({ path: tmp + '/3.png' });
   await w.click('.app:first-child button:last-child'); await w.click('.app:first-child button:last-child'); await wait(1500);
   assert.deepEqual(log().find(l => l[0] === 'uninstall'), ['uninstall', 'com.example.notes']); assert.equal(await w.locator('.app').count(), 1); ok('app list and uninstall, asked twice');
   await w.keyboard.press('Escape');
@@ -55,6 +58,7 @@ const ok = t => console.log('ok  ' + t);
   assert.deepEqual(sent, [[1, true], [1, true], [2, true], [2, false], [1, false], [5, true], [5, false]]); ok('game controls, two fingers at once, and keys');
   await w.click('#b-out'); await wait(700); assert.equal(await w.getAttribute('body', 'class'), 'home'); await w.waitForSelector('.dev .go'); await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); ok('disconnect and connect again');
   fake.kill(); await w.waitForSelector('body.home', { timeout: 25000 }); ok('a phone that goes away ends the session');
-  await app.close(); await wait(5000); assert.equal(execSync(`pgrep -f ${JSON.stringify(process.env.CORE || path.join(__dirname, '../core/target/release/krajok-core'))} || true`).toString().trim(), ''); // the core this test started, not a Kajok in use assert.deepEqual(errs, []); ok('no page errors');
+  await app.close(); await wait(5000); assert.equal(execSync(`pgrep -f ${JSON.stringify(CORE)} || true`).toString().trim(), ''); // the core this test started, not a Kajok in use
+  assert.deepEqual(errs, []); ok('no page errors');
   console.log(execSync(`find ${tmp} -name 'iPhone*' -print0 | xargs -0 -n1 ffprobe -v error -show_entries stream=codec_name,width,height -of csv`).toString().trim()); console.log(tmp);
 })().catch(e => { console.error('FAIL', e); console.log(tmp); process.exit(1); });

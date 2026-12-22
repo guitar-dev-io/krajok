@@ -25,7 +25,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     assert(log().slice(n).some(l => l[0] === 'exec' && l[1].includes("MEDIA_SCANNER_SCAN_FILE -d 'file:///sdcard/Download/รูป _ทดสอบ_.jpg'")));
     ok('a file goes to Download, its name made safe for the shell, and the gallery is told');
     // where things go, as chosen in the settings: a folder on the phone, and one for the captures
-    await w.click('#b-menu'); await w.click('#b-gear'); await w.waitForSelector('#settings[open]');
+    await w.click('#b-menu'); await w.click('#b-gear'); await w.waitForSelector('#settings[open]'); await w.click('#tab-files');
     assert((await w.textContent('#pShot')).endsWith('Krajok')); assert(await w.isHidden('#pShotBack'));
     await w.fill('#pDroid', 'DCIM'); await w.dispatchEvent('#pDroid', 'change'); await until(async () => (await toast()).includes('ต้องขึ้นต้นด้วย /'), 'refused');
     await w.fill('#pDroid', '/sdcard/DCIM/Krajok/'); await w.dispatchEvent('#pDroid', 'change');
@@ -66,13 +66,13 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     assert(!log().slice(n).some(l => l[0] === 'exec' && l[1].startsWith('dumpsys notification'))); ok('turned off: not read');
 
     // in English: the page, what comes on it later, and the core's messages; and back to Thai
-    await w.click('#b-menu'); await w.click('#b-gear'); await w.click('label:has(#sLang) .pick [data-v="en"]'); await wait(300);
+    await w.click('#b-menu'); await w.click('#b-gear'); await w.click('#tab-general'); await w.click('label:has(#sLang) .pick [data-v="en"]'); await wait(300);
     for (const d of ['settings']) assert(await w.evaluate(id => { const e = document.getElementById(id); return e.scrollHeight <= e.clientHeight + 1; }, d), d + ': only its form scrolls');
     assert.equal(await w.textContent('#settings h2'), 'Settings'); assert.equal(await w.getAttribute('#b-shot', 'aria-label'), 'Screenshot');
     await w.click('#settings menu .main');
     await w.evaluate(f => krajok.sendFile(f, 'x'), tmp); await until(async () => (await toast()).includes('Sending x failed: Only files can be sent, not folders'), 'English toast');
     await w.click('#b-menu'); assert(await w.isVisible('text=Notifications on the computer')); const mb = await w.locator('#moreMenu').boundingBox(); assert(mb.x >= 0, 'the menu stays in the window'); await w.keyboard.press('Escape');
-    await w.click('#b-menu'); await w.click('#b-gear'); await w.click('label:has(#sLang) .pick [data-v="th"]'); await wait(300);
+    await w.click('#b-menu'); await w.click('#b-gear'); await w.click('#tab-general'); await w.click('label:has(#sLang) .pick [data-v="th"]'); await wait(300);
     assert.equal(await w.textContent('#settings h2'), 'ตั้งค่า'); assert.equal(await w.getAttribute('#b-shot', 'aria-label'), 'จับภาพหน้าจอ'); await w.click('#settings menu .main');
     ok('English: the page, toasts with the core\'s messages, the menu in the window; and back to Thai');
 

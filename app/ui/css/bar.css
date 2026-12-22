@@ -33,11 +33,14 @@
 #moreMenu button span { flex: 1; white-space: normal; line-height: 1.3 }
 #moreMenu svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--soft) }
 #moreMenu kbd { font: 12px system-ui, sans-serif; color: var(--soft) }
-#moreMenu button[aria-pressed=true] { color: var(--act); font-weight: 600 }
-#moreMenu button[aria-pressed=true] svg { color: var(--act) }
-#moreMenu .grp + .grp { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px }
+#moreMenu i { flex: none; position: relative; width: 28px; height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--soft) 45%, transparent) } /* on or off */
+#moreMenu i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .12s }
+#moreMenu [aria-pressed=true] i { background: var(--act) }
+#moreMenu [aria-pressed=true] i::after { transform: translateX(12px); background: var(--on) }
+#bar button > :is(span, kbd, i) { display: none } /* a button of the menu that has room in the bar */
+#moreMenu .grp:has(button:not([hidden])) ~ .grp { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px }
 #moreMenu .grp:not(:has(button:not([hidden]))) { display: none } /* a group with nothing for this phone */
-#b-menu.lit::after { content: ""; position: absolute; margin: -16px -18px 0 0; width: 7px; height: 7px; border-radius: 50%; background: var(--act) } /* something in it is on */
+#b-menu.lit::after { content: ""; position: absolute; margin: -16px -18px 0 0; width: 7px; height: 7px; border-radius: 50%; background: var(--act) } /* view only, or game mode */
 
 /* Bluetooth: steps beside the picture */
 #bt { width: 300px; flex: none; overflow: auto; background: var(--pane); border-left: 1px solid var(--line); padding: 18px 20px }

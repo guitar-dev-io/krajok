@@ -33,7 +33,7 @@ const until = async (f, what, ms = 8000) => { for (const t = Date.now(); Date.no
   assert.deepEqual(log().slice(n).filter(l => l[0] === 'key').map(l => [l[1], l[2]]), [[0, 224], [1, 224]]);
   ok('the phone\'s screen off and on while the picture goes on; wake with KEYCODE_WAKEUP, which never turns it off');
 
-  await click(a, 'b-gear'); await a.waitForSelector('#settings[open] #sPower:not([hidden])');
+  await click(a, 'b-gear'); await a.click('#tab-power'); await a.waitForSelector('#settings[open] #sPower:not([hidden])');
   assert.equal(await a.textContent('#powerSays'), ''); assert(await a.isChecked('#pAwake') && !await a.isChecked('#pActive') && await a.isChecked('#gRestore'));
   await a.check('#pActive'); await a.selectOption('#pTimeout', '300');
   let s2 = await until(() => { const s = servers().at(-1); return s !== s1 && power(s).screen_off_timeout && s; }, 'a stream with the new options');

@@ -125,7 +125,7 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["บน iPhone เปิดศูนย์ควบคุม แตะสะท้อนหน้าจอ แล้วเลือก {0}","On the iPhone open Control Center, tap Screen Mirroring, then choose {0}"],
 ["รับภาพจาก AirPlay แล้ว","Receiving the picture from AirPlay"],
 ["ไปที่หน้าต่าง","Go to window"],
-["Android · WiFi · เคยต่อไว้ที่ {0}","Android · Wi-Fi · last connected at {0}"],
+["Android · WiFi · เคยต่อไว้","Android · Wi-Fi · connected before"],
 ["ลืมเครื่องนี้","Forget this phone"],
 ["Android ใน WiFi","Android on Wi-Fi"],
 ["{0} · ถ้ายังไม่เคยจับคู่ กด “Android ไร้สาย” ด้านล่างก่อน","{0} · if it has never been paired, press “Wireless Android” below first"],
@@ -134,8 +134,6 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["ดาวน์โหลด Apple Devices","Download Apple Devices"],
 ["เสียบ iPhone หรือ Android เข้ากับคอมพิวเตอร์","Plug an iPhone or Android into the computer"],
 ["ครั้งแรกต้องใช้สาย iPhone ให้แตะ “เชื่อถือ” ส่วน Android ให้เปิดการแก้ไขจุดบกพร่อง USB ในตัวเลือกสำหรับนักพัฒนาก่อน","The first time needs a cable. On iPhone tap “Trust”; on Android turn on USB debugging in Developer options first"],
-["แตะและเล่นเกมได้","Tap and play games"],
-["ภาพ 60 FPS สั่งงานได้ทันที","60 FPS picture, control right away"],
 ["ภาพสดผ่านสาย แตะผ่าน Bluetooth","Live picture over cable, tap over Bluetooth"],
 ["ดูภาพและจัดการแอป","View the screen and manage apps"],
 ["เวอร์ชันนี้เก่าเกินไป","This version is too old"],
@@ -701,6 +699,11 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["ล็อกแนวนอน (หมุนซ้าย)", "Keep it landscape (turned left)"],
 ["ดูอย่างเดียว ไม่ควบคุม", "View only, no control"],
 ["ดูอย่างเดียว คลิกและพิมพ์จะไม่ถึงมือถือ ปุ่มบนแถบยังใช้ได้", "View only: clicks and typing do not reach the phone; the bar's buttons still work"],
-["ควบคุมได้ตามเดิม", "In control again"]
+["ควบคุมได้ตามเดิม", "In control again"],
+["การเชื่อมต่อ", "Connection"],
+["การควบคุม", "Control"],
+["หน้าจอและพลังงาน", "Screen and power"],
+["ไฟล์", "Files"],
+["ขั้นสูง", "Advanced"],
+["ที่เก็บไฟล์", "Where files go"]
 ];
-

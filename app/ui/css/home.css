@@ -1,21 +1,38 @@
 /* The home page: the phones there are, and what to do when there are none. */
 
-#home { height: 100%; overflow: auto; display: flex; flex-direction: column; padding: 44px 48px 20px; gap: 26px; max-width: 860px; margin: auto }
+/* the mark's green: the buttons here are beside the logo and the lit phones */
+#home { --act: #08733f; --on: #fff; --glass: rgba(8, 115, 63, .1) }
+@media (prefers-color-scheme: dark) { #home { --act: #35d980; --on: #04210f; --glass: rgba(53, 217, 128, .13) } }
+#home { height: 100%; display: flex; flex-direction: column; padding: 30px 40px 0; gap: 22px; max-width: 1080px; margin: auto }
+.inset #home { padding-top: 42px }
+#home > * { flex: none }
+#home > #shelf { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 22px; padding: 6px 4px 20px; margin: 0 -4px }
+#shelf > * { flex: none }
 h1 { margin: 0; width: max-content; line-height: 0 }
-h1 img { width: 210px; height: 60px }
-header p { margin: 12px 0 0; color: var(--soft); font-size: 16px }
+h1 img { width: 126px; height: 36px; margin-left: -8px }
+header p { margin: 8px 0 0; color: var(--soft) }
+#home:has(.dev) header p { display: none } /* the phones say it themselves */
 
-#devices { display: flex; flex-direction: column; gap: 10px }
-.dev {
-  display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; align-items: center;
-  background: var(--pane); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px;
-}
-.dev b { font-size: 18px; overflow-wrap: anywhere }
-.dev small { color: var(--soft); font-size: 14px; display: block }
-.dev .go { grid-row: span 2 }
-.dev label { color: var(--soft); font-size: 14px; display: flex; gap: 8px; align-items: center; width: max-content }
-.dev .forget { justify-self: start; padding: 2px 0; font-size: 14px; grid-column: 1 }
-.dev .chips { grid-column: 1 / -1; margin: 4px 0 0 } /* App Mode: apps that open in windows of their own */
+/* Phones stand side by side on one line, each drawn in its own shape (shelf.js), with its reflection under it. */
+#devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 0 16px }
+#devices > .empty { grid-column: 1 / -1; margin-bottom: 24px }
+/* picture, words, button and the rest are rows that neighbours share, so the buttons are on one line */
+.dev { display: grid; grid-row: span 5; grid-template-rows: subgrid; justify-items: center; align-items: start; text-align: center; min-width: 0; padding-bottom: 26px }
+.stand { height: 160px; padding-bottom: 28px; display: flex; align-items: flex-end; justify-content: center }
+.phone { display: block; overflow: visible; -webkit-box-reflect: below 2px linear-gradient(transparent 82%, rgba(0, 0, 0, .28)); transition: transform .18s ease-out }
+.dev:has(.go:not(:disabled):hover) .phone { transform: translateY(-4px) }
+.phone .face { fill: #08090a }
+.phone .cam { fill: #000 }
+.phone .home { fill: none; stroke: #55595b }
+.phone .glass0 { fill: #1b2122 } .phone .glass1 { fill: #232a2b } .phone .glass2 { fill: #1f2627 }
+.phone.lit .glass0 { fill: #062e20 } .phone.lit .glass1 { fill: #12d56a } .phone.lit .glass2 { fill: #07894a }
+.who { width: 100% }
+.dev b { display: block; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere }
+.dev small { color: var(--soft); font-size: 13px; line-height: 1.5; display: block; overflow-wrap: anywhere }
+.dev .go { margin-top: 12px; min-width: 116px }
+.dev label { color: var(--soft); font-size: 13px; display: flex; gap: 6px; align-items: center; margin-top: 8px }
+.dev .forget { padding: 2px 6px; font-size: 13px; margin-top: 6px }
+.dev .chips { justify-content: center; margin: 8px 0 0 } /* App Mode: apps that open in windows of their own */
 
 .empty { border: 1px dashed var(--line); border-radius: 10px; padding: 26px 24px }
 .empty b { font-size: 18px }
@@ -34,12 +51,14 @@ header p { margin: 12px 0 0; color: var(--soft); font-size: 16px }
 #help code { font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--glass); border-radius: 4px; padding: 2px 5px; user-select: all; overflow-wrap: anywhere }
 #help .acts { display: flex; gap: 8px; flex-wrap: wrap }
 
-footer { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: center }
+/* always in reach: the phones scroll, and this stays at the bottom */
+footer { padding: 12px 0 14px; display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: center; border-top: 1px solid var(--line) }
 footer .grow { flex: 1 }
-footer button:not(.quiet) { font-size: 14px; padding: 6px 14px }
+footer button { font-size: 14px; padding: 6px 14px }
+footer button.quiet { padding: 6px 10px }
 
 @media (max-width: 560px) {
-  #home { padding: 26px 20px 12px }
-  .dev { grid-template-columns: 1fr }
-  .dev .go { grid-row: auto }
+  #home { padding: 24px 18px 0 }
+  #devices { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)) }
 }
+@media (max-height: 460px) { #home { overflow: auto } #home > #shelf { flex: none; overflow: visible } }

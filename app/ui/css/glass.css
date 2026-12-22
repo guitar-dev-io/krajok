@@ -18,7 +18,7 @@
 .glass #moreMenu { background: var(--thick); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px) }
 .glass #moreMenu button { background: none; box-shadow: none }
 
-.glass .dev, .glass #busy, .glass #again, .glass #help { background: var(--pane); border-color: var(--line); box-shadow: inset 0 1px 0 var(--rim), 0 4px 16px rgba(0, 0, 0, .06); border-radius: 14px }
+.glass #busy, .glass #again, .glass #help { background: var(--pane); border-color: var(--line); box-shadow: inset 0 1px 0 var(--rim), 0 4px 16px rgba(0, 0, 0, .06); border-radius: 14px }
 .glass .empty { border-color: var(--line); border-radius: 14px }
 .glass #bt { background: var(--pane); border-left-color: var(--line); box-shadow: inset 1px 0 0 var(--rim) }
 .glass .way { border-color: var(--line); background: var(--btn) }

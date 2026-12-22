@@ -196,6 +196,7 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
     node test_ai.js && node e2e_ai.js   # หน้าตั้งค่าและ AI
     node e2e_many.js      # หลายเครื่องพร้อมกัน
     node e2e_more.js      # คุณภาพ เสียง จอยเกม ต่อไร้สาย และการต่อใหม่ กับ Android จำลอง
+    node e2e_bar.js       # แถบเครื่องมือและหมวดในหน้าตั้งค่า กับ Android จำลอง
     node e2e.js   # ใช้ python3 openssl ffmpeg กับ iOS 16 จำลอง
 
 `e2e.js` และ `e2e_many.js` นับจำนวนแกนที่เปิดอยู่ จึงต้องรันโดยไม่มี Kajok อื่นหรือชุดทดสอบอื่นเปิดพร้อมกัน

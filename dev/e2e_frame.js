@@ -87,7 +87,7 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
 
     // the toolbar: one column, the rest in “More”
     const bar = await w.locator('#bar').boundingBox(); assert(bar.width <= 56, 'one column: ' + bar.width);
-    assert(await w.isVisible('#b-shot') && await w.isHidden('#b-lock') && await w.isHidden('#moreMenu'));
+    assert(await w.isVisible('#b-shot') && await w.isVisible('#b-lock') && await w.isVisible('#b-list') && await w.isHidden('#moreMenu'));
     await w.click('#b-menu'); await w.waitForSelector('#moreMenu:popover-open'); assert(await w.isVisible('#b-turn') && await w.isVisible('#b-gear') && await w.isHidden('#b-bt'));
     await w.screenshot({ path: tmp + '/3.png' });
     n = log().length; await w.keyboard.press('Escape'); await wait(200); assert(await w.isHidden('#moreMenu')); assert.equal(since('key').length, 0, 'Esc closes the menu and is not the phone\'s');
@@ -95,9 +95,9 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
     await w.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+Shift+KeyO'); await wait(400); assert.equal(await w.evaluate(() => krajok.screen.turn), 180, 'its key as before');
     await w.click('#b-menu'); await w.click('#b-turn'); await w.click('#b-menu'); await w.click('#b-turn'); await wait(300); assert.equal(await w.evaluate(() => krajok.screen.turn), 0);
     ok('a toolbar of one column; the rest in More, with its keys, and Esc only closes it');
-    await w.click('#b-menu'); await w.click('#b-gear'); await w.waitForSelector('#settings[open]');
+    await w.click('#b-menu'); await w.click('#b-gear'); await w.waitForSelector('#settings[open]'); await w.click('#tab-control'); await w.click('#sMore summary');
     assert(await w.isHidden('#sIos') && await w.isVisible('#sDroid') && await w.isVisible('#sPointer') && await w.isHidden('#sPinned'));
-    await w.click('#sAll'); assert(await w.isVisible('#sIos')); await w.click('#settings menu .main');
+    await w.click('#sAll'); await w.click('#tab-connect'); assert(await w.isVisible('#sIos')); await w.click('#settings menu .main');
     ok('settings: only what is for an Android, the rest on request; always-on-top only in the window\'s settings');
     await w.click('#b-out'); await w.waitForSelector('body.home'); await wait(300);
     assert.deepEqual(await w.$$eval('footer button', b => b.map(x => x.id)), ['openPair', 'byAddress', 'openSettings', 'openDiag', 'newWindow']);

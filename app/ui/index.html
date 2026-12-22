@@ -21,10 +21,12 @@
     <h1><picture><source srcset="brand/logo-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="brand/logo-on-light.svg" alt="Kajok" width="210" height="60" draggable="false"></picture></h1>
     <p>iPhone และ Android ของคุณ บนจอคอมพิวเตอร์</p>
   </header>
+  <div id="shelf">
   <section id="devices" aria-live="polite"></section>
   <section id="again" hidden><div class="scan" aria-hidden="true"></div><p id="againText" role="status"></p><button id="againStop" class="quiet">ไม่รอแล้ว</button></section>
   <section id="busy" hidden><div class="scan" aria-hidden="true"></div><p id="stage" role="status"></p><button id="cancel" class="quiet">ยกเลิก</button></section>
   <section id="help" hidden></section>
+  </div>
   <footer>
     <button id="openPair">Android ไร้สาย</button>
     <button id="byAddress">ต่อด้วยที่อยู่ IP</button>
@@ -64,17 +66,25 @@
 
 <dialog id="settings"><form method="dialog">
   <h2>ตั้งค่า</h2>
-  <section id="sIos">
-    <h3>iPhone</h3>
-    <p id="iWhy">เลือกทางที่ Kajok รับภาพจาก iPhone</p>
-    <div class="ways" role="radiogroup" aria-labelledby="iWhy">
-      <label class="way"><input type="radio" name="source" value="usb"><b>ผ่านสาย USB</b><em>ค่าเริ่มต้น</em><span id="usbSays"></span></label>
-      <label class="way"><input type="radio" name="source" value="air"><b>AirPlay ผ่าน UxPlay</b><span>รับภาพผ่าน WiFi ด้วยโปรแกรม UxPlay ที่คุณติดตั้งไว้ ครั้งแรกยังต้องเสียบสายเพื่อจับคู่</span></label>
-    </div>
-    <label class="row" id="uxRow"><span>ที่อยู่โปรแกรม UxPlay</span><input type="text" id="sUx" placeholder="ค้นหาอัตโนมัติ"></label>
-    <p id="ctlSays"></p>
-    <div class="acts"><button type="button" id="sBt">ตั้งค่าการแตะผ่าน Bluetooth</button><button type="button" id="sCam" hidden>เปิดสิทธิ์กล้อง</button></div>
+  <div id="tabs" role="tablist" aria-label="ตั้งค่า">
+    <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="t-general">ทั่วไป</button>
+    <button type="button" role="tab" id="tab-connect" data-tab="connect" aria-controls="t-connect">การเชื่อมต่อ</button>
+    <button type="button" role="tab" id="tab-control" data-tab="control" aria-controls="t-control">การควบคุม</button>
+    <button type="button" role="tab" id="tab-power" data-tab="power" aria-controls="t-power">หน้าจอและพลังงาน</button>
+    <button type="button" role="tab" id="tab-files" data-tab="files" aria-controls="t-files">ไฟล์</button>
+    <button type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="t-ai">AI</button>
+  </div>
+  <div id="panels">
+  <div id="t-general" role="tabpanel" aria-labelledby="tab-general">
+  <section>
+    <label class="row"><span>ภาษา · Language</span><select id="sLang"><option value="">อัตโนมัติ · Auto</option><option value="th">ไทย</option><option value="en">English</option></select></label>
+    <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
+    <label class="row"><span>ดูว่ามีเวอร์ชันใหม่บน GitHub เมื่อเปิดโปรแกรม</span><input type="checkbox" id="sUpdates"></label>
+    <label class="row" id="glassRow" hidden><span>หน้าต่างแบบกระจก มองเห็นพื้นหลังจางๆ</span><input type="checkbox" id="sGlass"></label>
+    <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
   </section>
+  </div>
+  <div id="t-connect" role="tabpanel" aria-labelledby="tab-connect">
   <section id="sConn">
     <h3>การเชื่อมต่อ Android</h3>
     <div class="ways" role="radiogroup" aria-label="การเชื่อมต่อ Android">
@@ -95,9 +105,27 @@
       <div id="apkCode"></div>
     </div>
   </section>
+  <section id="sIos">
+    <h3>iPhone</h3>
+    <p id="iWhy">เลือกทางที่ Kajok รับภาพจาก iPhone</p>
+    <div class="ways" role="radiogroup" aria-labelledby="iWhy">
+      <label class="way"><input type="radio" name="source" value="usb"><b>ผ่านสาย USB</b><em>ค่าเริ่มต้น</em><span id="usbSays"></span></label>
+      <label class="way"><input type="radio" name="source" value="air"><b>AirPlay ผ่าน UxPlay</b><span>รับภาพผ่าน WiFi ด้วยโปรแกรม UxPlay ที่คุณติดตั้งไว้ ครั้งแรกยังต้องเสียบสายเพื่อจับคู่</span></label>
+    </div>
+    <label class="row" id="uxRow"><span>ที่อยู่โปรแกรม UxPlay</span><input type="text" id="sUx" placeholder="ค้นหาอัตโนมัติ"></label>
+    <p id="ctlSays"></p>
+    <div class="acts"><button type="button" id="sBt">ตั้งค่าการแตะผ่าน Bluetooth</button><button type="button" id="sCam" hidden>เปิดสิทธิ์กล้อง</button></div>
+  </section>
+  </div>
+  <div id="t-control" role="tabpanel" aria-labelledby="tab-control">
+  <section>
+    <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
+  </section>
   <section id="sDroid">
     <h3>Android</h3>
     <p id="droidSays"></p>
+    <details id="sMore">
+      <summary>ขั้นสูง</summary>
     <div class="ways" role="radiogroup" aria-label="โหมดควบคุม Android">
       <label class="way"><input type="radio" name="mode" value="auto"><b>อัตโนมัติ <small class="tech">Automatic</small></b><span>เริ่มด้วยการแตะโดยตรง แล้วเปลี่ยนเป็น UHID เองถ้ามือถือไม่ยอมรับ</span></label>
       <label class="way"><input type="radio" name="mode" value="sdk"><b>แตะโดยตรง <small class="tech">SDK</small></b><em>ค่าเริ่มต้น</em><span>แตะตามตำแหน่ง หลายนิ้ว และโหมดเกม</span></label>
@@ -105,9 +133,8 @@
     </div>
     <p id="modeSays" role="status"></p>
     <dl id="droidFacts"></dl>
-  </section>
   <section id="sPointer">
-    <h3>วิธีคลิกบน Android <small class="tech">Pointer Control</small></h3>
+    <h4>วิธีคลิกบน Android <small class="tech">Pointer Control</small></h4>
     <div class="ways" role="radiogroup" aria-label="Pointer Control">
       <label class="way"><input type="radio" name="pointer" value="direct"><b>คลิกตรงตำแหน่ง <small class="tech">Direct Pointer</small></b><span>คลิก ลาก และปัดได้ตรงตำแหน่ง ไม่จับเมาส์ ยังเป็นรุ่นทดลอง มือถือที่ไม่รับจะให้ปรับเทียบก่อน</span></label>
       <label class="way"><input type="radio" name="pointer" value="relative"><b>จับเมาส์ <small class="tech">Relative Pointer</small></b><em>ค่าเริ่มต้น</em><span>เมาส์ของคอมพิวเตอร์ไปเป็นเมาส์ของมือถือ คลิกที่ภาพเพื่อจับ กด Esc เพื่อปล่อย</span></label>
@@ -115,6 +142,10 @@
     <p id="ptLine"><b id="ptState"></b> <span id="ptSays"></span></p>
     <div class="acts"><button type="button" id="ptCal" hidden></button></div>
   </section>
+    </details>
+  </section>
+  </div>
+  <div id="t-power" role="tabpanel" aria-labelledby="tab-power">
   <section id="sPower">
     <h3>หน้าจอและพลังงาน Android <small class="tech">Power Management</small></h3>
     <p id="powerSays"></p>
@@ -132,23 +163,21 @@
     <label class="row"><span>เปิดหน้าจอกลับเมื่อออกจากโหมดเกม <small class="tech">Restore</small></span><input type="checkbox" id="gRestore"></label>
     <p class="note">มือถือกลับเป็นค่าเดิมเองเมื่อปิดหน้าต่างสุดท้ายของเครื่องนั้น แม้โปรแกรมปิดไม่ปกติ ไม่ข้ามหน้าล็อก: ถ้ามือถือล็อกอยู่ต้องปลดล็อกเองก่อน</p>
   </section>
+  </div>
+  <div id="t-files" role="tabpanel" aria-labelledby="tab-files">
   <section>
-    <h3>ทั่วไป</h3>
-    <label class="row"><span>ภาษา · Language</span><select id="sLang"><option value="">อัตโนมัติ · Auto</option><option value="th">ไทย</option><option value="en">English</option></select></label>
-    <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
-    <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
-    <label class="row"><span>ดูว่ามีเวอร์ชันใหม่บน GitHub เมื่อเปิดโปรแกรม</span><input type="checkbox" id="sUpdates"></label>
-    <label class="row" id="glassRow" hidden><span>หน้าต่างแบบกระจก มองเห็นพื้นหลังจางๆ</span><input type="checkbox" id="sGlass"></label>
-    <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
-  </section>
-  <section>
-    <h3>ที่เก็บไฟล์และโปรแกรม</h3>
+    <h3>ที่เก็บไฟล์</h3>
     <div class="path"><span>ภาพที่จับ</span><code id="pShot"></code><button type="button" id="pShotPick">เปลี่ยน</button><button type="button" class="quiet" id="pShotBack" hidden>ใช้ที่เดิม</button></div>
     <div class="path"><span>วิดีโอที่อัด</span><code id="pRec"></code><button type="button" id="pRecPick">เปลี่ยน</button><button type="button" class="quiet" id="pRecBack" hidden>ใช้ที่เดิม</button></div>
     <label class="row"><span>โฟลเดอร์ในมือถือ Android ที่รับไฟล์ที่ลากมาวาง</span><input type="text" id="pDroid" placeholder="/sdcard/Download" spellcheck="false"></label>
+    <details id="fMoreAdb">
+      <summary>ขั้นสูง</summary>
     <div class="path"><span>โปรแกรม adb</span><code id="pAdb"></code><button type="button" id="pAdbPick">เลือก</button><button type="button" class="quiet" id="pAdbBack" hidden>หาเอง</button></div>
     <p class="note">เปลี่ยน adb แล้ว ปิดและเปิด Kajok ใหม่จึงจะใช้ตัวใหม่</p>
+    </details>
   </section>
+  </div>
+  <div id="t-ai" role="tabpanel" aria-labelledby="tab-ai">
   <section>
     <h3>ให้ AI ควบคุมมือถือ <small class="tech">MCP</small></h3>
     <p>Claude และ Codex จะดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือที่เปิดอยู่ใน Kajok ได้ ภาพหน้าจอจะถูกส่งให้ AI ที่คุณใช้</p>
@@ -156,7 +185,9 @@
     <div class="acts"><button type="button" id="aiIn">ติดตั้ง</button><button type="button" id="aiOut">ถอนออก</button></div>
     <p id="aiSays" role="status"></p>
   </section>
+  </div>
   <p id="sOthers" hidden><button type="button" class="quiet" id="sAll">แสดงการตั้งค่าของเครื่องแบบอื่นด้วย</button></p>
+  </div>
   <menu><small id="sVer"><span id="sVerText"></span> · โดย <a href="#" id="sDev">guitar-dev-io</a> · <button type="button" class="link" id="sUpdate">ตรวจหาอัปเดต</button></small><button class="main" value="ok">เสร็จ</button></menu>
 </form></dialog>
 

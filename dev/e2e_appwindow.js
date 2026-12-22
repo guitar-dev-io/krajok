@@ -22,7 +22,7 @@ let n0 = 0;
   assert.deepEqual(mirror.slice(2), [false, false, false]); assert(await a.evaluate(() => krajok.live.caps.window)); ok('the phone\'s own window: its whole screen, and it can open an app in a window');
 
   // from the list of apps, LINE in a window of its own
-  await a.click('#b-menu'); await a.click('#b-list'); await a.waitForSelector('.app');
+  await a.click('#b-list'); await a.waitForSelector('.app');
   const opened = app.waitForEvent('window');
   await a.click(`.app:has-text("LINE") button:has-text("หน้าต่างใหม่")`);
   const b = watch(await opened); await b.waitForSelector('body.live', { timeout: 20000 }); await wait(2000);
@@ -83,7 +83,7 @@ let n0 = 0;
   ok('minimized, the app\'s window decodes nothing; back, it asks for a key frame and goes on');
 
   // the same app again: that window comes forward, no second one
-  await a.click('#b-menu'); await a.click('#b-list'); await a.waitForSelector('.app');
+  await a.click('#b-list'); await a.waitForSelector('.app');
   const had = servers().length; await a.click(`.app:has-text("LINE") button:has-text("หน้าต่างใหม่")`); await wait(800);
   assert.equal(app.windows().length, 2); assert.equal(servers().length, had, 'no new stream'); assert(!await a.evaluate(() => document.getElementById('apps').open), 'the list closes');
   assert.deepEqual((await a.evaluate(() => host.phones())).sort(), [`adb:SER1#${LINE}`]);
