@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="th" data-lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>คู่มือ | Kajok</title>
+<meta name="description" content="คู่มือ Kajok: ติดตั้ง เชื่อมต่อ iPhone และ Android ผ่านสาย Wi-Fi และ QR">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a href="index.html" aria-label="Kajok"><img src="logo-on-dark.svg" alt="Kajok" width="119" height="34"></a>
+    <nav>
+      <a href="docs.html" aria-current="page">Docs</a>
+      <a href="mcp.html">MCP</a>
+      <a href="develop.html"><span lang="th">นักพัฒนา</span><span lang="en">Develop</span></a>
+      <a href="support.html"><span lang="th">ช่วยเหลือ</span><span lang="en">Support</span></a>
+      <a href="pricing.html"><span lang="th">ราคา</span><span lang="en">Pricing</span><span class="soon"><span lang="th">เร็ว ๆ นี้</span><span lang="en">soon</span></span></a>
+      <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-set="th" aria-pressed="true">ไทย</button>
+      <button type="button" data-set="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="page-head">
+  <div class="wrap">
+    <h1><span lang="th">คู่มือ</span><span lang="en">Docs</span></h1>
+    <p><span lang="th">ติดตั้ง เชื่อมต่อ และใช้ Kajok กับ iPhone และ Android ทีละขั้น</span><span lang="en">Install, connect and use Kajok with iPhone and Android, step by step.</span></p>
+  </div>
+</section>
+<section class="doc">
+  <div class="wrap">
+    <nav class="toc" aria-label="เนื้อหา">
+      <a href="#install"><span lang="th">ติดตั้ง</span><span lang="en">Install</span></a>
+      <a href="#iphone"><span lang="th">iPhone ครั้งแรก</span><span lang="en">iPhone, the first time</span></a>
+      <a href="#bluetooth"><span lang="th">ควบคุม iPhone ผ่าน Bluetooth</span><span lang="en">Control an iPhone over Bluetooth</span></a>
+      <a href="#airplay"><span lang="th">AirPlay</span><span lang="en">AirPlay</span></a>
+      <a href="#android"><span lang="th">Android ผ่านสาย</span><span lang="en">Android over a cable</span></a>
+      <a href="#wireless"><span lang="th">Android ไร้สาย (สแกน QR)</span><span lang="en">Android wireless (scan a QR)</span></a>
+      <a href="#quality"><span lang="th">ภาพ เสียง และการควบคุม Android</span><span lang="en">Picture, sound and Android control</span></a>
+      <a href="#windows"><span lang="th">หน้าต่าง หลายเครื่อง และการจับภาพ</span><span lang="en">Windows, several phones and captures</span></a>
+      <a href="#companion"><span lang="th">Kajok Companion</span><span lang="en">Kajok Companion</span></a>
+      <a href="#privacy"><span lang="th">ความเป็นส่วนตัว</span><span lang="en">Privacy</span></a>
+    </nav>
+    <div class="prose">
+      <h2 id="install"><span lang="th">ติดตั้ง</span><span lang="en">Install</span></h2>
+      <div lang="th"><p><b>Mac:</b> แตกไฟล์ .zip แล้วย้าย Krajok.app ไปที่ Applications เลือกไฟล์ arm64 สำหรับ Mac ชิป Apple และ x64 สำหรับ Mac Intel</p>
+<p>Kajok ยังไม่ได้เซ็นกับ Apple เปิดครั้งแรกให้ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย แล้วกด เปิดต่อไป</p>
+<p><b>Windows:</b> แตกไฟล์แล้วเปิด Krajok.exe ถ้าจะใช้กับ iPhone ให้ติดตั้ง Apple Devices จาก Microsoft Store แล้วเปิดหนึ่งครั้งก่อน ถ้าใช้กับ Android ให้ติดตั้ง Android platform-tools (adb)</p>
+<p class="callout">ชื่อไฟล์แอป โฟลเดอร์ข้อมูล และชื่ออุปกรณ์ Bluetooth ยังเป็น Krajok ตามชื่อเดิม จึงอัปเดตทับได้โดยการตั้งค่าไม่หาย</p></div>
+      <div lang="en"><p><b>Mac:</b> unzip and move Krajok.app to Applications. Take the arm64 file for Apple silicon and x64 for an Intel Mac.</p>
+<p>Kajok is not signed with Apple yet. The first time, open System Settings → Privacy &amp; Security and choose Open Anyway.</p>
+<p><b>Windows:</b> unzip and open Krajok.exe. For iPhone, install Apple Devices from the Microsoft Store and open it once. For Android, install Android platform-tools (adb).</p>
+<p class="callout">The app file, the data folder and the Bluetooth name keep the old name Krajok, so an update goes over the old one and keeps your settings.</p></div>
+      <h2 id="iphone"><span lang="th">iPhone ครั้งแรก</span><span lang="en">iPhone, the first time</span></h2>
+      <div lang="th"><ol><li>เสียบสาย ปลดล็อก iPhone แล้วแตะ เชื่อถือ</li>
+<li>เปิด การตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → โหมดนักพัฒนา แล้วรีสตาร์ต</li>
+<li>ต่ออินเทอร์เน็ตไว้ ครั้งแรก Kajok จะดาวน์โหลด Developer Disk Image และ iOS 17 ขึ้นไปต้องขอลายเซ็นจาก gs.apple.com ใหม่ทุกครั้งที่ iPhone รีสตาร์ต</li>
+<li>กดเชื่อมต่อ</li>
+<li>จะใช้ผ่าน Wi-Fi ให้ติ๊ก ให้ต่อผ่าน WiFi ได้ แล้วถอดสาย ถ้าไม่ขึ้นในรายการ ใช้ ต่อด้วยที่อยู่ IP</li></ol>
+<table><thead><tr><th></th><th>iOS 16</th><th>iOS 17.4–26</th><th>iOS 27</th></tr></thead><tbody>
+<tr><td>ภาพผ่านสาย บน Mac</td><td>ภาพสด</td><td>ภาพสด</td><td>ภาพสด 60 FPS</td></tr>
+<tr><td>ภาพผ่าน Wi-Fi หรือบน Windows</td><td>ภาพนิ่งต่อเนื่อง หรือ AirPlay</td><td>ภาพนิ่งต่อเนื่อง หรือ AirPlay</td><td>ภาพสด 60 FPS</td></tr>
+<tr><td>แตะ ปัด พิมพ์</td><td>Bluetooth (Mac)</td><td>ผ่านสายถ้า iPhone เปิดให้ ไม่เช่นนั้น Bluetooth</td><td>ผ่านสายหรือ Wi-Fi</td></tr>
+<tr><td>หลายนิ้วพร้อมกัน</td><td>ไม่ได้</td><td>ไม่ได้</td><td>ได้</td></tr></tbody></table>
+<p>ไม่รองรับ iOS 17.0–17.3 และ iOS 15 ลงไป</p></div>
+      <div lang="en"><ol><li>Plug in, unlock the iPhone and tap Trust.</li>
+<li>Open Settings → Privacy &amp; Security → Developer Mode, then restart.</li>
+<li>Stay online. The first time, Kajok downloads the Developer Disk Image; iOS 17 and later need a signature from gs.apple.com after every restart of the iPhone.</li>
+<li>Press Connect.</li>
+<li>For Wi-Fi, tick Allow Wi-Fi and unplug. If the phone does not show up, use Connect by IP address.</li></ol>
+<table><thead><tr><th></th><th>iOS 16</th><th>iOS 17.4–26</th><th>iOS 27</th></tr></thead><tbody>
+<tr><td>Over a cable, on a Mac</td><td>Live</td><td>Live</td><td>Live, 60 FPS</td></tr>
+<tr><td>Over Wi-Fi, or on Windows</td><td>Still frames, or AirPlay</td><td>Still frames, or AirPlay</td><td>Live, 60 FPS</td></tr>
+<tr><td>Tap, swipe, type</td><td>Bluetooth (Mac)</td><td>The cable where the iPhone allows, Bluetooth otherwise</td><td>Cable or Wi-Fi</td></tr>
+<tr><td>Several fingers</td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table>
+<p>iOS 17.0–17.3 and iOS 15 or earlier are not supported.</p></div>
+      <h2 id="bluetooth"><span lang="th">ควบคุม iPhone ผ่าน Bluetooth</span><span lang="en">Control an iPhone over Bluetooth</span></h2>
+      <div lang="th"><p>สำหรับ iOS 16–26 บน Mac: Kajok ทำให้ Mac เป็นเมาส์และคีย์บอร์ด Bluetooth ของ iPhone แล้ว AssistiveTouch เปลี่ยนคลิกเป็นแตะ</p>
+<ol><li>เชื่อมต่อ iPhone ให้เห็นภาพก่อน แล้วกดปุ่ม Bluetooth ในแถบขวา</li>
+<li>บน iPhone เปิด การตั้งค่า → การช่วยการเข้าถึง → สัมผัส → AssistiveTouch</li>
+<li>ในหน้าเดียวกัน แตะ อุปกรณ์ → อุปกรณ์บลูทูธ แล้วเลือก Krajok หรือชื่อ Mac (อย่าจับคู่จากหน้า Bluetooth ปกติ)</li>
+<li>ตอบว่าจุดชี้อยู่กลางจอไหม ถ้าไม่อยู่ Kajok จะให้คลิกปรับเทียบ 3 ครั้ง</li></ol>
+<p>เปลี่ยนความเร็วการติดตามหรือการซูมจอของ iPhone แล้วให้กด ปรับจุดชี้ใหม่</p></div>
+      <div lang="en"><p>For iOS 16–26 on a Mac: Kajok makes the Mac the iPhone's Bluetooth mouse and keyboard, and AssistiveTouch turns clicks into taps.</p>
+<ol><li>Connect the iPhone so you see its screen, then press Bluetooth in the right-hand bar.</li>
+<li>On the iPhone, open Settings → Accessibility → Touch → AssistiveTouch.</li>
+<li>On the same page, tap Devices → Bluetooth Devices and choose Krajok or the Mac's name (not from the usual Bluetooth page).</li>
+<li>Say whether the pointer is in the middle of the screen. If not, Kajok asks for 3 calibration clicks.</li></ol>
+<p>After changing the iPhone's tracking speed or zoom, press Recalibrate pointer.</p></div>
+      <h2 id="airplay"><span lang="th">AirPlay</span><span lang="en">AirPlay</span></h2>
+      <div lang="th"><p>ติดตั้ง <a href="https://github.com/FDH2/UxPlay">UxPlay</a> รุ่น 1.73 ขึ้นไป กดปุ่ม AirPlay แล้วเลือก Kajok จาก สะท้อนหน้าจอ บน iPhone AirPlay ใช้รับภาพและเสียงอย่างเดียว การแตะยังต้องใช้ Bluetooth</p>
+<p>ถ้าจะใช้ AirPlay อย่างเดียว กด iPhone / iPad ที่หน้าแรก แล้วเลือก ผ่านเครือข่าย, Peer-to-Peer (เฉพาะ Mac) หรืออัตโนมัติ เครื่องที่ยังไม่เคยจับคู่ต้องใส่ PIN ที่ Kajok แสดง</p></div>
+      <div lang="en"><p>Install <a href="https://github.com/FDH2/UxPlay">UxPlay</a> 1.73 or later, press AirPlay, and choose Kajok in Screen Mirroring on the iPhone. AirPlay brings picture and sound only; tapping still needs Bluetooth.</p>
+<p>For AirPlay alone, press iPhone / iPad on the home screen and choose network, Peer-to-Peer (Mac only) or automatic. A phone that has not paired before enters the PIN that Kajok shows.</p></div>
+      <h2 id="android"><span lang="th">Android ผ่านสาย</span><span lang="en">Android over a cable</span></h2>
+      <div lang="th"><ol><li>เปิดตัวเลือกสำหรับนักพัฒนา (แตะ หมายเลขบิลด์ 7 ครั้ง) แล้วเปิด การแก้ไขข้อบกพร่อง USB</li>
+<li>เสียบสาย แล้วแตะอนุญาตบนมือถือ</li></ol>
+<p>Xiaomi, Redmi และ POCO มักไม่รับการแตะแบบปกติ ให้เลือกโหมด Automatic หรือ UHID ในหน้าตั้งค่า หรือเปิด การแก้ไขข้อบกพร่อง USB (การตั้งค่าความปลอดภัย)</p>
+<p>Kajok บน Mac มี adb มาให้ ส่วน Windows ให้ติดตั้ง Android platform-tools เอง</p></div>
+      <div lang="en"><ol><li>Turn on Developer options (tap Build number 7 times), then USB debugging.</li>
+<li>Plug in and allow it on the phone.</li></ol>
+<p>Xiaomi, Redmi and POCO often refuse ordinary taps: choose Automatic or UHID in Settings, or turn on USB debugging (Security settings).</p>
+<p>Kajok for Mac brings its own adb; on Windows, install Android platform-tools.</p></div>
+      <h2 id="wireless"><span lang="th">Android ไร้สาย (สแกน QR)</span><span lang="en">Android wireless (scan a QR)</span></h2>
+      <div lang="th"><p>Android 11 ขึ้นไป ไม่ต้องใช้สายเลยตั้งแต่ครั้งแรก</p>
+<ol><li>บนคอมพิวเตอร์ กด Android ไร้สาย ที่หน้าแรกของ Kajok</li>
+<li>บนมือถือ เปิด ตัวเลือกสำหรับนักพัฒนา → การแก้ไขข้อบกพร่องแบบไร้สาย แล้วเลือก จับคู่อุปกรณ์ด้วยคิวอาร์โค้ด</li>
+<li>สแกน QR บนจอคอมพิวเตอร์ หรือใส่รหัส 6 หลักแทน</li></ol>
+<p>มือถือและคอมพิวเตอร์ต้องอยู่ใน Wi-Fi เดียวกัน เครื่องที่เคยจับคู่จะขึ้นในหน้าแรกให้ต่อซ้ำ แอป Kajok Companion มีปุ่มพาไปหน้าตั้งค่านี้ให้ด้วย</p>
+<h3>สลับ USB กับ Wi-Fi</h3>
+<p>มือถือที่ต่อได้ทั้งสองทางขึ้นเป็นรายการเดียว กดป้าย USB หรือ WiFi บนแถบเครื่องมือเพื่อสลับ ถ้าทางหนึ่งหลุดแล้วอีกทางยังใช้ได้ Kajok สลับให้เอง</p></div>
+      <div lang="en"><p>Android 11 and later need no cable, even the first time.</p>
+<ol><li>On the computer, press Android wireless on Kajok's home screen.</li>
+<li>On the phone, open Developer options → Wireless debugging and choose Pair device with QR code.</li>
+<li>Scan the QR on the computer, or type the 6-digit code instead.</li></ol>
+<p>The phone and the computer have to be on the same Wi-Fi. Phones you paired show up on the home screen to connect again. The Kajok Companion app has a button that opens this settings page.</p>
+<h3>Switch between USB and Wi-Fi</h3>
+<p>A phone reachable both ways is one entry. Press the USB or WiFi badge on the toolbar to switch. If one way drops and the other still works, Kajok switches by itself.</p></div>
+      <h2 id="quality"><span lang="th">ภาพ เสียง และการควบคุม Android</span><span lang="en">Picture, sound and Android control</span></h2>
+      <div lang="th"><table><thead><tr><th>โปรไฟล์</th><th>ภาพ</th><th>FPS</th><th>Mbps</th></tr></thead><tbody>
+<tr><td>หน่วงต่ำ</td><td>720p</td><td>60</td><td>4</td></tr><tr><td>สมดุล</td><td>1080p</td><td>60</td><td>8</td></tr>
+<tr><td>คมชัด</td><td>1440p</td><td>60</td><td>16</td></tr><tr><td>เกม</td><td>1080p</td><td>120</td><td>16</td></tr></tbody></table>
+<ul><li><b>เสียง</b> (Android 11 ขึ้นไป) ออกที่คอมพิวเตอร์และอัดลงวิดีโอ</li>
+<li><b>คลิปบอร์ดร่วมกัน</b> ปิดไว้ก่อน เพราะเมื่อเปิด มือถือจะเห็นทุกอย่างที่คัดลอก</li>
+<li><b>จอยเกม</b> ต่อกับคอมพิวเตอร์แล้วมือถือเห็นเป็นจอยจริง (เครื่องที่อนุญาต UHID)</li></ul>
+<h3>โหมดควบคุม</h3>
+<table><thead><tr><th></th><th>Native Touch (SDK)</th><th>UHID Relative</th><th>UHID Direct (ทดลอง)</th></tr></thead><tbody>
+<tr><td>มือถือเห็นเป็น</td><td>การแตะของระบบ</td><td>เมาส์และคีย์บอร์ดจริง</td><td>จอสัมผัสและคีย์บอร์ดจริง</td></tr>
+<tr><td>แตะตามตำแหน่ง</td><td>ได้</td><td>ไม่ได้ (จับเมาส์)</td><td>ได้</td></tr>
+<tr><td>หลายนิ้ว</td><td>ได้</td><td>ไม่ได้</td><td>ได้ ถ้าเครื่องรับ</td></tr></tbody></table>
+<p>Automatic เริ่มด้วย SDK แล้วเปลี่ยนเป็น UHID เมื่อ Android ปฏิเสธ ไม่ต้อง root และไม่ลงแอปเพิ่ม</p></div>
+      <div lang="en"><table><thead><tr><th>Profile</th><th>Picture</th><th>FPS</th><th>Mbps</th></tr></thead><tbody>
+<tr><td>Low latency</td><td>720p</td><td>60</td><td>4</td></tr><tr><td>Balanced</td><td>1080p</td><td>60</td><td>8</td></tr>
+<tr><td>Sharp</td><td>1440p</td><td>60</td><td>16</td></tr><tr><td>Game</td><td>1080p</td><td>120</td><td>16</td></tr></tbody></table>
+<ul><li><b>Sound</b> (Android 11 and later) plays on the computer and goes into recordings.</li>
+<li><b>Shared clipboard</b> is off by default: once on, the phone sees everything you copy.</li>
+<li><b>Gamepad</b>: one on the computer shows up as a real one on the phone (phones that allow UHID).</li></ul>
+<h3>Control modes</h3>
+<table><thead><tr><th></th><th>Native Touch (SDK)</th><th>UHID Relative</th><th>UHID Direct (experimental)</th></tr></thead><tbody>
+<tr><td>The phone sees</td><td>System touches</td><td>A real mouse and keyboard</td><td>A real touchscreen and keyboard</td></tr>
+<tr><td>Tap where you click</td><td>Yes</td><td>No (the mouse is captured)</td><td>Yes</td></tr>
+<tr><td>Several fingers</td><td>Yes</td><td>No</td><td>Yes, where the phone accepts it</td></tr></tbody></table>
+<p>Automatic starts with SDK and moves to UHID when Android refuses. No root, nothing extra installed.</p></div>
+      <h2 id="windows"><span lang="th">หน้าต่าง หลายเครื่อง และการจับภาพ</span><span lang="en">Windows, several phones and captures</span></h2>
+      <div lang="th"><ul><li>หนึ่งหน้าต่างต่อหนึ่งเครื่อง กด เปิดอีกเครื่อง (⌘⇧N หรือ Ctrl+Shift+N)</li>
+<li>พอดีหน้าต่าง ขนาดจริง ซูม (⌘ หรือ Ctrl กับล้อเมาส์) หน้าต่างลอย และจัดเรียงทุกเครื่อง</li>
+<li>กรอบเครื่อง: ไม่มีกรอบ กรอบบาง อัตโนมัติ กรอบของฉัน หรือนำเสนอ เปลี่ยนได้โดยภาพไม่หยุด</li>
+<li>กดปุ่มกล้องเพื่อจับภาพ รูปย่อขึ้นมุมซ้ายล่างและลากไปวางในแอปอื่นได้ เลือกเก็บแค่จอ จอกับกรอบ หรือมีพื้นหลังด้วย</li></ul>
+<p>ปุ่มลัด (⌘⇧ หรือ Ctrl+Shift): J ภาพและหน้าต่าง, X เสียง, M หน้าต่างลอย, K แถบ, Y จัดเรียง</p></div>
+      <div lang="en"><ul><li>One window per phone: press Open another (⌘⇧N or Ctrl+Shift+N).</li>
+<li>Fit, actual size, zoom (⌘ or Ctrl with the wheel), floating window, and arrange all.</li>
+<li>Device frames: none, thin, automatic, your own, or presentation, switched without stopping the picture.</li>
+<li>Press the camera button to capture. The thumbnail in the lower left drags into other apps. Keep the screen alone, with its frame, or with a background too.</li></ul>
+<p>Shortcuts (⌘⇧ or Ctrl+Shift): J picture and window, X sound, M floating, K bar, Y arrange.</p></div>
+      <h2 id="companion"><span lang="th">Kajok Companion</span><span lang="en">Kajok Companion</span></h2>
+      <div lang="th"><p>แอป Android ที่ไม่บังคับ (Android 10 ขึ้นไป) ใช้ภาพ เสียง และการควบคุมผ่านสาย USB โดยไม่ต้องเปิดตัวเลือกสำหรับนักพัฒนา ตอนนี้ใช้ได้บน Mac และยังเป็นรุ่นทดลอง</p>
+<ol><li>ดาวน์โหลดไฟล์ .apk จาก <a href="https://github.com/guitar-dev-io/krajok/releases/latest">Releases</a> แล้วติดตั้งบนมือถือ</li>
+<li>บน Kajok เปิด ตั้งค่า → การเชื่อมต่อ Android → USB Companion แล้วเสียบสาย</li>
+<li>บนมือถือ อนุญาตอุปกรณ์เสริม USB แล้วแตะ เริ่มแชร์หน้าจอ</li>
+<li>ถ้าจะให้คอมพิวเตอร์ควบคุม เปิด อนุญาตการควบคุมจากคอมพิวเตอร์ ในแอป</li></ol>
+<p>แอปไม่ขอสิทธิ์อินเทอร์เน็ต ข้อมูลออกทางสายเท่านั้น</p></div>
+      <div lang="en"><p>An optional Android app (Android 10 and later) for picture, sound and control over a USB cable without Developer options. Mac only for now, and experimental.</p>
+<ol><li>Download the .apk from <a href="https://github.com/guitar-dev-io/krajok/releases/latest">Releases</a> and install it on the phone.</li>
+<li>In Kajok, open Settings → Android connection → USB Companion and plug in.</li>
+<li>On the phone, allow the USB accessory and tap Start sharing.</li>
+<li>To let the computer control the phone, turn on Allow control from the computer in the app.</li></ol>
+<p>The app has no internet permission: data leaves only by the cable.</p></div>
+      <h2 id="privacy"><span lang="th">ความเป็นส่วนตัว</span><span lang="en">Privacy</span></h2>
+      <div lang="th"><p>ภาพและคำสั่งไม่ผ่านเซิร์ฟเวอร์กลาง Kajok ต่ออินเทอร์เน็ตเฉพาะตอนเตรียมบริการนักพัฒนาของ iPhone คือดาวน์โหลดจาก github.com/doronz88/DeveloperDiskImage (บุคคลที่สาม) และขอลายเซ็นจาก Apple สำหรับ iOS 17 ขึ้นไป ถ้าคุณเปิดให้ AI ควบคุม ภาพหน้าจอจะไปที่ผู้ให้บริการ AI นั้น</p></div>
+      <div lang="en"><p>Picture and input never pass through a server. Kajok goes online only to prepare the iPhone's developer services: it downloads from github.com/doronz88/DeveloperDiskImage (a third party) and asks Apple for a signature on iOS 17 and later. If you let an AI drive, screenshots go to that AI's provider.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Kajok contributors <span lang="th">สัญญาอนุญาต MIT</span><span lang="en">MIT license</span></span>
+    <span><span lang="th">ใช้</span><span lang="en">Built on</span> <a href="https://github.com/jkcoxson/idevice">idevice</a> <span lang="th">และ</span><span lang="en">and</span> <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></span>
+    <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="th" data-lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>สำหรับนักพัฒนา | Kajok</title>
+<meta name="description" content="พัฒนา Kajok: โครงสร้าง สร้างจากซอร์ส ชุดทดสอบ และการออก release">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a href="index.html" aria-label="Kajok"><img src="logo-on-dark.svg" alt="Kajok" width="119" height="34"></a>
+    <nav>
+      <a href="docs.html">Docs</a>
+      <a href="mcp.html">MCP</a>
+      <a href="develop.html" aria-current="page"><span lang="th">นักพัฒนา</span><span lang="en">Develop</span></a>
+      <a href="support.html"><span lang="th">ช่วยเหลือ</span><span lang="en">Support</span></a>
+      <a href="pricing.html"><span lang="th">ราคา</span><span lang="en">Pricing</span><span class="soon"><span lang="th">เร็ว ๆ นี้</span><span lang="en">soon</span></span></a>
+      <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-set="th" aria-pressed="true">ไทย</button>
+      <button type="button" data-set="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="page-head">
+  <div class="wrap">
+    <h1><span lang="th">สำหรับนักพัฒนา</span><span lang="en">Develop</span></h1>
+    <p><span lang="th">Kajok เป็นโอเพนซอร์ส สร้างเอง ทดสอบกับมือถือจำลอง และส่งการแก้ไขกลับมาได้</span><span lang="en">Kajok is open source. Build it, test it against fake phones, and send changes back.</span></p>
+  </div>
+</section>
+<section class="doc">
+  <div class="wrap">
+    <nav class="toc" aria-label="เนื้อหา">
+      <a href="#parts"><span lang="th">โครงสร้าง</span><span lang="en">How it is built</span></a>
+      <a href="#build"><span lang="th">สร้างจากซอร์ส</span><span lang="en">Build from source</span></a>
+      <a href="#tests"><span lang="th">ชุดทดสอบ</span><span lang="en">Tests</span></a>
+      <a href="#release"><span lang="th">ออก release</span><span lang="en">Releases</span></a>
+      <a href="#contribute"><span lang="th">ร่วมพัฒนา</span><span lang="en">Contributing</span></a>
+    </nav>
+    <div class="prose">
+      <h2 id="parts"><span lang="th">โครงสร้าง</span><span lang="en">How it is built</span></h2>
+      <div lang="th"><table><thead><tr><th>ส่วน</th><th>โฟลเดอร์</th><th>ภาษา</th></tr></thead><tbody>
+<tr><td>แกน: เชื่อมต่อ ภาพ การควบคุม MCP</td><td><code>core/</code></td><td>Rust</td></tr>
+<tr><td>หน้าต่างและหน้าตั้งค่า</td><td><code>app/</code></td><td>Electron, JavaScript</td></tr>
+<tr><td>Kajok Companion</td><td><code>android-companion/</code></td><td>Kotlin</td></tr>
+<tr><td>สคริปต์ build ชุดทดสอบ อุปกรณ์จำลอง</td><td><code>dev/</code></td><td>Node.js, Python, Bash</td></tr>
+<tr><td>เว็บนี้</td><td><code>site/</code></td><td>HTML, CSS</td></tr></tbody></table>
+<p>ฝั่ง iPhone ใช้ <a href="https://github.com/jkcoxson/idevice">idevice</a> ฝั่ง Android ใช้ adb กับตัวส่งภาพของ <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></p></div>
+      <div lang="en"><table><thead><tr><th>Part</th><th>Folder</th><th>Language</th></tr></thead><tbody>
+<tr><td>Core: connections, picture, control, MCP</td><td><code>core/</code></td><td>Rust</td></tr>
+<tr><td>Windows and Settings</td><td><code>app/</code></td><td>Electron, JavaScript</td></tr>
+<tr><td>Kajok Companion</td><td><code>android-companion/</code></td><td>Kotlin</td></tr>
+<tr><td>Build scripts, tests, fake devices</td><td><code>dev/</code></td><td>Node.js, Python, Bash</td></tr>
+<tr><td>This site</td><td><code>site/</code></td><td>HTML, CSS</td></tr></tbody></table>
+<p>iPhone support stands on <a href="https://github.com/jkcoxson/idevice">idevice</a>; Android on adb and the server of <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>.</p></div>
+      <h2 id="build"><span lang="th">สร้างจากซอร์ส</span><span lang="en">Build from source</span></h2>
+      <div lang="th"><p>ต้องมี Rust (rustup), Node.js และ curl</p>
+<pre><code>git clone https://github.com/guitar-dev-io/krajok
+cd krajok/core && cargo test && cargo build --release
+cd ../dev && npm install
+KRAJOK_CORE=../core/target/release/krajok-core npx electron ../app</code></pre>
+<p>ทำไฟล์แอปสำหรับ Mac ลงใน <code>out/</code></p>
+<pre><code>dev/build-mac.sh              # Apple silicon และ Intel
+dev/build-mac.sh arm64 --open # เฉพาะ Apple silicon แล้วเปิดเลย
+dev/clean.sh                  # ลบผลการ build</code></pre>
+<p>Kajok Companion: <code>cd android-companion && ./gradlew assembleRelease</code> (Gradle 9.5, JDK 17 ขึ้นไป)</p></div>
+      <div lang="en"><p>You need Rust (rustup), Node.js and curl.</p>
+<pre><code>git clone https://github.com/guitar-dev-io/krajok
+cd krajok/core && cargo test && cargo build --release
+cd ../dev && npm install
+KRAJOK_CORE=../core/target/release/krajok-core npx electron ../app</code></pre>
+<p>Build the Mac app into <code>out/</code>:</p>
+<pre><code>dev/build-mac.sh              # Apple silicon and Intel
+dev/build-mac.sh arm64 --open # Apple silicon only, then open it
+dev/clean.sh                  # remove what the builds left</code></pre>
+<p>Kajok Companion: <code>cd android-companion && ./gradlew assembleRelease</code> (Gradle 9.5, JDK 17 or later).</p></div>
+      <h2 id="tests"><span lang="th">ชุดทดสอบ</span><span lang="en">Tests</span></h2>
+      <div lang="th"><p>ชุดทดสอบส่วนใหญ่ใช้มือถือจำลองใน <code>dev/</code> จึงไม่ต้องมีเครื่องจริง</p>
+<pre><code>cd dev
+node test_input.js && node test_ai.js && node test_frame.js   # หน่วยย่อยของหน้าต่าง
+node e2e_android.js    # กับ Android จำลอง
+node e2e_aoa.js        # USB Companion กับมือถือจำลอง
+node e2e.js            # กับ iOS 16 จำลอง (ใช้ python3, openssl, ffmpeg)</code></pre>
+<p>รายการเต็มอยู่ใน README ส่วน <code>e2e.js</code> และ <code>e2e_many.js</code> ต้องรันโดยไม่มี Kajok อื่นเปิดอยู่</p></div>
+      <div lang="en"><p>Most tests run against fake phones in <code>dev/</code>, so no real device is needed.</p>
+<pre><code>cd dev
+node test_input.js && node test_ai.js && node test_frame.js   # window unit tests
+node e2e_android.js    # against a fake Android
+node e2e_aoa.js        # USB Companion against a fake phone
+node e2e.js            # against a fake iOS 16 (needs python3, openssl, ffmpeg)</code></pre>
+<p>The full list is in the README. Run <code>e2e.js</code> and <code>e2e_many.js</code> with no other Kajok open.</p></div>
+      <h2 id="release"><span lang="th">ออก release</span><span lang="en">Releases</span></h2>
+      <div lang="th"><p>GitHub Actions build Mac, Windows และ Companion ทุกครั้งที่ push ออก release ด้วย</p>
+<pre><code>dev/release.sh 1.7.0   # ตั้งเวอร์ชัน commit แล้ว push tag v1.7.0
+dev/release.sh -n      # ดูก่อนว่าจะทำอะไร</code></pre>
+<p>เมื่อ build ของ tag ผ่านครบ Actions จะสร้างหน้า Release พร้อมไฟล์ให้</p></div>
+      <div lang="en"><p>GitHub Actions build Mac, Windows and the Companion on every push. To release:</p>
+<pre><code>dev/release.sh 1.7.0   # set the version, commit, push tag v1.7.0
+dev/release.sh -n      # see what it would do first</code></pre>
+<p>Once the tag's build passes, Actions creates the release with the files.</p></div>
+      <h2 id="contribute"><span lang="th">ร่วมพัฒนา</span><span lang="en">Contributing</span></h2>
+      <div lang="th"><ul><li>แจ้งปัญหาหรือเสนอฟีเจอร์ที่ <a href="https://github.com/guitar-dev-io/krajok/issues">GitHub Issues</a></li>
+<li>ส่ง pull request ได้เลย ใส่ชุดทดสอบที่ครอบการเปลี่ยนแปลงด้วย ถ้าทำได้</li>
+<li>สิ่งที่ยังต้องการคนลองกับเครื่องจริงอยู่ใน <a href="https://github.com/guitar-dev-io/krajok/blob/main/docs/IMPROVEMENTS.md">docs/IMPROVEMENTS.md</a></li></ul>
+<p>โค้ดเป็นสัญญาอนุญาต MIT ไลบรารีที่ใช้อยู่ใน THIRD_PARTY.txt โครงการนี้ไม่เกี่ยวข้องกับ Apple</p></div>
+      <div lang="en"><ul><li>Report problems or ask for features in <a href="https://github.com/guitar-dev-io/krajok/issues">GitHub Issues</a>.</li>
+<li>Pull requests are welcome; add a test that covers the change where you can.</li>
+<li>What still needs trying on real devices is listed in <a href="https://github.com/guitar-dev-io/krajok/blob/main/docs/IMPROVEMENTS.md">docs/IMPROVEMENTS.md</a>.</li></ul>
+<p>The code is MIT licensed; the libraries are listed in THIRD_PARTY.txt. This project is not affiliated with Apple.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Kajok contributors <span lang="th">สัญญาอนุญาต MIT</span><span lang="en">MIT license</span></span>
+    <span><span lang="th">ใช้</span><span lang="en">Built on</span> <a href="https://github.com/jkcoxson/idevice">idevice</a> <span lang="th">และ</span><span lang="en">and</span> <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></span>
+    <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="th" data-lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ให้ AI ควบคุมมือถือ | Kajok</title>
+<meta name="description" content="Kajok MCP: ให้ Claude, Claude Code และ Codex ดูจอและควบคุม iPhone และ Android">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a href="index.html" aria-label="Kajok"><img src="logo-on-dark.svg" alt="Kajok" width="119" height="34"></a>
+    <nav>
+      <a href="docs.html">Docs</a>
+      <a href="mcp.html" aria-current="page">MCP</a>
+      <a href="develop.html"><span lang="th">นักพัฒนา</span><span lang="en">Develop</span></a>
+      <a href="support.html"><span lang="th">ช่วยเหลือ</span><span lang="en">Support</span></a>
+      <a href="pricing.html"><span lang="th">ราคา</span><span lang="en">Pricing</span><span class="soon"><span lang="th">เร็ว ๆ นี้</span><span lang="en">soon</span></span></a>
+      <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-set="th" aria-pressed="true">ไทย</button>
+      <button type="button" data-set="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="page-head">
+  <div class="wrap">
+    <h1><span lang="th">ให้ AI ควบคุมมือถือ</span><span lang="en">Let an AI control the phone</span></h1>
+    <p><span lang="th">Kajok มีเซิร์ฟเวอร์ MCP ในตัว ต่อกับ Claude, Claude Code และ Codex ได้ในคลิกเดียว</span><span lang="en">Kajok has an MCP server built in. Connect Claude, Claude Code and Codex in one click.</span></p>
+  </div>
+</section>
+<section class="doc">
+  <div class="wrap">
+    <nav class="toc" aria-label="เนื้อหา">
+      <a href="#what"><span lang="th">MCP คืออะไร</span><span lang="en">What MCP is</span></a>
+      <a href="#setup"><span lang="th">ตั้งค่า</span><span lang="en">Set up</span></a>
+      <a href="#tools"><span lang="th">เครื่องมือที่ AI ใช้ได้</span><span lang="en">Tools the AI gets</span></a>
+      <a href="#other"><span lang="th">ใช้กับโปรแกรม MCP อื่น</span><span lang="en">Other MCP programs</span></a>
+      <a href="#safety"><span lang="th">ความปลอดภัย</span><span lang="en">Safety</span></a>
+    </nav>
+    <div class="prose">
+      <h2 id="what"><span lang="th">MCP คืออะไร</span><span lang="en">What MCP is</span></h2>
+      <div lang="th"><p>Model Context Protocol (MCP) คือช่องทางที่โปรแกรม AI ใช้เรียกเครื่องมือภายนอก Kajok มีเซิร์ฟเวอร์ MCP ในตัว ทำให้ Claude, Claude Code, Codex และโปรแกรม MCP อื่นดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือจริงของคุณได้</p>
+<p>ใช้ทดสอบแอปแบบให้ AI กดไล่ทุกหน้า ทำงานซ้ำ ๆ บนมือถือ หรือให้ AI ช่วยหาว่าปุ่มอยู่ตรงไหน</p></div>
+      <div lang="en"><p>The Model Context Protocol (MCP) is how AI programs call outside tools. Kajok has an MCP server built in, so Claude, Claude Code, Codex and other MCP programs can see, tap, swipe, type and open apps on your real phone.</p>
+<p>Use it to have an AI walk through every screen of your app, do repetitive chores on the phone, or find where a button is.</p></div>
+      <h2 id="setup"><span lang="th">ตั้งค่า</span><span lang="en">Set up</span></h2>
+      <div lang="th"><ol><li>เปิด Kajok แล้วไปที่ ตั้งค่า → AI</li>
+<li>กด ติดตั้ง Kajok จะเพิ่มรายการชื่อ <code>krajok</code> ให้ Claude Desktop, Claude Code และ Codex เท่าที่มีในเครื่อง และสำรองไฟล์เดิมไว้เป็น <code>.krajok-backup</code></li>
+<li>เปิดการควบคุมโดย AI แล้วปิดเปิดโปรแกรม AI นั้นใหม่หนึ่งครั้ง</li>
+<li>เปิด Kajok ค้างไว้ระหว่างใช้ แล้วสั่ง AI เช่น “เปิดแอปตั้งค่าบนมือถือแล้วไปที่ Wi-Fi”</li></ol>
+<p>iOS 16–26 ต้องต่อ Bluetooth ก่อน AI จึงแตะได้</p></div>
+      <div lang="en"><ol><li>Open Kajok and go to Settings → AI.</li>
+<li>Press Install. Kajok adds an entry named <code>krajok</code> to Claude Desktop, Claude Code and Codex where they are installed, and keeps the old file as <code>.krajok-backup</code>.</li>
+<li>Turn on AI control, then restart the AI program once.</li>
+<li>Keep Kajok open, and ask the AI, for example: “open Settings on the phone and go to Wi-Fi”.</li></ol>
+<p>On iOS 16–26, connect Bluetooth first so the AI can tap.</p></div>
+      <h2 id="tools"><span lang="th">เครื่องมือที่ AI ใช้ได้</span><span lang="en">Tools the AI gets</span></h2>
+      <div><table><thead><tr><th><span lang="th">เครื่องมือ</span><span lang="en">Tool</span></th><th><span lang="th">ทำอะไร</span><span lang="en">What it does</span></th></tr></thead><tbody><tr><td><code>list_phones</code></td><td><span lang="th">มือถือในเครื่องนี้ รุ่น ระบบ และแตะได้ตอนนี้ไหม</span><span lang="en">Phones on this computer, their system, and whether they can be tapped now</span></td></tr>
+<tr><td><code>connect_phone</code></td><td><span lang="th">เปิดมือถือใน Kajok</span><span lang="en">Opens a phone in Kajok</span></td></tr>
+<tr><td><code>screenshot</code></td><td><span lang="th">ภาพหน้าจอ พิกัดทั้งหมดอิงภาพนี้</span><span lang="en">The screen as a picture; all coordinates are its pixels</span></td></tr>
+<tr><td><code>read_screen</code></td><td><span lang="th">ข้อความและปุ่มบนจอพร้อมตำแหน่ง (Android)</span><span lang="en">Texts and buttons on screen with their positions (Android)</span></td></tr>
+<tr><td><code>tap</code></td><td><span lang="th">แตะ หรือกดค้าง</span><span lang="en">Tap, or long-press</span></td></tr>
+<tr><td><code>swipe</code></td><td><span lang="th">ลากนิ้วจากจุดหนึ่งไปอีกจุด</span><span lang="en">Drag a finger from one point to another</span></td></tr>
+<tr><td><code>type_text</code></td><td><span lang="th">พิมพ์ลงช่องที่เลือกอยู่</span><span lang="en">Type into the focused field</span></td></tr>
+<tr><td><code>press_button</code></td><td><span lang="th">home, back, switcher, lock, ปรับเสียง, enter, backspace</span><span lang="en">home, back, switcher, lock, volume, enter, backspace</span></td></tr>
+<tr><td><code>list_apps</code></td><td><span lang="th">แอปที่ติดตั้งอยู่</span><span lang="en">Installed apps</span></td></tr>
+<tr><td><code>open_app</code></td><td><span lang="th">เปิดแอป</span><span lang="en">Start an app</span></td></tr></tbody></table></div>
+      <h2 id="other"><span lang="th">ใช้กับโปรแกรม MCP อื่น</span><span lang="en">Other MCP programs</span></h2>
+      <div lang="th"><p>เพิ่มรายการนี้ในไฟล์ตั้งค่า MCP ของโปรแกรมนั้น (ตัวอย่างบน Mac เปลี่ยน <code>คุณ</code> เป็นชื่อผู้ใช้)</p>
+<pre><code>{
+  "mcpServers": {
+    "krajok": {
+      "command": "/Applications/Krajok.app/Contents/Resources/krajok-core",
+      "args": ["mcp", "/Users/คุณ/Library/Application Support/Krajok/mcp.json"]
+    }
+  }
+}</code></pre>
+<p>บน Windows โฟลเดอร์ข้อมูลอยู่ที่ <code>%APPDATA%\Krajok</code></p></div>
+      <div lang="en"><p>Add this entry to that program's MCP settings (a Mac example; put your user name in place of <code>you</code>).</p>
+<pre><code>{
+  "mcpServers": {
+    "krajok": {
+      "command": "/Applications/Krajok.app/Contents/Resources/krajok-core",
+      "args": ["mcp", "/Users/you/Library/Application Support/Krajok/mcp.json"]
+    }
+  }
+}</code></pre>
+<p>On Windows the data folder is <code>%APPDATA%\Krajok</code>.</p></div>
+      <h2 id="safety"><span lang="th">ความปลอดภัย</span><span lang="en">Safety</span></h2>
+      <div lang="th"><ul><li>ปิดไว้จนกว่าคุณจะเปิดในหน้าตั้งค่า</li>
+<li>ระหว่างที่ AI สั่งงาน มีแถบบอกบนจอพร้อมปุ่มหยุด</li>
+<li>รับเฉพาะโปรแกรมในคอมพิวเตอร์เครื่องนี้ ที่มีรหัสจากไฟล์ซึ่งอ่านได้เฉพาะผู้ใช้ของคุณ</li>
+<li>ภาพหน้าจอจะถูกส่งให้ผู้ให้บริการ AI ที่คุณใช้ อย่าเปิดให้ AI ดูหน้าจอที่มีข้อมูลลับ</li></ul></div>
+      <div lang="en"><ul><li>Off until you turn it on in Settings.</li>
+<li>Whenever the AI is acting, a bar on screen shows it, with a Stop button.</li>
+<li>Only programs on this computer can connect, with a key from a file only your user can read.</li>
+<li>Screenshots go to the AI provider you use: keep screens with secrets away from it.</li></ul></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Kajok contributors <span lang="th">สัญญาอนุญาต MIT</span><span lang="en">MIT license</span></span>
+    <span><span lang="th">ใช้</span><span lang="en">Built on</span> <a href="https://github.com/jkcoxson/idevice">idevice</a> <span lang="th">และ</span><span lang="en">and</span> <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></span>
+    <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

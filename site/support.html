@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="th" data-lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ช่วยเหลือ | Kajok</title>
+<meta name="description" content="ช่วยเหลือ Kajok: วิธีแก้ปัญหาที่พบบ่อยและการแจ้งปัญหา">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a href="index.html" aria-label="Kajok"><img src="logo-on-dark.svg" alt="Kajok" width="119" height="34"></a>
+    <nav>
+      <a href="docs.html">Docs</a>
+      <a href="mcp.html">MCP</a>
+      <a href="develop.html"><span lang="th">นักพัฒนา</span><span lang="en">Develop</span></a>
+      <a href="support.html" aria-current="page"><span lang="th">ช่วยเหลือ</span><span lang="en">Support</span></a>
+      <a href="pricing.html"><span lang="th">ราคา</span><span lang="en">Pricing</span><span class="soon"><span lang="th">เร็ว ๆ นี้</span><span lang="en">soon</span></span></a>
+      <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-set="th" aria-pressed="true">ไทย</button>
+      <button type="button" data-set="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="page-head">
+  <div class="wrap">
+    <h1><span lang="th">ช่วยเหลือ</span><span lang="en">Support</span></h1>
+    <p><span lang="th">ปัญหาที่พบบ่อยและวิธีแก้ ถ้ายังไม่หาย แจ้งเราได้ที่ GitHub</span><span lang="en">Common problems and how to fix them. If yours stays, tell us on GitHub.</span></p>
+  </div>
+</section>
+<section class="doc">
+  <div class="wrap">
+    <nav class="toc" aria-label="เนื้อหา">
+      <a href="#help"><span lang="th">ติดต่อ</span><span lang="en">Get help</span></a>
+      <a href="#mac"><span lang="th">Mac เปิด Kajok ไม่ได้</span><span lang="en">The Mac won't open Kajok</span></a>
+      <a href="#apple"><span lang="th">ขอลายเซ็นจาก Apple ไม่ได้</span><span lang="en">Can't get a signature from Apple</span></a>
+      <a href="#touch"><span lang="th">Android เห็นภาพแต่แตะไม่ได้</span><span lang="en">Android shows but won't take taps</span></a>
+      <a href="#noshow"><span lang="th">มือถือไม่ขึ้นในรายการ</span><span lang="en">The phone doesn't show up</span></a>
+    </nav>
+    <div class="prose">
+      <h2 id="help"><span lang="th">ติดต่อ</span><span lang="en">Get help</span></h2>
+      <div lang="th"><p>แจ้งปัญหาที่ <a href="https://github.com/guitar-dev-io/krajok/issues/new">GitHub Issues</a> ใส่ข้อมูลเหล่านี้ด้วยจะช่วยได้เร็วขึ้น</p>
+<ul><li>รุ่นของ Kajok (ในหน้าตั้งค่า) และ macOS หรือ Windows</li>
+<li>รุ่นมือถือ และ iOS หรือ Android รุ่นไหน</li>
+<li>ต่อผ่านสาย Wi-Fi, Bluetooth หรือ Companion</li>
+<li>ข้อความที่ขึ้น หรือภาพหน้าจอ (ปิดข้อมูลส่วนตัวก่อน)</li></ul></div>
+      <div lang="en"><p>Report problems in <a href="https://github.com/guitar-dev-io/krajok/issues/new">GitHub Issues</a>. These help us answer sooner:</p>
+<ul><li>The Kajok version (in Settings) and macOS or Windows</li>
+<li>The phone model and its iOS or Android version</li>
+<li>Cable, Wi-Fi, Bluetooth or Companion</li>
+<li>The message you saw, or a screenshot (hide anything private first)</li></ul></div>
+      <h2 id="mac"><span lang="th">Mac เปิด Kajok ไม่ได้</span><span lang="en">The Mac won't open Kajok</span></h2>
+      <div lang="th"><p>ถ้าขึ้นว่า Apple ตรวจสอบไม่ได้: ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย แล้วกด เปิดต่อไป</p>
+<p>ถ้าขึ้นว่า “Krajok is damaged” (รุ่น 1.5.0) ให้รันใน Terminal แล้วเปิดใหม่</p>
+<pre><code>xattr -dr com.apple.quarantine /Applications/Krajok.app
+codesign --force --deep --sign - /Applications/Krajok.app</code></pre></div>
+      <div lang="en"><p>If it says Apple can't verify it: open System Settings → Privacy &amp; Security and choose Open Anyway.</p>
+<p>If it says “Krajok is damaged” (version 1.5.0), run this in Terminal and open it again:</p>
+<pre><code>xattr -dr com.apple.quarantine /Applications/Krajok.app
+codesign --force --deep --sign - /Applications/Krajok.app</code></pre></div>
+      <h2 id="apple"><span lang="th">ขอลายเซ็นจาก Apple ไม่ได้</span><span lang="en">Can't get a signature from Apple</span></h2>
+      <div lang="th"><p>iOS 17 ขึ้นไปต้องขอลายเซ็นจาก gs.apple.com ทุกครั้งที่ iPhone รีสตาร์ต ถ้าขึ้นข้อความนี้ เครือข่ายหรือโปรแกรมความปลอดภัยในเครื่องบล็อก gs.apple.com อยู่ ให้ลองเน็ตอื่น หรือขอให้ฝ่าย IT อนุญาต</p></div>
+      <div lang="en"><p>iOS 17 and later need a signature from gs.apple.com after every restart. This message means the network or security software blocks gs.apple.com: try another network, or ask IT to allow it.</p></div>
+      <h2 id="touch"><span lang="th">Android เห็นภาพแต่แตะไม่ได้</span><span lang="en">Android shows but won't take taps</span></h2>
+      <div lang="th"><p>Xiaomi, Redmi และ POCO มักปฏิเสธการแตะแบบปกติ เลือกโหมด Automatic หรือ UHID ในหน้าตั้งค่า หรือเปิด การแก้ไขข้อบกพร่อง USB (การตั้งค่าความปลอดภัย) ในตัวเลือกสำหรับนักพัฒนา</p></div>
+      <div lang="en"><p>Xiaomi, Redmi and POCO often refuse ordinary taps. Choose Automatic or UHID in Settings, or turn on USB debugging (Security settings) in Developer options.</p></div>
+      <h2 id="noshow"><span lang="th">มือถือไม่ขึ้นในรายการ</span><span lang="en">The phone doesn't show up</span></h2>
+      <div lang="th"><ul><li>iPhone: ปลดล็อกแล้วแตะ เชื่อถือ และเปิดโหมดนักพัฒนา บน Windows ต้องมี Apple Devices</li>
+<li>Android: เปิดการแก้ไขข้อบกพร่อง USB แล้วแตะอนุญาตบนมือถือ บน Windows ต้องมี adb</li>
+<li>Wi-Fi: มือถือและคอมพิวเตอร์ต้องอยู่ในเครือข่ายเดียวกัน ถ้ายังไม่ขึ้น ใช้ ต่อด้วยที่อยู่ IP</li></ul></div>
+      <div lang="en"><ul><li>iPhone: unlock it, tap Trust and turn on Developer Mode. Windows needs Apple Devices.</li>
+<li>Android: turn on USB debugging and allow it on the phone. Windows needs adb.</li>
+<li>Wi-Fi: the phone and the computer have to share a network; otherwise use Connect by IP address.</li></ul></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Kajok contributors <span lang="th">สัญญาอนุญาต MIT</span><span lang="en">MIT license</span></span>
+    <span><span lang="th">ใช้</span><span lang="en">Built on</span> <a href="https://github.com/jkcoxson/idevice">idevice</a> <span lang="th">และ</span><span lang="en">and</span> <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></span>
+    <a href="https://github.com/guitar-dev-io/krajok">GitHub</a>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>
