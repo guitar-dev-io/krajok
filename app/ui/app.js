@@ -1,4 +1,5 @@
 import { Screen } from './video.js';
+import { Native } from './native.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Pads } from './pad.js';
@@ -26,7 +27,7 @@ let openedApp = false, lastName = '', set = {}, launch = {}, ws, seq = 0, live =
 const calls = new Map();
 // what the parts in other files read and call, always as they are now
 for (const [k, get] of Object.entries({ live: () => live, set: () => set, connecting: () => connecting, call: () => call, send: () => send, put: () => put, isDroid: () => isDroid,
-  can: () => can, uhid: () => uhid, phoneKey: () => phoneKey, connect: () => connect, press: () => press, openSettings: () => openSettings, screen: () => screen, input: () => input, restream: () => restream, switching: () => () => !!switching, ready: () => () => ws?.readyState === 1, recording: () => () => !!rec, moveTo: () => moveTo, pairOpen: () => pairOpen, number: () => number })) Object.defineProperty(ctx, k, { get });
+  can: () => can, uhid: () => uhid, phoneKey: () => phoneKey, connect: () => connect, press: () => press, openSettings: () => openSettings, screen: () => screen, native: () => native, input: () => input, restream: () => restream, switching: () => () => !!switching, ready: () => () => ws?.readyState === 1, recording: () => () => !!rec, moveTo: () => moveTo, pairOpen: () => pairOpen, number: () => number })) Object.defineProperty(ctx, k, { get });
 
 // ---- the core ----
 
@@ -49,7 +50,7 @@ async function open() {
   const s = ws = new WebSocket(`ws://127.0.0.1:${e.port}/ws?token=${e.token}`);
   s.binaryType = 'arraybuffer';
   s.onopen = () => {
-    host.ready();
+    host.ready(); native.use(set.native, true);
     if (launch.app && !openedApp) { openedApp = true; return connect({ udid: launch.app.udid, app: launch.app.pkg, appName: launch.app.name }, launch.app.name); } // App Mode
     if (!live) refresh();
   };
@@ -64,7 +65,7 @@ async function open() {
       const b = new Uint8Array(m.data);
       if (!live) return;
       const ts = (b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]) >>> 0, data = b.subarray(6);
-      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (resting()) screen.waitKey = true; else screen.push(b[0], b[1] === 1, ts, data);
+      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (resting()) screen.waitKey = true; else if (!data.length) native.head(b[0], ts); else screen.push(b[0], b[1] === 1, ts, data);
       return;
     }
     const d = JSON.parse(m.data);
@@ -550,6 +551,7 @@ function layoutView() {
   box.style.background = L && f.mode === 'presentation' ? backCss(f.back) : '';
   placeToast();
   placeKeys();
+  native.place();
 }
 function setZoom(z) { zoom = Math.min(4, Math.max(1, Math.round(z * 100) / 100)); layoutView(); $('vZoom').value = zoom; $('vZoomOut').textContent = Math.round(zoom * 100) + '%'; }
 const refit = anew => { if (live && screen.w) return host.fit(screen.w, screen.h, sideOf(screen.w, screen.h), anew, roomNow(screen.w, screen.h)); };
@@ -700,7 +702,7 @@ function customPreview() {
   cv.width = Math.round(L.W * k); cv.height = Math.round(L.H * k);
   g.setTransform(k, 0, 0, k, 0, 0); drawFrame(g, L);
   g.save(); g.beginPath(); g.roundRect(L.screen.x, L.screen.y, L.screen.w, L.screen.h, L.screen.r); g.clip();
-  if (screen.first) g.drawImage($('screen'), L.screen.x, L.screen.y, L.screen.w, L.screen.h); else { g.fillStyle = '#345'; g.fill(); }
+  if (screen.first && !screen.sys) g.drawImage($('screen'), L.screen.x, L.screen.y, L.screen.w, L.screen.h); else { g.fillStyle = '#345'; g.fill(); }
   g.restore(); drawCut(g, L);
   g.lineWidth = 2 / k; g.strokeStyle = '#0a84ff'; g.strokeRect(L.hole.x, L.hole.y, L.hole.w, L.hole.h);
   const ok = fits(d.screen, w, h);
@@ -794,6 +796,7 @@ const screen = new Screen($('screen'), {
   onFirst: () => { $('wait').hidden = true; const f = afterFirst; afterFirst = null; f?.(); },
   onError: e => leave(e === 'hevc' ? 'การ์ดจอนี้ถอดรหัสภาพ HEVC ไม่ได้ อัปเดตไดรเวอร์การ์ดจอแล้วลองใหม่' : 'ถอดรหัสภาพไม่ได้: ' + e),
 });
+const native = new Native(screen, { ready: () => !!live && !screen.upright, needKey: () => send({ op: 'keyframe' }), say: t => toast('macOS แสดงภาพให้ไม่ได้ กลับมาใช้แบบเดิมแล้ว: ' + t, null, 9000) });
 const input = new Input($('screen'), screen, send, {
   mac, can, unsupported, repeats: () => isDroid() && !uhid().keyboard, uhid, relative: () => live?.input?.pointer === 'capture', asShown: () => asShown(), take: on => host.capture(on), speed: () => set.scroll || 1, alt: () => (isDroid() ? 'back' : 'home'), pointer: () => bt.on && ledHere(),
   button: name => call('button', { name }).catch(e => toast(e.message)),
@@ -1024,9 +1027,13 @@ function btFail(e) { btPanel('ทดสอบจุดชี้ไม่สำ�
 
 // ---- screenshot and recording ----
 
-let rec = null;
+let rec = null, starting = false;
 async function shot() {
   if (!screen.first) return;
+  try { await native.take(); } catch (e) { toast(e.message); return; }
+  try { await capture(); } finally { native.give(); }
+}
+async function capture() {
   const pic = composer(false)?.draw($('screen')) ?? $('screen'); // in its frame, on a background, as chosen
   const b = await new Promise(r => pic.toBlob(r, 'image/png'));
   const small = thumb(pic), f = await host.png(await b.arrayBuffer());
@@ -1064,7 +1071,10 @@ function view(f, small, picture, gone) {
   d.showModal();
 }
 async function startRec() {
-  if (rec || !screen.first) return;
+  if (rec || starting || !screen.first) return;
+  starting = true;
+  try { await native.take(); } catch (e) { toast(e.message); return; } finally { starting = false; }
+  if (!live) return native.give(true); // left meanwhile
   const track = live.stream?.audio ? sound.track() : null;
   const type = [...(track ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : []), 'video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.42E033', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
   const comp = composer(true); // in a frame: each shown picture is drawn again, from the one decoder
@@ -1078,12 +1088,12 @@ async function startRec() {
     r.mr.ondataavailable = e => { if (e.data.size) r.chain = r.chain.then(async () => host.recData(r.id, await e.data.arrayBuffer())).catch(x => toast('เขียนไฟล์วิดีโอไม่ได้: ' + x.message)); };
     r.mr.start(1000); screen.repaint();
     r.t0 = Date.now(); press('rec', true);
-  } catch (e) { rec = null; screen.onPaint = null; sound.untrack(); if (r.id) host.recClose(r.id); toast('อัดหน้าจอไม่ได้: ' + e.message); }
+  } catch (e) { rec = null; screen.onPaint = null; sound.untrack(); if (r.id) host.recClose(r.id); native.give(); toast('อัดหน้าจอไม่ได้: ' + e.message); }
 }
 async function stopRec() {
   const r = rec;
   if (!r?.mr) return;
-  rec = null; press('rec', false); r.small = thumb(r.src); screen.onPaint = null;
+  rec = null; press('rec', false); r.small = thumb(r.src); screen.onPaint = null; native.give();
   await new Promise(ok => { r.mr.onstop = ok; r.mr.stop(); });
   await r.chain;
   r.stream.getTracks().forEach(t => t.stop()); sound.untrack();
@@ -1343,7 +1353,7 @@ async function openSettings(tab, more) {
   $('sMore').open = !!more || !!launch.keyboard || !!launch.mouse || !!launch.pointer || (MODES[set.input] ? set.input : 'sdk') !== 'sdk'; $('fMoreAdb').open = !!set.adb; // what is not as usual is in sight
   trimTabs(); showTab(typeof tab === 'string' ? tab : tabNow());
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sNative').checked = !!set.native; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isAoa() ? `กำลังเปิด ${lastName} ผ่าน USB Companion โหมดควบคุมด้านล่างใช้กับ adb เท่านั้น` : isDroid() ? `กำลังเปิด ${lastName} ผ่าน${live.way === 'wifi' ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);
@@ -1401,6 +1411,7 @@ $('sUpdates').onchange = e => put('updates', e.target.checked);
 $('sLang').onchange = async e => { put('lang', e.target.value); setLang(await host.lang()); };
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
+$('sNative').onchange = e => { put('native', e.target.checked); native.use(set.native); };
 $('sAi').onchange = e => { put('ai', e.target.checked); aiSays(); };
 for (const r of document.querySelectorAll('[name=source]')) r.onchange = () => { put('source', r.value); sourceSays(); if (live && !isDroid()) $('ctlSays').textContent = 'ใช้ทางรับภาพใหม่เมื่อเชื่อมต่อครั้งถัดไป'; };
 $('sBt').onclick = () => { $('settings').close(); btOpen(); };
@@ -1411,7 +1422,7 @@ host.onCaptureLost(() => input.uncapture());
 host.onPhones((p, keys) => { elsewhere = p; if (!live) refresh(); else powerPeers(keys); });
 let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
-host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify([s.appFav, s.appRecent]) !== JSON.stringify([set.appFav, set.appRecent]); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); if (apps && !live) refresh(); }); // changed in another window
+host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify([s.appFav, s.appRecent]) !== JSON.stringify([set.appFav, set.appRecent]); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
 elsewhere = await host.phones();
@@ -1420,8 +1431,8 @@ set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
 if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
 root.toggle('nobar', !!set.nobar); placeBar();
-glassy = await host.glassy(); $('glassRow').hidden = !glassy; glassSays(); clear.onchange = glassSays;
+glassy = await host.glassy(); $('glassRow').hidden = !glassy; $('nativeRow').hidden = !native.here; glassSays(); clear.onchange = glassSays;
 $('againStop').onclick = stopAgain;
 hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
 open();
-globalThis.krajok = { moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, readNotes, screen, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests
+globalThis.krajok = { moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, readNotes, screen, native, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests

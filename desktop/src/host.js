@@ -21,6 +21,9 @@
     onBluetoothTaken: listen('bluetooth-taken'), onCaptureLost: listen('capture-lost'), onCoreRestart: listen('core-restarted'), onSeen: listen('seen'),
   };
 
+  // the system shows the picture under the page: src/picture.rs
+  if (host.platform === 'darwin') { host.picture = turn('picture'); host.onPicture = listen('picture'); }
+
   // WebKit gives no animation frames to a window out of sight (covered, minimized, on another Space), also with the
   // background throttling off. A timer stands in: at full speed for a recording, which is made of what is drawn, and else a
   // few times a second. Drawn at full speed with nobody to see it, WebKit's GPU process was seen to grow past 800 MB.

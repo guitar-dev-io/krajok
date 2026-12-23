@@ -150,6 +150,8 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
             let _ = win.set_cursor_visible(!on);
             done(win.set_cursor_grab(on))
         }
+        #[cfg(target_os = "macos")]
+        "picture" => crate::picture::call(v, word(0)?, arg(1)),
         "live" => { v.now().live = yes(0); windows::awake(); Ok(NONE) }
         "fit" => {
             let side = arg(2).as_array().map_or((num(2), 0.), |a| (a.first().and_then(Value::as_f64).unwrap_or(0.), a.get(1).and_then(Value::as_f64).unwrap_or(0.)));

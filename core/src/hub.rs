@@ -53,6 +53,8 @@ pub struct Client {
 #[derive(Default)]
 pub struct Hub {
     pub client: Mutex<Option<Arc<Client>>>,
+    /// The program around the window shows the video itself: it gets the frames, and the window only their heads.
+    pub viewer: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
     pub session: Mutex<Option<Phone>>,
     pub air: Mutex<Option<AirPlay>>,
     use_air: AtomicBool,
@@ -174,7 +176,17 @@ impl Hub {
             c.wait_key.store(false, SeqCst);
         }
         let still = f.codec == rtp::JPEG || f.codec == rtp::PNG;
-        if c.video.try_send(pack(&f)).is_err() && !still {
+        let viewer = if still { None } else { self.viewer.lock().unwrap().clone() };
+        let sent = match viewer {
+            Some(v) => {
+                let head = pack(&Frame { data: Vec::new(), ..f });
+                let sent = v.try_send(pack(&f)).is_ok();
+                if sent { let _ = c.video.try_send(head); }
+                sent
+            }
+            None => c.video.try_send(pack(&f)).is_ok(),
+        };
+        if !sent && !still {
             // the window is not keeping up: skip ahead rather than build up delay
             c.wait_key.store(true, SeqCst);
             self.ask_key();

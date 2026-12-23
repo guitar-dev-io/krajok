@@ -338,15 +338,31 @@ impl App {
 
 async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
     let _ = sock.set_nodelay(true);
+    let mut viewer = false;
     #[allow(clippy::result_large_err)]
     let check = |r: &Request, ok: Response| {
-        if r.uri().query() == Some(&format!("token={token}")) { return Ok(ok) }
+        viewer = r.uri().query() == Some(&format!("token={token}&view=1"));
+        if viewer || r.uri().query() == Some(&format!("token={token}")) { return Ok(ok) }
         let mut e = ErrorResponse::new(None);
         *e.status_mut() = StatusCode::FORBIDDEN;
         Err(e)
     };
     let Ok(ws) = tokio_tungstenite::accept_hdr_async(sock, check).await else { return };
     let (mut out, mut inp) = ws.split();
+    if viewer {
+        let (to, mut frames) = mpsc::channel::<Vec<u8>>(12);
+        *app.hub.viewer.lock().unwrap() = Some(to.clone());
+        app.hub.restart_video();
+        loop {
+            tokio::select! {
+                Some(b) = frames.recv() => if out.send(Message::binary(b)).await.is_err() { break },
+                m = inp.next() => if !matches!(m, Some(Ok(Message::Text(_) | Message::Binary(_)))) { break },
+            }
+        }
+        let mine = app.hub.viewer.lock().unwrap().take_if(|v| v.same_channel(&to)).is_some();
+        if mine { app.hub.restart_video() } // the window decodes again, from a key frame
+        return;
+    }
     let (ctl, mut ctl_rx) = mpsc::unbounded_channel::<String>();
     let (video, mut video_rx) = mpsc::channel::<Vec<u8>>(12);
     let (sound, mut sound_rx) = mpsc::channel::<Vec<u8>>(50); // a second

@@ -37,7 +37,7 @@ export class Screen {
   constructor(canvas, { needKey, onSize, onError, onFirst }) {
     this.cv = canvas; this.g = canvas.getContext('2d', { alpha: false, desynchronized: true });
     Object.assign(this, { needKey, onSize, onError, onFirst });
-    this.onPaint = null; // a recording in a frame draws each shown picture again, from this canvas
+    this.onPaint = this.onSystem = null; // a recording in a frame draws each shown picture again, from this canvas
     this.crop = null; this.auto = 0; this.turn = 0;
     this.reset();
   }
@@ -48,7 +48,7 @@ export class Screen {
   reset() {
     try { this.dec?.close(); } catch { /* already closed */ }
     this.dec = null; this.codec = 0; this.str = ''; this.waitKey = true; this.busy = false; this.queued = null;
-    this.next?.close?.(); this.next = null; this.last?.close?.(); this.last = null;
+    this.next?.close?.(); this.next = null; this.last?.close?.(); this.last = null; this.sys = null; this.onSystem?.();
     this.shown = 0; this.w = this.h = 0; this.fails = 0; this.first = false; this.pts = new Map(); this.shownPts = null; this.owed = this.wait = 0; this.gen = (this.gen || 0) + 1;
   }
 
@@ -114,15 +114,27 @@ export class Screen {
     if (gen === this.gen) this.busy = false;
   }
 
+  /** The system shows the stream (native.js), whose pictures are w×h: nothing is decoded here until frames come again. */
+  system(w, h) {
+    if (this.dec) { try { this.dec.close(); } catch { /* already closed */ } this.dec = null; }
+    this.waitKey = true; this.owed = this.wait = 0; this.next?.close?.(); this.next = null; this.last?.close?.(); this.last = null; this.pts.clear();
+    this.sys = [w, h]; this.dirty = true; this.paint(); // now: what lies around it needs its size
+  }
+  seen(codec, ts) {
+    this.codec = codec; this.shownPts = ts; this.shown++;
+    const t = performance.now(); this.gap = Math.max(this.gap || 0, t - (this.at || t)); this.at = t;
+  }
+
   repaint() { this.dirty = true; this.soon(); }
 
   paint() {
+    if (this.next && this.sys) { this.sys = null; queueMicrotask(() => this.onSystem?.()); } // once this one is drawn
     if (this.next) { this.last?.close(); this.last = this.next; this.next = null; this.shown++; const t = performance.now(); this.gap = Math.max(this.gap || 0, t - (this.at || t)); this.at = t; } else if (!this.dirty) return;
     this.dirty = false;
-    const f = this.last;
-    if (!f) return;
-    this.shownPts = this.pts.get(f.timestamp) ?? null;
-    let w = f.displayWidth ?? f.width, h = f.displayHeight ?? f.height;
+    const f = this.last, { sys } = this;
+    if (!f && !sys) return;
+    if (!sys) this.shownPts = this.pts.get(f.timestamp) ?? null;
+    let w = sys?.[0] ?? f.displayWidth ?? f.width, h = sys?.[1] ?? f.displayHeight ?? f.height;
     if (this.codec !== JPEG && !this.upright && this.crop) { // the encoder pads the picture on the right and below
       w = Math.min(w, this.crop.w); h = Math.min(h, this.crop.h);
     }
@@ -131,10 +143,13 @@ export class Screen {
       this.w = this.cv.width = W; this.h = this.cv.height = H;
       this.onSize(W, H);
     }
-    g.setTransform(1, 0, 0, 1, W / 2, H / 2);
-    g.rotate(r * Math.PI / 180);
-    g.drawImage(f, 0, 0, w, h, -w / 2, -h / 2, w, h);
-    this.onPaint?.();
+    if (sys) this.onSystem?.();
+    else {
+      g.setTransform(1, 0, 0, 1, W / 2, H / 2);
+      g.rotate(r * Math.PI / 180);
+      g.drawImage(f, 0, 0, w, h, -w / 2, -h / 2, w, h);
+      this.onPaint?.();
+    }
     if (!this.first) { this.first = true; this.onFirst(); }
   }
 

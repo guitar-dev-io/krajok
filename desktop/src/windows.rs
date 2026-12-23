@@ -27,10 +27,10 @@ pub struct Mini { back: Rect, set: bool }
 #[derive(Default)]
 pub struct Now {
     pub phone: Option<String>, pub place: Option<String>, pub name: String, pub live: bool, pub launch: Value, pub bt: bool, pub mouse: bool,
-    shape: &'static str, side: (f64, f64), ours: Option<(Instant, Rect)>, moved: Option<Instant>, mini: Option<Mini>, seen: bool,
+    shape: &'static str, side: (f64, f64), ours: Option<(Instant, Rect)>, moved: Option<Instant>, mini: Option<Mini>, pub seen: bool,
     pub ready: bool, endpoint: Option<Result<Value, String>>, core: Option<Child>,
 }
-pub struct View { pub n: usize, pub bare: bool, pub inset: bool, win: OnceLock<WebviewWindow>, pub s: Mutex<Now> }
+pub struct View { pub n: usize, pub bare: bool, pub inset: bool, win: OnceLock<WebviewWindow>, pub s: Mutex<Now>, #[cfg(target_os = "macos")] pub picture: crate::picture::Slot }
 
 impl View {
     pub fn win(&self) -> &WebviewWindow { self.win.get().expect("a view has its window") }
@@ -129,7 +129,7 @@ pub fn create(launch: Value) -> Result<Arc<View>, String> {
     let beside = others.iter().find(|v| v.win().is_focused().unwrap_or(false)).map(|v| v.bounds());
     let (bare, glassy) = (kk.is("borderless"), glass_on(kk));
     let inset = cfg!(target_os = "macos") && !bare && glassy; // glass reaches the top of the window, under the window's buttons
-    let v = Arc::new(View { n, bare, inset, win: OnceLock::new(), s: Mutex::new(Now { launch, seen: true, ..Default::default() }) });
+    let v = Arc::new(View { n, bare, inset, win: OnceLock::new(), s: Mutex::new(Now { launch, seen: true, ..Default::default() }), #[cfg(target_os = "macos")] picture: Default::default() });
     start_core(&v);
     let mut b = WebviewWindowBuilder::new(&kk.app, format!("w{id}"), WebviewUrl::App("index.html".into()))
         .title("Kajok").inner_size(820., 640.).min_inner_size(300., 320.).decorations(!bare).always_on_top(kk.is("pinned"))
@@ -164,6 +164,8 @@ pub fn create(launch: Value) -> Result<Arc<View>, String> {
 fn closed(v: &Arc<View>) {
     k().views.lock().unwrap().retain(|o| !Arc::ptr_eq(o, v));
     free(v);
+    #[cfg(target_os = "macos")]
+    crate::picture::end(v);
     let core = v.now().core.take();
     if let Some(mut c) = core { drop(c.stdin.take()); std::thread::spawn(move || c.wait()); }
     crate::host::end_recordings(v.n); // what was recorded so far is kept

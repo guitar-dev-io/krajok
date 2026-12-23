@@ -43,7 +43,8 @@ const aiTools = {
   async screenshot() {
     if (!ctx.screen.first) throw new Error('There is no picture yet');
     const [width, height] = aiSize(), c = el('canvas', { width, height }), g = c.getContext('2d');
-    g.imageSmoothingQuality = 'high'; g.drawImage($('screen'), 0, 0, width, height);
+    await ctx.native.take();
+    try { g.imageSmoothingQuality = 'high'; g.drawImage($('screen'), 0, 0, width, height); } finally { ctx.native.give(); }
     return { text: `${width}x${height}`, image: c.toDataURL('image/jpeg', .82).split(',')[1] };
   },
   async read_screen() {

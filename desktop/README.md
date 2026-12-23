@@ -9,6 +9,7 @@
 | `src/host.js` | `app/preload.js` และส่วนที่ WebKit ไม่มี |
 | `src/ai.rs`, `src/args.rs` | `app/ai.js`, `app/args.js` |
 | `src/sys.rs` | สิ่งที่แต่ละระบบทำต่างกัน |
+| `src/picture.rs` | ไม่มีใน Electron: ให้ macOS แสดงภาพเอง ดู [docs/NATIVE_RENDERER_ARCHITECTURE.md](../docs/NATIVE_RENDERER_ARCHITECTURE.md) |
 | `src/driver.rs`, `src/driver.js` | ใช้ในเทสต์เท่านั้น (feature `driver`) |
 
 ## Build และทดสอบ

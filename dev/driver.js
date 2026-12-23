@@ -1,7 +1,8 @@
 // The e2e tests work the window through this. Electron by default, with Playwright; with KAJOK_APP=<Kajok on Tauri, built with
 // the feature `driver`> that program instead, whose WebView Playwright cannot reach: the part of its API that the tests use.
-//   KAJOK_APP=desktop/target/release/kajok node dev/e2e_android.js
+//   KAJOK_APP=desktop/target/release/kajok node dev/e2e_android.js        KAJOK_NATIVE=1: with the picture shown by macOS itself
 const { spawn } = require('child_process');
+const fs = require('fs');
 const net = require('net'), path = require('path');
 const exe = process.env.KAJOK_APP && path.resolve(process.env.KAJOK_APP);
 if (!exe) module.exports = { _electron: require('playwright-core')._electron, tauri: false }; // KAJOK_APP unset
@@ -69,6 +70,7 @@ else {
   }
   const launch = async ({ args = [], env = process.env, timeout = 30000 } = {}) => {
     const app = new App(), own = args.filter(a => a !== '--no-sandbox' && !/[\\/]app$/.test(a));
+    if (process.env.KAJOK_NATIVE && env.KRAJOK_USERDATA) { const f = path.join(env.KRAJOK_USERDATA, 'settings.json'); let was = {}; try { was = JSON.parse(fs.readFileSync(f)); } catch { /* none yet */ } fs.writeFileSync(f, JSON.stringify({ ...was, native: true })); }
     const server = net.createServer(s => { app.s = s; let b = ''; s.setEncoding('utf8'); s.on('error', () => {}); s.on('data', d => { b += d; for (let i; (i = b.indexOf('\n')) >= 0;) { const l = b.slice(0, i); b = b.slice(i + 1); app.heard(JSON.parse(l)); } }); });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     app.p = spawn(exe, own, { env: { ...env, KAJOK_DRIVER: '127.0.0.1:' + server.address().port }, stdio: ['ignore', process.env.V ? 'inherit' : 'ignore', 'inherit'] });

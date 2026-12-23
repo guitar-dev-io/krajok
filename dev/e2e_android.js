@@ -17,7 +17,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
   await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(3500);
   const s = await w.evaluate(() => ({ w: krajok.screen.w, h: krajok.screen.h, c: krajok.screen.codec })), fps = +await w.textContent('#fps b');
   assert.deepEqual(s, { w: 864, h: 1920, c: 1 }); assert(fps > 45, fps + ' FPS'); await w.screenshot({ path: tmp + '/2.png' });
-  const low = await w.evaluate(() => [...document.getElementById('screen').getContext('2d').getImageData(60, 1800, 1, 1).data]); assert(low[0] > 200 && low[1] < 60, 'the lower part is ' + low); ok('whole picture, ' + fps + ' FPS');
+  const low = await w.evaluate(async () => { await krajok.native.take(); const l = [...document.getElementById('screen').getContext('2d').getImageData(60, 1800, 1, 1).data]; krajok.native.give(); return l; }); assert(low[0] > 200 && low[1] < 60, 'the lower part is ' + low); ok('whole picture, ' + fps + ' FPS');
   assert(await w.isHidden('#b-bt') && await w.isHidden('#b-air') && await w.isVisible('#b-back')); ok('buttons for Android');
   const at = async (x, y) => { const b = await w.locator('#screen').boundingBox(); return [b.x + x * b.width, b.y + y * b.height]; };
   let n = log().length; const since = k => log().slice(n).filter(l => l[0] === k);

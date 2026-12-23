@@ -75,7 +75,7 @@ let n0 = 0;
 
   // out of sight, its picture is not decoded; seen again, it starts from a key frame
   const W = `BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('LINE · '))`;
-  await b.evaluate(() => { const p = krajok.screen.push.bind(krajok.screen); window.__pushed = 0; krajok.screen.push = (...x) => { window.__pushed++; return p(...x); }; });
+  await b.evaluate(() => { const p = krajok.screen.push.bind(krajok.screen); window.__pushed = 0; krajok.screen.push = (...x) => { window.__pushed++; return p(...x); }; const s = krajok.screen.seen.bind(krajok.screen); krajok.screen.seen = (...x) => { window.__pushed++; return s(...x); }; }); // decoded here, or by macOS
   const [away, seen] = process.platform === 'linux' || process.env.KAJOK_HIDE ? ['hide', 'show'] : ['minimize', 'restore']; // xvfb has no window manager to minimize with; nor does a Mac always do it to a program that is not in front
   await app.evaluate(({ BrowserWindow }, [w, f]) => eval(w)[f](), [W, away]); await wait(1500); // the system's animation first
   await b.evaluate(() => { window.__pushed = 0; }); await wait(1000);

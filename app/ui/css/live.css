@@ -7,6 +7,12 @@
   position: relative; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; display: block;
   outline: none; touch-action: none; cursor: default; object-fit: contain;
 }
+/* the system shows the picture under the page (native.js): nothing of the page lies there but what is over the picture */
+html.native, .native body, .native #live, .native #stageBox { background: transparent !important }
+.native #screen { opacity: 0 }
+#under { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: #0b0e0e }
+.glass #under { background: var(--ground) }
+#behind { position: absolute; inset: 0; z-index: -2; pointer-events: none }
 #wait { position: absolute; color: #a9b7b5 }
 
 /* the device frame (frame.js): the body lies behind the picture; over it only the camera, and the buttons beside it */

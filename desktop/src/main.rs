@@ -6,6 +6,8 @@ mod args;
 #[cfg(feature = "driver")]
 mod driver;
 mod host;
+#[cfg(target_os = "macos")]
+mod picture;
 mod sys;
 mod windows;
 
