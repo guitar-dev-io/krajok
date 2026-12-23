@@ -20,6 +20,9 @@ const cores = () => execSync(`pgrep -f ${JSON.stringify(CORE)} || true`).toStrin
   const opened = app.waitForEvent('window'); await a.click('#b-menu'); await a.click('#b-more'); const b = watch(await opened); await b.waitForSelector('.dev:has-text("iPhone 8")', { timeout: 9000 });
   assert.equal(await b.textContent('.dev:has-text("iPhone 8") .go'), 'ไปที่หน้าต่าง'); ok('the second window knows that the first has the iPhone');
   await go(b, 'Xiaomi'); await b.waitForSelector('body.live', { timeout: 20000 }); await wait(2500); const f = [await fps(a), await fps(b)]; assert(Math.min(...f) > 40, f); ok(`both at once: ${f.join(' and ')} FPS`);
+  // a glass window has no title of the system: its strip says which phone it is
+  for (const [w, n] of [[a, 'iPhone 8'], [b, 'Xiaomi']]) if (await w.evaluate(() => document.documentElement.classList.contains('inset') || document.body.classList.contains('inset') || !!document.querySelector('.inset'))) assert((await w.innerText('#drag')).includes(n), n); else assert.equal(process.platform === 'darwin', false, 'a Mac window has the strip');
+  await b.screenshot({ path: tmp + '/title.png' }); ok('the name of its phone at the top of each window');
   assert.equal(cores() - before, 2); const at = async (w, x, y) => { const r = await w.locator('#screen').boundingBox(); return [r.x + x * r.width, r.y + y * r.height]; };
   await b.mouse.click(...await at(b, .5, .5)); await a.mouse.click(...await at(a, .5, .5)); await wait(500); const bt = fs.readFileSync(tmp + '/bt.log', 'utf8');
   assert(fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').filter(l => l.startsWith('["touch"')).length === 2); assert(/ 2 \[1,/.test(bt)); ok('each window controls its own phone');

@@ -25,6 +25,7 @@
 .inset.bar-top #toast { top: calc(var(--barh, 54px) + 38px) }
 .inset.mini #drag { display: none }
 .inset.mini #live { padding-top: 0 }
+.inset #drag { padding: 0 84px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; font-size: 13px; font-weight: 600; line-height: 28px; color: var(--ink); cursor: default; user-select: none; -webkit-user-select: none } /* the phone's name, clear of the window's buttons */
 
 /* a window without a frame is moved by its toolbar and by the head of the home page, and has buttons of its own */
 #edge { display: none }
