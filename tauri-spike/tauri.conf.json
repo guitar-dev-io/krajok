@@ -1,0 +1,8 @@
+{
+  "productName": "Kajok Tauri Spike",
+  "version": "0.1.0",
+  "identifier": "com.krajok.tauri-spike",
+  "build": { "frontendDist": "../app/ui" },
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": { "active": false, "icon": ["../dev/icon.png", "../dev/icon.icns", "../dev/icon.ico"] }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>kajok-tauri-spike</string>
+<key>CFBundleIdentifier</key><string>com.krajok.tauri-spike</string>
+<key>CFBundleName</key><string>Kajok Tauri Spike</string>
+<key>CFBundleIconFile</key><string>icon.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>0.1.0</string>
+<key>CFBundleDevelopmentRegion</key><string>th</string>
+<key>LSMinimumSystemVersion</key><string>13.3</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSCameraUsageDescription</key><string>Kajok รับภาพหน้าจอ iPhone ผ่านสาย USB ซึ่ง macOS นับเป็นกล้อง</string>
+<key>NSMicrophoneUsageDescription</key><string>Kajok เล่นเสียงของ iPhone ที่มาพร้อมภาพผ่านสาย</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Kajok ทำตัวเป็นเมาส์และคีย์บอร์ด Bluetooth เพื่อแตะและพิมพ์บน iPhone ของคุณ</string>
+<key>NSLocalNetworkUsageDescription</key><string>ใช้เชื่อมต่อกับ iPhone ผ่าน WiFi</string>
+</dict></plist>
