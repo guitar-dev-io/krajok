@@ -10,9 +10,14 @@ use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufRea
 
 pub(crate) mod pad;
 
+/// Tells the icons of the apps: core/icons/Icons.java
+const ICONS: &[u8] = include_bytes!("../assets/icons.dex");
+const ICONS_PATH: &str = "/data/local/tmp/krajok-icons.dex";
 const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
 pub const VERSION: &str = "5.2"; // the server refuses any other
 const PATH: &str = "/data/local/tmp/krajok-server.jar";
+/// The same file for reading the app list. The server that streams removes its own file as it starts, so that one is gone by then.
+const LIST_PATH: &str = "/data/local/tmp/krajok-list.jar";
 /// App Mode: a display of its own, as large as the phone's (within max_size), without the phone's bars and home screen;
 /// what is on it ends with it, and the app goes on running.
 /// It takes the shape of its window (flex_display, RESIZE_DISPLAY), and Android's keyboard shows on it, not on the phone's own screen.
@@ -36,13 +41,20 @@ const NO_DISPLAY: u32 = u32::MAX;
 /// Marks an Android phone among the ids that the window uses.
 pub const PREFIX: &str = "adb:";
 
-fn server(args: &str) -> String {
-    format!("CLASSPATH={PATH} app_process / com.genymobile.scrcpy.Server {VERSION} {args}")
+fn server(args: &str) -> String { server_at(PATH, args) }
+fn server_at(path: &str, args: &str) -> String {
+    format!("CLASSPATH={path} app_process / com.genymobile.scrcpy.Server {VERSION} {args}")
 }
 
 /// Goes into a shell command, so nothing but what a package name may have.
 fn package(id: &str) -> Result<&str> {
     if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_') { Ok(id) } else { Err(err("ชื่อแอปไม่ถูกต้อง")) }
+}
+
+/// The message that starts an app, on the display that the server shows.
+fn launch(id: &str) -> Vec<u8> {
+    let id = &id.as_bytes()[..id.len().min(255)];
+    [&[16, id.len() as u8], id].concat()
 }
 
 // ---- what is asked of the phone ----
@@ -149,7 +161,7 @@ impl Want {
 
 /// Facts about a phone that decide what it is offered.
 #[derive(Debug, Clone, Default, PartialEq)]
-struct About {
+pub struct About {
     name: String,
     version: String,
     sdk: u32,
@@ -159,7 +171,14 @@ struct About {
     uhid: bool,
 }
 
-const ABOUT: &str = "getprop ro.build.version.release; getprop ro.build.version.sdk; wm size; wm density; [ -w /dev/uhid ] && echo uhid";
+const ABOUT: &str = "getprop ro.build.version.release; getprop ro.build.version.sdk; wm size; wm density; [ -w /dev/uhid ] && echo uhid; echo \"me=$(getprop ro.serialno)/$(settings get secure android_id)\"";
+
+/// Which phone it is, by any way to it: its serial, and the id that Android made for it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Me { pub serial: String, pub android: String }
+fn me(s: &str) -> Me {
+    s.lines().rev().find_map(|l| l.trim().strip_prefix("me=")?.rsplit_once('/')).map(|(a, b)| Me { serial: a.trim().into(), android: b.trim().into() }).unwrap_or_default()
+}
 
 fn about(s: &str) -> About {
     let l: Vec<&str> = s.lines().map(str::trim).collect();
@@ -191,6 +210,8 @@ async fn name_of(serial: &str) -> Option<Named> {
     NAMES.lock().unwrap().insert(serial.into(), n.clone());
     Some(n)
 }
+
+pub async fn serial_of(serial: &str) -> String { name_of(serial).await.map(|n| n.4).unwrap_or_default() }
 
 /// Empty without adb: the rest of the program does not need it.
 pub async fn list() -> Vec<Value> {
@@ -320,6 +341,8 @@ pub struct Droid {
     power: Power,
     /// App Mode: the number of the app's display on the phone
     shown: Arc<AtomicU32>,
+    /// the phone refuses to have its settings changed
+    fixed: Arc<AtomicBool>,
     /// the first is the server's own: it ends last
     tasks: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -418,7 +441,13 @@ impl Drop for Guard {
 
 impl Droid {
     /// `app`: App Mode, the package to start on a display of its own, which is what the picture shows.
-    pub async fn open(hub: &Arc<Hub>, serial: &str, want: Want, input: InputWant, app: Option<String>, power: Power) -> Result<Arc<Self>> {
+    pub async fn open(hub: &Arc<Hub>, serial: &str, want: Want, input: InputWant, app: Option<String>, power: Power) -> Result<(Arc<Self>, Me)> {
+        let (about, me) = Self::ready(hub, serial).await?;
+        Ok((Self::begin(hub, serial, about, want, input, app, power).await?, me))
+    }
+
+    /// All that can be done before a stream starts, also while another one goes on.
+    pub async fn ready(hub: &Arc<Hub>, serial: &str) -> Result<(About, Me)> {
         hub.stage("กำลังเตรียม Android");
         if !adb::start().await { return Err(problem("noadb", "ไม่พบ adb")) }
         // a phone on Wi-Fi that went out of reach has to be called again
@@ -426,26 +455,32 @@ impl Droid {
             && !adb::devices(&adb::ask("host:devices-l").await?).iter().any(|(s, st)| s == serial && st == "device") {
             by_address(serial).await?;
         }
-        let mut about = about(&adb::quick(serial, ABOUT, 8).await?);
+        let said = adb::quick(serial, ABOUT, 8).await?;
+        let mut about = about(&said);
         about.name = name_of(serial).await.map(|n| n.0).unwrap_or_default();
+        timeout(Duration::from_secs(20), adb::push(serial, PATH, SERVER)).await.map_err(|_| err("คัดลอกไฟล์ไปที่ Android ไม่ทัน"))??;
+        Ok((about, me(&said)))
+    }
+
+    pub async fn begin(hub: &Arc<Hub>, serial: &str, about: About, want: Want, input: InputWant, app: Option<String>, power: Power) -> Result<Arc<Self>> {
         if let Some(a) = &app {
             package(a)?;
             if about.sdk < 29 { return Err(problem("noappwindow", format!("Android {} เปิดแอปเป็นหน้าต่างแยกไม่ได้ ต้องเป็น Android 10 ขึ้นไป", about.version))) }
         }
         // the sound of the phone is not one app's own: a window of an app does not play it
         let want = if app.is_some() { Want { audio: false, ..want } } else { want };
-        timeout(Duration::from_secs(20), adb::push(serial, PATH, SERVER)).await.map_err(|_| err("คัดลอกไฟล์ไปที่ Android ไม่ทัน"))??;
         let mut tries = want.tries().into_iter().peekable();
         while let Some(w) = tries.next() {
             hub.stage("กำลังเปิดภาพหน้าจอ");
+            // for every try: a server that got as far as starting has removed it
+            timeout(Duration::from_secs(20), adb::push(serial, PATH, SERVER)).await.map_err(|_| err("คัดลอกไฟล์ไปที่ Android ไม่ทัน"))??;
             match Self::stream(hub, serial, w, &about, app.clone(), power).await {
                 Ok((s, denied)) => {
                     let d = Arc::new(s);
                     d.set_input(input).await;
                     d.sleep.store(power.sleep, SeqCst);
                     if power.dark { let _ = d.screen(false); }
-                    if let Some(a) = &d.window_app {
-                        d.app("launch", a).await?; // on its own display: the server starts it there
+                    if d.window_app.is_some() {
                         // the app can end on it (Back on its first page, or it stops): the window offers to start it again
                         let me = Arc::downgrade(&d);
                         d.tasks.lock().unwrap().push(tokio::spawn(async move {
@@ -455,9 +490,8 @@ impl Droid {
                                 let Some(d) = me.upgrade() else { return };
                                 let n = d.shown.load(SeqCst);
                                 if n == NO_DISPLAY { continue }
-                                let Some(r) = d.dump(&format!("dumpsys activity activities | grep -A1 '^Display #{n} '")).await else { continue };
-                                if r.trim().is_empty() { continue } // not listed (yet): nothing to be learned
-                                let has = has_task(&r);
+                                let Some(r) = d.dump("dumpsys activity activities | grep -E '^Display #|^ *[*] Task'").await else { continue };
+                                let Some(has) = has_task(&r, n) else { continue }; // not listed (yet): nothing to be learned
                                 if has != was { was = has; d.hub.event("app", json!({ "open": has })) }
                             }
                         }));
@@ -507,7 +541,8 @@ impl Droid {
         let last = Arc::new(Mutex::new(String::new()));
         let denied = Arc::new(Notify::new());
         let shown = Arc::new(AtomicU32::new(NO_DISPLAY));
-        let mut g = Guard(vec![tokio::spawn(log(hub.clone(), out, last.clone(), denied.clone(), shown.clone()))]);
+        let fixed = Arc::new(AtomicBool::new(false));
+        let mut g = Guard(vec![tokio::spawn(log(hub.clone(), out, last.clone(), denied.clone(), shown.clone(), fixed.clone()))]);
         let name = format!("localabstract:scrcpy_{scid:08x}");
         // it takes a moment until the server listens; a byte comes when it does
         let start = Instant::now();
@@ -567,6 +602,8 @@ impl Droid {
             l();
         }));
         let pump = g.0.len() - 1;
+        // on its own display: the server starts it there. Before waiting for a picture: an empty display sends none
+        if let Some(a) = &window_app { let _ = ctl.send(launch(package(a)?)); }
         // an encoder can refuse what it was asked for after the greeting: see a picture before saying that it works
         if want != Want::default() {
             let start = Instant::now();
@@ -581,7 +618,7 @@ impl Droid {
         g.0.push(tokio::spawn(watch(hub.clone(), serial.to_owned(), flow, lost)));
         Ok((Self {
             serial: serial.into(), about: about.clone(), want, size, turned, ctl, fingers: Mutex::default(), keys: Mutex::default(), asked: Mutex::default(),
-            hub: hub.clone(), mode: Mutex::default(), turn: Default::default(), pads: Mutex::default(), window_app, power, shown, dark: AtomicBool::new(false), sleep: AtomicBool::new(false), tasks: Mutex::new(std::mem::take(&mut g.0)),
+            hub: hub.clone(), mode: Mutex::default(), turn: Default::default(), pads: Mutex::default(), window_app, power, shown, fixed, dark: AtomicBool::new(false), sleep: AtomicBool::new(false), tasks: Mutex::new(std::mem::take(&mut g.0)),
         }, denied))
     }
 
@@ -772,9 +809,11 @@ impl Droid {
         self.send_all(m.uhid.mouse(held, by))
     }
 
+    pub fn is_dark(&self) -> bool { self.dark.load(SeqCst) }
+
     pub fn describe(&self) -> Value {
         let own = self.window_app.is_some();
-        json!({ "mode": "android", "os": "android", "ios": self.about.version, "name": self.about.name, "udid": format!("{PREFIX}{}", self.serial), "stream": self.want, "screen": self.about.screen,
+        json!({ "mode": "android", "os": "android", "ios": self.about.version, "name": self.about.name, "udid": format!("{PREFIX}{}", self.serial), "way": crate::handoff::kind(&self.serial), "stream": self.want, "screen": self.about.screen,
             "input": self.mode.lock().unwrap().describe(), "app": self.window_app, "dark": self.dark.load(SeqCst), "caps": {
             // the screen and power through scrcpy's server: its options at the start, and SET_DISPLAY_POWER
             "power": true, "resize": own,
@@ -815,6 +854,8 @@ impl Droid {
     pub async fn power(&self, what: &str, on: bool) -> Result<Value> {
         match what {
             "check" => {
+                // another start would not get them either, and only take the picture away for a moment
+                if self.fixed.load(SeqCst) { return Ok(json!({ "settled": true })) }
                 let r = self.dump("settings get global stay_on_while_plugged_in; settings get system screen_off_timeout; settings get system show_touches").await.unwrap_or_default();
                 return Ok(json!({ "settled": settled(&self.power, &r) }));
             }
@@ -987,7 +1028,8 @@ impl Droid {
     }
 
     pub async fn apps(&self) -> Result<Value> {
-        let l = timeout(Duration::from_secs(40), adb::run(&self.serial, &server("list_apps=true cleanup=false"), &[])).await.map_err(|_| err("อ่านรายการแอปไม่ทัน"))??;
+        timeout(Duration::from_secs(20), adb::push(&self.serial, LIST_PATH, SERVER)).await.map_err(|_| err("คัดลอกไฟล์ไปที่ Android ไม่ทัน"))??;
+        let l = timeout(Duration::from_secs(40), adb::run(&self.serial, &format!("{}; rm -f {LIST_PATH}", server_at(LIST_PATH, "list_apps=true cleanup=false")), &[])).await.map_err(|_| err("อ่านรายการแอปไม่ทัน"))??;
         let run = adb::run(&self.serial, "ps -A -o NAME", &[]).await.unwrap_or_default();
         let run: HashSet<&str> = run.lines().map(str::trim).collect();
         let mut v = parse_apps(&l);
@@ -996,14 +1038,18 @@ impl Droid {
         Ok(v.into_iter().map(|(system, name, id)| json!({ "running": run.contains(id.as_str()), "system": system, "name": name, "id": id, "version": "" })).collect())
     }
 
+    /// The icons of the apps, as the phone draws them: package to PNG in base64. An app without one is left out.
+    pub async fn icons(&self) -> Result<Value> {
+        timeout(Duration::from_secs(20), adb::push(&self.serial, ICONS_PATH, ICONS)).await.map_err(|_| err("คัดลอกไฟล์ไปที่ Android ไม่ทัน"))??;
+        let r = adb::quick(&self.serial, &format!("CLASSPATH={ICONS_PATH} app_process / Icons; rm -f {ICONS_PATH}"), 40).await?;
+        Ok(parse_icons(&r).into())
+    }
+
     pub async fn app(&self, action: &str, id: &str) -> Result<()> {
         let done = |r: String| if r.contains("Success") { Ok(()) } else { Err(err(r.trim().lines().last().unwrap_or("ไม่สำเร็จ"))) };
         match action {
             "launch" => {
-                let id = package(id)?;
-                let mut b = vec![16, id.len().min(255) as u8];
-                b.extend_from_slice(&id.as_bytes()[..id.len().min(255)]);
-                self.send(b)
+                self.send(launch(package(id)?))
             }
             "stop" => adb::run(&self.serial, &format!("am force-stop {}", package(id)?), &[]).await.map(|_| ()),
             "uninstall" => done(adb::run(&self.serial, &format!("pm uninstall {}", package(id)?), &[]).await?),
@@ -1079,7 +1125,7 @@ mod notice_tests {
 }
 
 /// What the server says. The last complaint explains a connection that fails.
-async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>, denied: Arc<Notify>, shown: Arc<AtomicU32>) {
+async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>, denied: Arc<Notify>, shown: Arc<AtomicU32>, fixed: Arc<AtomicBool>) {
     let mut l = BufReader::new(s).lines();
     let mut told = false;
     while let Ok(Some(s)) = l.next_line().await {
@@ -1089,8 +1135,14 @@ async fn log(hub: Arc<Hub>, s: TcpStream, last: Arc<Mutex<String>>, denied: Arc<
             denied.notify_one();
         }
         if let Some(n) = display_of(&s) { shown.store(n, SeqCst) }
+        if keeps_settings(&s) { fixed.store(true, SeqCst) }
         if s.contains("ERROR") || s.contains("Exception") { *last.lock().unwrap() = s }
     }
+}
+
+/// The phone does not let its shell change settings (Xiaomi, without "USB debugging (Security settings)"): what was asked for never comes.
+fn keeps_settings(s: &str) -> bool {
+    s.contains("Could not change \"") || s.contains("Could not access settings")
 }
 
 /// `Starting app "…" [package] on display 229...`, as the server says it.
@@ -1099,8 +1151,14 @@ fn display_of(s: &str) -> Option<u32> {
     s.rsplit_once("on display ")?.1.trim_end_matches('.').trim().parse().ok()
 }
 
-/// The lines of `dumpsys activity activities` after a display's own: whether an app is on it.
-fn has_task(r: &str) -> bool { r.lines().nth(1).is_some_and(|l| l.trim_start().starts_with("* Task")) }
+/// `dumpsys activity activities`: whether an app is on this display. None if the display is not in it. What is between a display's
+/// own line and its first task differs: Android has nothing there, Xiaomi's HyperOS an empty line.
+fn has_task(r: &str, display: u32) -> Option<bool> {
+    let mine = format!("Display #{display} ");
+    let mut l = r.lines().skip_while(|l| !l.starts_with(&mine));
+    l.next()?;
+    Some(l.take_while(|l| !l.starts_with("Display #")).any(|l| l.trim_start().starts_with("* Task")))
+}
 
 /// Tells the window each second how the stream does. A phone that went out of Wi-Fi leaves its socket open for many
 /// minutes with a picture that stands still: one that also does not answer is gone.
@@ -1233,6 +1291,12 @@ fn meta(u: u64) -> u32 {
 }
 
 /// (system, name, package). A long name has its package on the next line.
+fn parse_icons(s: &str) -> serde_json::Map<String, Value> {
+    s.lines().filter_map(|l| l.trim_end().split_once(' '))
+        .filter(|(id, png)| package(id).is_ok() && png.starts_with("iVBOR") && png.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b)))
+        .map(|(id, png)| (id.to_owned(), png.into())).collect()
+}
+
 fn parse_apps(s: &str) -> Vec<(bool, String, String)> {
     let mut out = Vec::new();
     let mut l = s.lines().peekable();
@@ -1254,6 +1318,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn icons_of_apps() {
+        let m = parse_icons("WARNING: linker: something\na.b.c iVBORw0KGgo=\r\na.b.d iVBOR\" onerror=\nx;y iVBORw0K\nAborted\n");
+        assert_eq!(serde_json::Value::from(m), json!({ "a.b.c": "iVBORw0KGgo=" }));
+    }
+
+    #[test]
     fn messages_as_scrcpy_tests_them() {
         // values of app/tests/test_control_msg_serialize.c, with a finger
         let b = touch(0, &Contact { id: 3, x: 0.5, y: 2.0, down: true }, (1080, 1920));
@@ -1266,8 +1336,13 @@ mod tests {
     fn app_display_as_the_server_tells_it() {
         assert_eq!(display_of("[server] INFO: Starting app \"Settings\" [com.android.settings] on display 229..."), Some(229));
         assert_eq!(display_of("[server] INFO: Device: [Xiaomi]"), None);
-        assert!(has_task("Display #229 (activities from top to bottom):\n  * Task{ac63b41 #28673 type=standard"));
-        assert!(!has_task("Display #229 (activities from top to bottom):\nDisplay #0 (activities from top to bottom):"));
+        assert!(keeps_settings("[server] ERROR: Could not change \"stay_on_while_plugged_in\""));
+        assert!(!keeps_settings("[server] INFO: Device: [Xiaomi]"));
+        let r = "Display #0 (activities from top to bottom):\n  * Task{fe8934c #1 type=home\nDisplay #90 (activities from top to bottom):\n\n  * Task{20537fd #161 type=standard\nDisplay #9 (activities from top to bottom):\n\n";
+        assert_eq!(has_task(r, 0), Some(true));
+        assert_eq!(has_task(r, 90), Some(true), "HyperOS: an empty line first");
+        assert_eq!(has_task(r, 9), Some(false), "not another display's");
+        assert_eq!(has_task(r, 5), None);
         assert_eq!(app_display(fit_display(1200, 2608, 1920), 352), " new_display=880x1920/352 vd_system_decorations=false vd_destroy_content=true flex_display=true display_ime_policy=local");
         assert!(app_display(fit_display(0, 0, 1920), 0).starts_with(" new_display= "));
         assert!(app_display(Some((880, 1920)), 0).starts_with(" new_display=880x1920 "));

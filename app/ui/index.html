@@ -28,6 +28,7 @@
   <section id="help" hidden></section>
   </div>
   <footer>
+    <button id="openIos">iPhone / iPad</button>
     <button id="openPair">Android ไร้สาย</button>
     <button id="byAddress">ต่อด้วยที่อยู่ IP</button>
     <span class="grow"></span>
@@ -47,6 +48,7 @@
     <div id="shots" aria-live="polite"></div>
     <div id="ai" hidden role="status"><span>AI กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
     <p id="wait">กำลังรอภาพ</p>
+    <div id="move" hidden role="status"></div>
   </div>
   <section id="bt" hidden aria-live="polite"></section>
   <nav id="bar" aria-label="แถบควบคุม"></nav>
@@ -77,11 +79,19 @@
   <div id="panels">
   <div id="t-general" role="tabpanel" aria-labelledby="tab-general">
   <section>
-    <label class="row"><span>ภาษา · Language</span><select id="sLang"><option value="">อัตโนมัติ · Auto</option><option value="th">ไทย</option><option value="en">English</option></select></label>
-    <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
-    <label class="row"><span>ดูว่ามีเวอร์ชันใหม่บน GitHub เมื่อเปิดโปรแกรม</span><input type="checkbox" id="sUpdates"></label>
-    <label class="row" id="glassRow" hidden><span>หน้าต่างแบบกระจก มองเห็นพื้นหลังจางๆ</span><input type="checkbox" id="sGlass"></label>
-    <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
+    <div class="card">
+      <label class="row"><span>ภาษา · Language</span><select id="sLang"><option value="">อัตโนมัติ · Auto</option><option value="th">ไทย</option><option value="en">English</option></select></label>
+    </div>
+    <h4>การทำงาน</h4>
+    <div class="card">
+      <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
+      <label class="row"><span>ดูว่ามีเวอร์ชันใหม่บน GitHub เมื่อเปิดโปรแกรม</span><input type="checkbox" id="sUpdates"></label>
+    </div>
+    <h4>หน้าต่าง</h4>
+    <div class="card">
+      <label class="row" id="glassRow" hidden><span>หน้าต่างแบบกระจก มองเห็นพื้นหลังจางๆ</span><input type="checkbox" id="sGlass"></label>
+      <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
+    </div>
   </section>
   </div>
   <div id="t-connect" role="tabpanel" aria-labelledby="tab-connect">
@@ -119,7 +129,9 @@
   </div>
   <div id="t-control" role="tabpanel" aria-labelledby="tab-control">
   <section>
-    <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
+    <div class="card">
+      <label class="row"><span>ความเร็วเลื่อน</span><input type="range" id="sScroll" min="0.25" max="3" step="0.25"><output id="oScroll" for="sScroll"></output></label>
+    </div>
   </section>
   <section id="sDroid">
     <h3>Android</h3>
@@ -149,30 +161,46 @@
   <section id="sPower">
     <h3>หน้าจอและพลังงาน Android <small class="tech">Power Management</small></h3>
     <p id="powerSays"></p>
-    <label class="row"><span>ไม่ให้จอดับขณะเสียบชาร์จ <small class="tech">Stay Awake</small></span><input type="checkbox" id="pAwake"></label>
-    <label class="row"><span>ไม่ให้จอดับแม้ไม่ได้ชาร์จ <small class="tech">Keep Active</small></span><input type="checkbox" id="pActive"></label>
-    <label class="row"><span>ปิดหน้าจอมือถือเมื่อเริ่ม ยังเห็นภาพและควบคุมได้ <small class="tech">Turn Screen Off</small></span><input type="checkbox" id="pDark"></label>
-    <label class="row"><span>ไม่เปิดหน้าจอมือถือเมื่อเริ่ม <small class="tech">No Power On</small></span><input type="checkbox" id="pNoWake"></label>
-    <label class="row"><span>ให้มือถือหลับเมื่อปิดหน้าต่างสุดท้ายของเครื่อง <small class="tech">Power Off on Close</small></span><input type="checkbox" id="pSleep"></label>
-    <label class="row"><span>แสดงจุดที่แตะบนมือถือ สำหรับสอนหรือนำเสนอ <small class="tech">Show Touches</small></span><input type="checkbox" id="pTouches"></label>
-    <label class="row"><span>จอดับเองหลังไม่ได้ใช้ <small class="tech">Screen Off Timeout</small></span><select id="pTimeout"><option value="0">ตามมือถือ</option><option value="30">30 วินาที</option><option value="60">1 นาที</option><option value="300">5 นาที</option><option value="600">10 นาที</option><option value="1800">30 นาที</option></select></label>
+    <h4>ไม่ให้จอดับ</h4>
+    <div class="card">
+      <label class="row"><span>ไม่ให้จอดับขณะเสียบชาร์จ <small class="tech">Stay Awake</small></span><input type="checkbox" id="pAwake"></label>
+      <label class="row"><span>ไม่ให้จอดับแม้ไม่ได้ชาร์จ <small class="tech">Keep Active</small></span><input type="checkbox" id="pActive"></label>
+      <label class="row"><span>จอดับเองหลังไม่ได้ใช้ <small class="tech">Screen Off Timeout</small></span><select id="pTimeout"><option value="0">ตามมือถือ</option><option value="30">30 วินาที</option><option value="60">1 นาที</option><option value="300">5 นาที</option><option value="600">10 นาที</option><option value="1800">30 นาที</option></select></label>
+    </div>
+    <h4>หน้าจอมือถือ</h4>
+    <div class="card">
+      <label class="row"><span>ปิดหน้าจอมือถือเมื่อเริ่ม ยังเห็นภาพและควบคุมได้ <small class="tech">Turn Screen Off</small></span><input type="checkbox" id="pDark"></label>
+      <label class="row"><span>ไม่เปิดหน้าจอมือถือเมื่อเริ่ม <small class="tech">No Power On</small></span><input type="checkbox" id="pNoWake"></label>
+      <label class="row"><span>ให้มือถือหลับเมื่อปิดหน้าต่างสุดท้ายของเครื่อง <small class="tech">Power Off on Close</small></span><input type="checkbox" id="pSleep"></label>
+      <label class="row"><span>แสดงจุดที่แตะบนมือถือ สำหรับสอนหรือนำเสนอ <small class="tech">Show Touches</small></span><input type="checkbox" id="pTouches"></label>
+    </div>
     <h4>ขณะเล่นเกม <small class="tech">Gaming</small></h4>
-    <label class="row"><span>ไม่ให้จอดับขณะเล่นเกม <small class="tech">Keep Active</small></span><input type="checkbox" id="gActive"></label>
-    <label class="row"><span>ไม่ให้จอดับขณะชาร์จ แม้ปิดตัวเลือกด้านบนไว้ <small class="tech">Stay Awake</small></span><input type="checkbox" id="gAwake"></label>
-    <label class="row"><span>ปิดหน้าจอมือถือขณะเล่นเกม ยังควบคุมผ่าน Kajok ได้ <small class="tech">Screen Off</small></span><input type="checkbox" id="gDark"></label>
-    <label class="row"><span>เปิดหน้าจอกลับเมื่อออกจากโหมดเกม <small class="tech">Restore</small></span><input type="checkbox" id="gRestore"></label>
+    <div class="card">
+      <label class="row"><span>ไม่ให้จอดับขณะเล่นเกม <small class="tech">Keep Active</small></span><input type="checkbox" id="gActive"></label>
+      <label class="row"><span>ไม่ให้จอดับขณะชาร์จ แม้ปิดตัวเลือกด้านบนไว้ <small class="tech">Stay Awake</small></span><input type="checkbox" id="gAwake"></label>
+      <label class="row"><span>ปิดหน้าจอมือถือขณะเล่นเกม ยังควบคุมผ่าน Kajok ได้ <small class="tech">Screen Off</small></span><input type="checkbox" id="gDark"></label>
+      <label class="row"><span>เปิดหน้าจอกลับเมื่อออกจากโหมดเกม <small class="tech">Restore</small></span><input type="checkbox" id="gRestore"></label>
+    </div>
     <p class="note">มือถือกลับเป็นค่าเดิมเองเมื่อปิดหน้าต่างสุดท้ายของเครื่องนั้น แม้โปรแกรมปิดไม่ปกติ ไม่ข้ามหน้าล็อก: ถ้ามือถือล็อกอยู่ต้องปลดล็อกเองก่อน</p>
   </section>
   </div>
   <div id="t-files" role="tabpanel" aria-labelledby="tab-files">
   <section>
     <h3>ที่เก็บไฟล์</h3>
-    <div class="path"><span>ภาพที่จับ</span><code id="pShot"></code><button type="button" id="pShotPick">เปลี่ยน</button><button type="button" class="quiet" id="pShotBack" hidden>ใช้ที่เดิม</button></div>
-    <div class="path"><span>วิดีโอที่อัด</span><code id="pRec"></code><button type="button" id="pRecPick">เปลี่ยน</button><button type="button" class="quiet" id="pRecBack" hidden>ใช้ที่เดิม</button></div>
-    <label class="row"><span>โฟลเดอร์ในมือถือ Android ที่รับไฟล์ที่ลากมาวาง</span><input type="text" id="pDroid" placeholder="/sdcard/Download" spellcheck="false"></label>
+    <h4>ในคอมพิวเตอร์</h4>
+    <div class="card">
+      <div class="path"><span>ภาพที่จับ</span><code id="pShot"></code><button type="button" id="pShotPick">เปลี่ยน</button><button type="button" class="quiet" id="pShotBack" hidden>ใช้ที่เดิม</button></div>
+      <div class="path"><span>วิดีโอที่อัด</span><code id="pRec"></code><button type="button" id="pRecPick">เปลี่ยน</button><button type="button" class="quiet" id="pRecBack" hidden>ใช้ที่เดิม</button></div>
+    </div>
+    <h4>ในมือถือ Android</h4>
+    <div class="card">
+      <label class="row"><span>โฟลเดอร์ในมือถือ Android ที่รับไฟล์ที่ลากมาวาง</span><input type="text" id="pDroid" placeholder="/sdcard/Download" spellcheck="false"></label>
+    </div>
     <details id="fMoreAdb">
       <summary>ขั้นสูง</summary>
-    <div class="path"><span>โปรแกรม adb</span><code id="pAdb"></code><button type="button" id="pAdbPick">เลือก</button><button type="button" class="quiet" id="pAdbBack" hidden>หาเอง</button></div>
+    <div class="card">
+      <div class="path"><span>โปรแกรม adb</span><code id="pAdb"></code><button type="button" id="pAdbPick">เลือก</button><button type="button" class="quiet" id="pAdbBack" hidden>หาเอง</button></div>
+    </div>
     <p class="note">เปลี่ยน adb แล้ว ปิดและเปิด Kajok ใหม่จึงจะใช้ตัวใหม่</p>
     </details>
   </section>
@@ -181,7 +209,9 @@
   <section>
     <h3>ให้ AI ควบคุมมือถือ <small class="tech">MCP</small></h3>
     <p>Claude และ Codex จะดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือที่เปิดอยู่ใน Kajok ได้ ภาพหน้าจอจะถูกส่งให้ AI ที่คุณใช้</p>
-    <label class="row"><span>อนุญาตให้ AI ควบคุม</span><input type="checkbox" id="sAi"></label>
+    <div class="card">
+      <label class="row"><span>อนุญาตให้ AI ควบคุม</span><input type="checkbox" id="sAi"></label>
+    </div>
     <div class="acts"><button type="button" id="aiIn">ติดตั้ง</button><button type="button" id="aiOut">ถอนออก</button></div>
     <p id="aiSays" role="status"></p>
   </section>
@@ -202,36 +232,56 @@
   <h2>ภาพและหน้าต่าง</h2>
   <p id="vInfo"></p>
   <p id="vNone" hidden></p>
-  <div id="vQuality">
-    <label class="row"><span>คุณภาพ</span><select id="vProfile">
+  <section id="vQuality">
+    <h3>คุณภาพ</h3>
+    <div class="card">
+      <label class="row"><span class="same">คุณภาพ</span><select id="vProfile">
       <option value="" data-sub="1920 px · 16 Mbps">ค่าเดิม</option><option value="low" data-sub="720p · 60 FPS · 4 Mbps">หน่วงต่ำ</option><option value="balanced" data-sub="1080p · 60 FPS · 8 Mbps">สมดุล</option>
       <option value="high" data-sub="1440p · 60 FPS · 16 Mbps">คมชัด</option><option value="game" data-sub="1080p · 120 FPS · 16 Mbps">เกม</option><option value="custom">กำหนดเอง</option></select></label>
-    <div id="vCustom" class="three" hidden><label>ด้านสั้น (px)<input type="number" id="vSize" min="240" max="4320" step="8"></label><label>FPS<input type="number" id="vFps" min="5" max="240"></label><label>Mbps<input type="number" id="vMbps" min="0.5" max="100" step="0.5"></label></div>
+      <div id="vCustom" class="three" hidden><label>ด้านสั้น (px)<input type="number" id="vSize" min="240" max="4320" step="8"></label><label>FPS<input type="number" id="vFps" min="5" max="240"></label><label>Mbps<input type="number" id="vMbps" min="0.5" max="100" step="0.5"></label></div>
+      <label class="row"><span>ลดคุณภาพเองเมื่อเครือข่ายช้า</span><input type="checkbox" id="vAuto"></label>
+      <label class="row"><span>ใช้ H.265 ถ้ามือถือรองรับ (ทดลอง)</span><input type="checkbox" id="vHevc"></label>
+    </div>
     <p class="note">ภาพไม่เกินที่จอและตัวเข้ารหัสของมือถือทำได้</p>
-    <label class="row"><span>ใช้ H.265 ถ้ามือถือรองรับ (ทดลอง)</span><input type="checkbox" id="vHevc"></label>
-    <label class="row"><span>ลดคุณภาพเองเมื่อเครือข่ายช้า</span><input type="checkbox" id="vAuto"></label>
-  </div>
-  <label class="row" id="vSoundRow"><span>ส่งเสียงมือถือมาที่คอมพิวเตอร์</span><input type="checkbox" id="vSound"></label>
-  <label class="row" id="vVolumeRow"><span>ระดับเสียง</span><input type="range" id="vVolume" min="0" max="1" step="0.01"></label>
-  <label class="row" id="vDupRow"><span>ให้เสียงออกที่มือถือด้วย (Android 13 ขึ้นไป บางแอปไม่ส่งเสียงให้)</span><input type="checkbox" id="vDup"></label>
-  <label class="row" id="vClipRow"><span>ใช้คลิปบอร์ดร่วมกัน (มือถือจะเห็นทุกอย่างที่คัดลอก)</span><input type="checkbox" id="vClip"></label>
-  <label class="row" id="vLockRow"><span>แนวภาพเมื่อหมุนมือถือ</span><select id="vLock"><option value="0">หมุนตามมือถือ</option><option value="1">ล็อกแนวตอนเริ่ม</option><option value="2">ล็อกแนวตั้ง</option><option value="3">ล็อกแนวนอน (หมุนขวา)</option><option value="5">ล็อกแนวนอน (หมุนซ้าย)</option></select></label>
-  <h3>หน้าต่าง</h3>
-  <label class="row"><span>ขนาดภาพ</span><select id="vFit"><option value="">อัตโนมัติ</option><option value="fit">เต็มพื้นที่หน้าต่าง</option><option value="orig">ขนาดจริง</option></select></label>
-  <label class="row"><span>ซูม</span><input type="range" id="vZoom" min="1" max="4" step="0.05"><output id="vZoomOut"></output></label>
-  <label class="row"><span>ตำแหน่งแถบควบคุม</span><select id="vSide"><option value="right">ขวา</option><option value="left">ซ้าย</option><option value="top">บน</option><option value="bottom">ล่าง</option></select></label>
-  <label class="row"><span>อยู่บนสุดเสมอ</span><input type="checkbox" id="vPinned"></label>
-  <label class="row"><span>แสดงแถบควบคุม</span><input type="checkbox" id="vBar"></label>
-  <h3>กรอบเครื่อง <small id="fWho"></small></h3>
-  <label class="row"><span>แบบกรอบ</span><select id="fMode"></select></label>
-  <div id="fMore">
+  </section>
+  <section>
+    <h3>เสียง</h3>
+    <div class="card">
+      <label class="row" id="vSoundRow"><span>ส่งเสียงมือถือมาที่คอมพิวเตอร์</span><input type="checkbox" id="vSound"></label>
+      <label class="row" id="vVolumeRow"><span>ระดับเสียง</span><input type="range" id="vVolume" min="0" max="1" step="0.01"></label>
+      <label class="row" id="vDupRow"><span>ให้เสียงออกที่มือถือด้วย <small>Android 13 ขึ้นไป บางแอปไม่ส่งเสียงให้</small></span><input type="checkbox" id="vDup"></label>
+    </div>
+  </section>
+  <section>
+    <h3>การหมุนและคลิปบอร์ด</h3>
+    <div class="card">
+      <label class="row" id="vLockRow"><span>แนวภาพเมื่อหมุนมือถือ</span><select id="vLock"><option value="0">หมุนตามมือถือ</option><option value="1">ล็อกแนวตอนเริ่ม</option><option value="2">ล็อกแนวตั้ง</option><option value="3">ล็อกแนวนอน (หมุนขวา)</option><option value="5">ล็อกแนวนอน (หมุนซ้าย)</option></select></label>
+      <label class="row" id="vClipRow"><span>ใช้คลิปบอร์ดร่วมกัน <small>มือถือจะเห็นทุกอย่างที่คัดลอก</small></span><input type="checkbox" id="vClip"></label>
+    </div>
+  </section>
+  <section>
+    <h3>หน้าต่าง</h3>
+    <div class="card">
+      <label class="row"><span>ขนาดภาพ</span><select id="vFit"><option value="">อัตโนมัติ</option><option value="fit">เต็มพื้นที่หน้าต่าง</option><option value="orig">ขนาดจริง</option></select></label>
+      <label class="row"><span>ซูม</span><input type="range" id="vZoom" min="1" max="4" step="0.05"><output id="vZoomOut"></output></label>
+      <label class="row"><span>ตำแหน่งแถบควบคุม</span><select id="vSide"><option value="right">ขวา</option><option value="left">ซ้าย</option><option value="top">บน</option><option value="bottom">ล่าง</option></select></label>
+      <label class="row"><span>อยู่บนสุดเสมอ</span><input type="checkbox" id="vPinned"></label>
+      <label class="row"><span>แสดงแถบควบคุม</span><input type="checkbox" id="vBar"></label>
+    </div>
+    <div class="acts"><button type="button" id="vRefit">พอดีกับภาพ</button><button type="button" id="vMini">หน้าต่างลอย</button><button type="button" id="vTile">จัดเรียงทุกเครื่อง</button><button type="button" id="vDiag">ตรวจการเชื่อมต่อ</button></div>
+  </section>
+  <section>
+    <h3>กรอบเครื่อง <small id="fWho"></small></h3>
+    <div class="card">
+      <label class="row"><span>แบบกรอบ</span><select id="fMode"></select></label>
+  <div id="fMore" class="rows">
     <label class="row" id="fModelRow"><span>รุ่น</span><select id="fModel"></select></label>
     <label class="row" id="fFinishRow"><span>สี</span><select id="fFinish"></select></label>
     <label class="row" id="fBackRow"><span>พื้นหลัง</span><select id="fBack"></select></label>
     <label class="row"><span>เงา</span><input type="checkbox" id="fShadow"></label>
     <label class="row" id="fKeysRow"><span>คลิกปุ่มบนตัวเครื่องได้</span><input type="checkbox" id="fKeys"></label>
   </div>
-  <div id="fCustom" hidden>
+      <div id="fCustom" hidden>
     <p class="note">PNG ที่ช่องจอโปร่งใส หรือ SVG ใช้ได้เฉพาะภาพที่คุณมีสิทธิ์ใช้</p>
     <div class="acts"><label class="file">เลือกไฟล์กรอบ<input type="file" id="fFile" accept="image/png,image/svg+xml,.png,.svg"></label><span id="fName"></span></div>
     <canvas id="fPreview" width="240" height="240" aria-label="ตัวอย่างกรอบ"></canvas>
@@ -240,9 +290,32 @@
       <label>กว้าง<input type="number" id="fW" min="1"></label><label>สูง<input type="number" id="fH" min="1"></label></div>
     <div class="acts"><button type="button" id="fApply" class="main">ใช้กรอบนี้</button></div>
   </div>
-  <label class="row"><span>ภาพที่จับและวิดีโอ</span><select id="fExport"></select></label>
-  <div class="acts"><button type="button" id="vRefit">พอดีกับภาพ</button><button type="button" id="vMini">หน้าต่างลอย</button><button type="button" id="vTile">จัดเรียงทุกเครื่อง</button><button type="button" id="vDiag">ตรวจการเชื่อมต่อ</button></div>
+      <label class="row"><span>ภาพที่จับและวิดีโอ</span><select id="fExport"></select></label>
+    </div>
+  </section>
   <menu><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="ios"><form method="dialog">
+  <h2>เชื่อมต่อ iPhone / iPad</h2>
+  <div class="ways" role="radiogroup" aria-label="เชื่อมต่อ iPhone / iPad">
+    <label class="way"><input type="radio" name="iway" value="usb"><b>สาย USB</b><em>ค่าเริ่มต้น</em><span>แตะและจัดการแอปได้มากที่สุด</span></label>
+    <label class="way"><input type="radio" name="iway" value="lan"><b>AirPlay ผ่านเครือข่าย</b><span>อยู่ WiFi เดียวกัน ไม่ต้องใช้สาย</span></label>
+    <label class="way"><input type="radio" name="iway" value="p2p"><b>AirPlay แบบ Peer-to-Peer <small class="tech">AWDL</small></b><span>ต่อกับ Mac โดยตรง ไม่ต้องอยู่เครือข่ายเดียวกัน</span></label>
+    <label class="way"><input type="radio" name="iway" value="auto"><b>เลือกให้อัตโนมัติ</b><span>เปิดรับทั้งสองแบบถ้า Mac เครื่องนี้ทำได้ ไม่อย่างนั้นใช้เครือข่าย</span></label>
+  </div>
+  <div id="iUsb"><ol><li>เสียบสาย แล้วปลดล็อก iPhone</li><li>แตะ “เชื่อถือ” แล้วใส่รหัสผ่านเครื่อง</li><li>กด “เชื่อมต่อ” ที่หน้าแรก</li></ol></div>
+  <div id="iAir" hidden>
+    <p id="iState" role="status" aria-live="polite"></p><output id="iCode" hidden></output>
+    <p id="iHow" hidden>บน iPhone เปิดศูนย์ควบคุม แตะสะท้อนหน้าจอ แล้วเลือก <b id="iName">Kajok</b></p>
+    <p id="iWhyNot"></p>
+    <div class="acts"><button type="button" class="main" id="iGo">เริ่มรับ</button><button type="button" id="iFix" hidden>เปิดการตั้งค่า AirPlay ของ Mac</button><button type="button" id="iFind" hidden>เลือกไฟล์ uxplay</button></div>
+    <label class="row"><span>ถามรหัส PIN จากเครื่องที่ยังไม่เคยจับคู่</span><input type="checkbox" id="iPin"></label>
+    <p class="note">AirPlay ใช้ส่งภาพและเสียงเท่านั้น การแตะใช้ Bluetooth ตัวรับจะหยุดเองเมื่อปิดหน้านี้ หรือไม่มีใครต่อ 10 นาที</p>
+    <div id="iKnown" hidden><h3>เครื่องที่จับคู่ไว้</h3><div id="iPhones"></div></div>
+    <details><summary>ตรวจความพร้อม</summary><div id="iRows"></div><p class="note">Kajok อ่านสิทธิ์เครือข่ายภายในของ macOS ไม่ได้ ถ้า iPhone ไม่เห็น Kajok ให้ดูที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → เครือข่ายภายใน</p><div class="acts"><button type="button" id="iAgain">ตรวจใหม่</button></div></details>
+  </div>
+  <menu><button class="quiet" value="cancel">ปิด</button></menu>
 </form></dialog>
 
 <dialog id="pair"><form method="dialog">
@@ -260,6 +333,13 @@
 
 <dialog id="diag"><form method="dialog">
   <h2>ตรวจการเชื่อมต่อ</h2>
+  <div id="dWays" hidden>
+    <h3>ทางเชื่อมต่อของเครื่องนี้</h3>
+    <div id="dRows"></div>
+    <label class="row"><span>สลับให้เองเมื่อทางที่ใช้อยู่หลุด</span><input type="checkbox" id="dAuto"></label>
+    <label class="row"><span>ทางที่อยากใช้ก่อน</span><select id="dPrefer"><option value="">ไม่กำหนด</option><option value="usb">USB</option><option value="wifi">WiFi</option></select></label>
+    <h3>ผลการตรวจ</h3>
+  </div>
   <div id="diagRows"></div>
   <menu><button type="button" class="quiet" id="diagAgain">ตรวจใหม่</button><button class="main" value="ok">เสร็จ</button></menu>
 </form></dialog>

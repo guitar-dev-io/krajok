@@ -19,10 +19,12 @@ export class Sound {
   }
 
   open() {
-    this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
-    this.ctx.resume().catch(() => {});
-    this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination);
-    this.mix = this.ctx.createGain(); this.mix.connect(this.gain); // before the volume: a recording has the sound as it came
+    if (!this.ctx) {
+      this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+      this.ctx.resume().catch(() => {});
+      this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination);
+      this.mix = this.ctx.createGain(); this.mix.connect(this.gain); // before the volume: a recording has the sound as it came
+    }
     this.set(this.volume, this.muted);
     const dec = this.dec = new AudioDecoder({
       output: d => { if (this.dec === dec) this.play(d); d.close(); },
@@ -82,6 +84,13 @@ export class Sound {
     return this.tap.stream.getAudioTracks()[0] ?? null;
   }
   untrack() { if (this.tap) { this.mix.disconnect(this.tap); this.tap = null; } }
+
+  /** The same phone's sound comes another way from here on, with a clock of its own; a recording keeps its track. */
+  again() {
+    const { dec } = this;
+    this.dec = null; this.next = this.line = this.base = this.time = this.ts = undefined;
+    try { dec?.close(); } catch { /* already closed */ }
+  }
 
   close() {
     const { dec, ctx } = this;

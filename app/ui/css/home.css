@@ -31,7 +31,7 @@ header p { margin: 8px 0 0; color: var(--soft) }
 .dev small { color: var(--soft); font-size: 13px; line-height: 1.5; display: block; overflow-wrap: anywhere }
 .dev .go { margin-top: 12px; min-width: 116px }
 .dev label { color: var(--soft); font-size: 13px; display: flex; gap: 6px; align-items: center; margin-top: 8px }
-.dev .forget { padding: 2px 6px; font-size: 13px; margin-top: 6px }
+.dev .forget, .dev .via { padding: 2px 6px; font-size: 13px; margin-top: 6px }
 .dev .chips { justify-content: center; margin: 8px 0 0 } /* App Mode: apps that open in windows of their own */
 
 .empty { border: 1px dashed var(--line); border-radius: 10px; padding: 26px 24px }

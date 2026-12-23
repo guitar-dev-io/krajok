@@ -14,7 +14,7 @@
 .bar-top #bar hr, .bar-bottom #bar hr { width: 0; height: 26px; border-top: 0; border-left: 1px solid var(--line); margin: 0 5px }
 .bar-top #fps, .bar-bottom #fps { margin: 0; padding: 0 6px }
 .bar-top #fps b, .bar-bottom #fps b { display: inline; margin-right: 3px }
-.bar-top #bar #b-mode, .bar-bottom #bar #b-mode { margin: 0 }
+.bar-top #bar #b-mode, .bar-bottom #bar #b-mode, .bar-top #bar #b-way, .bar-bottom #bar #b-way { margin: 0 }
 .bar-top #bt, .bar-bottom #bt { position: absolute; right: 0; top: 0; bottom: 0; z-index: 4; border-left: 1px solid var(--line) } /* over the picture */
 .bar-top #bt { top: var(--barh, 54px) }
 .bar-bottom #bt { bottom: var(--barh, 54px) }

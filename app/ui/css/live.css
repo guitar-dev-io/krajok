@@ -56,6 +56,15 @@
 }
 #ai button { padding: 3px 12px; color: var(--ink) }
 
+/* the picture goes from one way to another: what is done now, or what to choose */
+#move {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; align-items: center;
+  max-width: calc(100% - 24px); background: var(--thick, var(--pane)); color: var(--ink); border: 1px solid var(--line); border-radius: 11px; padding: 10px 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, .4);
+}
+#move p { margin: 0; text-align: center }
+#move p:has(~ button) { flex: 1 0 100% }
+#move .scan { width: 13px; height: 22px; border-width: 1.5px; border-radius: 4px }
+
 /* a file held over the window */
 .dropping #stageBox::after {
   content: attr(data-drop); position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 5;

@@ -3,6 +3,10 @@ Speaks the smart socket protocol and scrcpy 5.2's sockets: H.264 in its packets,
 import json, re, socket, struct, subprocess, sys, threading, time
 log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; displays = {}; settings = {'stay': '0', 'timeout': '60000', 'touches': '0'}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True, touch=True, lit=True)
 phones = {'SER1': 'SER1'}
+ids = {}  # an android_id of its own, by adb's serial
+told = {}  # what the phone says is its serial, where that is not so
+black = set(); locked = set()  # by adb's serial: no picture comes that way; it has not allowed this computer
+leads = {}  # an address -> the phone that answers there
 notes = []  # (pkg, title, text) in the shade  # serial that adb uses -> the phone's own
 raw = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=864x1920:r=60:d=8 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
 land = subprocess.run('ffmpeg -v error -f lavfi -i testsrc2=s=1920x864:r=60:d=4 -c:v libx264 -preset ultrafast -tune zerolatency -g 9999 -sc_threshold 0 -pix_fmt yuv420p -f h264 -', shell=True, capture_output=True).stdout
@@ -44,13 +48,14 @@ def ok(s, d=None): s.sendall(b'OKAY' + (b'' if d is None else b'%04x' % len(d) +
 def fail(s, m): s.sendall(b'FAIL%04x' % len(m) + m); s.close()
 def video(s, srv):
     srv['video'] = s; s.sendall(b'\0'); srv['ready'].wait(10); s.sendall(b'Test'.ljust(64, b'\0') + b'h264')
+    while srv['own'] and 'display' not in srv: time.sleep(.05)  # as a real Android: nothing on the display, no picture
     while True:
         cfg, fr = (L if srv['land'] else P); w, h = (1920, 864) if srv['land'] else (864, 1920); srv['reset'] = False
         s.sendall(struct.pack('>III', 0x80000000, w, h) + struct.pack('>QI', 1 << 62, len(cfg)) + cfg)
         for i, (k, d) in enumerate(fr):
             if srv['reset']: break
             if srv.get('drop'): return s.close()
-            while stuck.is_set(): time.sleep(.1)
+            while stuck.is_set() or srv['me'] in black: time.sleep(.1)
             s.sendall(struct.pack('>QI', (1 << 61 if k else 0) | t0(srv), len(d)) + d); time.sleep(1 / 62)
 def inject(srv):
     if may['inject'] or time.time() - srv.get('told', 0) < 3: return
@@ -98,9 +103,11 @@ def shell(s, c, me):
         if stuck.is_set(): time.sleep(30)
         return s.close()
     note('exec', c)
-    if 'getprop ro.product' in c: s.sendall(('Xiaomi จำลอง\n25128PNA1G\n16\nXiaomi\n' + (phones.get(me, '') + '\n' if 'ro.serialno' in c else '')).encode())
-    elif 'getprop ro.build' in c: s.sendall(b'16\n36\nPhysical size: 1080x2400\nPhysical density: 440\nuhid\n')
-    elif 'ro.serialno' in c: s.sendall(phones.get(me, '').encode() + b'\n')
+    if 'getprop ro.product' in c: s.sendall(('Xiaomi จำลอง\n25128PNA1G\n16\nXiaomi\n' + (told.get(me, phones.get(me, '')) + '\n' if 'ro.serialno' in c else '')).encode())
+    elif 'getprop ro.build' in c: s.sendall(f'16\n36\nPhysical size: 1080x2400\nPhysical density: 440\nuhid\nme={told.get(me, phones.get(me, ""))}/{ids.get(me, "id-" + phones.get(me, ""))}\n'.encode())
+    elif 'ro.serialno' in c: s.sendall(told.get(me, phones.get(me, '')).encode() + b'\n')
+    elif 'app_process / Icons' in c: note('icons'); s.sendall(b'jp.naver.line.android iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\n' if files.pop('/data/local/tmp/krajok-icons.dex', None) else b'Aborted\n')
+    elif 'list_apps' in c and not files.get(re.search(r'CLASSPATH=(\S+)', c)[1]): s.sendall(b'Aborted\n')  # as Android says when the file is not there
     elif 'list_apps' in c: s.sendall(b'[server] INFO: List of apps:\n * Settings                       com.android.settings\n - LINE                           jp.naver.line.android\n')
     elif c.startswith('ps '): s.sendall(b'NAME\njp.naver.line.android\n')
     elif 'package install' in c: n = int(re.search(r'-S (\d+)', c)[1]); note('apk', len(full(s, n))); s.sendall(b'Success\n')
@@ -111,22 +118,21 @@ def shell(s, c, me):
         s.sendall(('Current Notification Manager state:\n  Notification List:\n' + ''.join(f'    NotificationRecord(0x{i:x}: pkg={p} user=UserHandle{{0}} id={i} tag=null importance=4 key=0|{p}|{i}|null|10{i:03}: Notification(channel=c flags=0x10))\n      flags=0x10\n      extras={{\n        android.title=String ({t})\n        android.text=String ({x})\n      }}\n' for i, (p, t, x) in enumerate(notes)) + '  Snoozed notifications:\n').encode())
     elif c.startswith('dumpsys input'): time.sleep(.05); s.sendall(''.join(l for l in dumpsys().splitlines(True) if 'grep' not in c or 'Viewport INTERNAL:' in l).encode())
     elif 'getevent' in c: s.sendall(getevent().encode())
-    elif c.startswith('dumpsys activity activities | grep -A1'):
-        n = int(re.search(r'Display #(\d+)', c)[1]); d = displays.get(n)
-        if d: s.sendall(f'Display #{n} (activities from top to bottom):\n'.encode() + (b'Display #0 (activities from top to bottom):\n' if d['empty'] else b'  * Task{1 #2 type=standard}\n'))
+    elif c.startswith('dumpsys activity activities | grep -E'):  # as HyperOS has it: an empty line before the tasks of such a display
+        s.sendall(b'Display #0 (activities from top to bottom):\n  * Task{1 #1 type=home}\n' + b''.join(f'Display #{n} (activities from top to bottom):\n\n'.encode() + (b'' if d['empty'] else b'  * Task{1 #2 type=standard}\n') for n, d in displays.items()))
     elif c.startswith('settings get global stay_on_while_plugged_in'): s.sendall(f"{settings['stay']}\n{settings['timeout']}\n{settings['touches']}\n".encode())
     elif 'wlan0' in c: s.sendall(b'3: wlan0\n    inet 192.168.1.77/24 brd x\n')
     elif 'scid=' in c:
-        assert 'Server 5.2 ' in c and 'jar' in files; time.sleep(.5)
+        assert 'Server 5.2 ' in c and files.pop(re.search(r'CLASSPATH=(\S+)', c)[1], None); time.sleep(.5)  # it removes its own file as it starts
         if 'video_codec=h265' in c: s.sendall(b'[server] ERROR: Could not create default video encoder for h265\n'); return s.close()
         scid = re.search('scid=([0-9a-f]{8})', c)[1]
-        note('server', scid, 'new_display=' in c, 'vd_system_decorations=false' in c, 'audio=true' in c)  # App Mode: a display of its own
+        note('via', scid, me); note('server', scid, 'new_display=' in c, 'vd_system_decorations=false' in c, 'audio=true' in c)  # App Mode: a display of its own
         opt = dict(re.findall(r' (stay_awake|keep_active|power_on|screen_off_timeout|show_touches|audio_source|audio_dup|capture_orientation)=(\S+)', c))  # the last of each counts, as in the server
         note('power', scid, opt)
         undo = {}  # as scrcpy's CleanUp: what it changed, put back when it ends; nothing if it was so already
         for k, v in (('stay', '7' if opt.get('stay_awake') == 'true' else None), ('timeout', opt.get('screen_off_timeout')), ('touches', '1' if opt.get('show_touches') == 'true' else None)):
             if v is not None and settings[k] != v: undo[k] = settings[k]; settings[k] = v
-        srv = servers['scrcpy_' + scid] = dict(id=scid, own='new_display=' in c, n=0, ready=threading.Event(), reset=False, land=False, uhid={}, out=s, audio='audio=true' in c, noaudio=False, t0=time.time()); servers['last'] = srv
+        srv = servers['scrcpy_' + scid] = dict(id=scid, me=me, own='new_display=' in c, n=0, ready=threading.Event(), reset=False, land=False, uhid={}, out=s, audio='audio=true' in c, noaudio=False, t0=time.time()); servers['last'] = srv
         s.sendall(b'[server] INFO: Device: [Xiaomi]\n')
         while s.recv(1): pass
         settings.update(undo); note('ended', scid, srv.get('dark', False))
@@ -137,7 +143,7 @@ def serve(s):
     try:
         while True:
             q = full(s, int(full(s, 4), 16)).decode()
-            if q == 'host:devices-l': return ok(s, ''.join(f'{p} {state[0] if p == "SER1" else "device"} product:x model:y\n' for p in phones).encode()) or s.close()
+            if q == 'host:devices-l': return ok(s, ''.join(f'{p} {"unauthorized" if p in locked else state[0] if p == "SER1" else "device"} product:x model:y\n' for p in phones).encode()) or s.close()
             if q == 'host:version': return ok(s, b'0029')
             if q == 'host:mdns:check': return ok(s, b'mdns daemon version [Openscreen discovery 0.0.0]')
             if q == 'host:mdns:services': return ok(s, ''.join('\t'.join(n) + '\n' for n in near).encode())
@@ -148,7 +154,7 @@ def serve(s):
             if q.startswith('host:connect:'):
                 a = q[13:]; note('connect', a)
                 if a.startswith('127.0.0.8'): return ok(s, f'failed to connect to {a}'.encode())
-                phones[a] = 'SER2'; return ok(s, f'connected to {a}'.encode())
+                phones[a] = leads.get(a, 'SER2'); return ok(s, f'connected to {a}'.encode())
             if q.startswith('host:disconnect:'): note('disconnect', q[16:]); phones.pop(q[16:], None); return ok(s, b'')
             if q.startswith('test:scan:'): n, c = q[10:].split('|'); code[0] = c; near.append((n, '_adb-tls-pairing._tcp.', '127.0.0.9:40001')); return ok(s, b'')
             if q.startswith('test:phone:'): a, b = q[11:].split('|'); phones[a] = b; return ok(s, b'')
@@ -158,6 +164,16 @@ def serve(s):
             if q.startswith('test:clip:'): d = q[10:].encode(); servers['last']['ctl'].sendall(struct.pack('>BI', 0, len(d)) + d); return ok(s, b'')
             if q == 'test:appgone': servers['last']['empty'] = True; return ok(s, b'')
             if q == 'test:drop': servers['last']['drop'] = True; return ok(s, b'')
+            if q.startswith('test:out:'):  # a cable out, or the Wi-Fi gone: that way ends with all that went over it
+                a = q[9:]; phones.pop(a, None)
+                for v in servers.values():
+                    if v['me'] == a: v['drop'] = True
+                return ok(s, b'')
+            if q.startswith('test:id:'): a, b = q[8:].split('|'); ids[a] = b; return ok(s, b'')
+            if q.startswith('test:told:'): a, b = q[10:].split('|'); told[a] = b; return ok(s, b'')
+            if q.startswith('test:black:'): a, b = q[11:].split('|'); (black.add if b == '1' else black.discard)(a); return ok(s, b'')
+            if q.startswith('test:locked:'): a, b = q[12:].split('|'); (locked.add if b == '1' else locked.discard)(a); return ok(s, b'')
+            if q.startswith('test:mdns:'): n, a, b = q[10:].split('|'); near[:] = [(n, '_adb-tls-connect._tcp', a)] if a else []; leads[a] = b; return ok(s, b'')
             if q == 'test:freeze': stuck.set(); return ok(s, b'')
             if q == 'test:thaw': stuck.clear(); return ok(s, b'')
             if q == 'host:kill': note('kill'); return ok(s, b'')
@@ -176,7 +192,7 @@ def serve(s):
                     i, n = struct.unpack('<4sI', full(s, 8))
                     if i == b'DONE': break
                     b += full(s, n)
-                files['jar'] = b; note('push', path, len(b)); s.sendall(b'OKAY\0\0\0\0'); return s.close()
+                files[re.sub(r',\d+$', '', path)] = b; note('push', path, len(b)); s.sendall(b'OKAY\0\0\0\0'); return s.close()
             if q.startswith('localabstract:'):
                 srv = servers.get(q[14:])
                 if not srv: return fail(s, b'closed')

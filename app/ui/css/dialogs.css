@@ -72,7 +72,7 @@ dialog form > menu { position: sticky; bottom: -22px; margin: 20px -24px -22px; 
   #tabs { flex-direction: row; padding: 2px 14px 8px; border-bottom: 1px solid var(--line); scrollbar-width: none }
   #panels { padding: 12px 18px 16px }
 }
-#settings h4 { margin: 12px 0 2px; font-size: 14px }
+#settings h4 { margin: 18px 0 6px; font-size: 14px }
 #settings .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px }
 #settings dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 8px 0 0; font-size: 14px }
 dt { color: var(--soft) }
@@ -83,8 +83,23 @@ dd { margin: 0; overflow-wrap: anywhere }
 #sVer button.link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; box-shadow: none }
 #sVer button.link.new { color: var(--act); font-weight: 600 }
 .path { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; padding: 5px 0 }
+.path:has(> [hidden]) { grid-template-columns: 1fr auto }
 .path code { grid-column: 1 / -1; grid-row: 2; font: 12.5px ui-monospace, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere }
 .path button { padding: 4px 12px; font-size: 14px }
+
+/* what belongs together is one card, a line between its rows */
+.card { margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--btn, var(--ground)) }
+h4 + .card { margin-top: 0 }
+.card > *, .card .rows > * { padding: 9px 14px }
+.card > .rows { padding: 0 }
+.card .row:has(select.under) { padding-bottom: 12px }
+.card .pick { margin-bottom: 0 }
+.card > :not([hidden]) ~ *, .card .rows > :not([hidden]) ~ * { border-top: 1px solid var(--line) }
+.card .row input[type=checkbox] { grid-column: -2; justify-self: end }
+.card input[type=checkbox] { appearance: none; position: relative; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: color-mix(in srgb, var(--soft) 45%, transparent); cursor: pointer; transition: background .12s }
+.card input[type=checkbox]::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .12s }
+.card input[type=checkbox]:checked { background: var(--act) }
+.card input[type=checkbox]:checked::after { transform: translateX(14px); background: var(--on) }
 
 /* the phone's apps */
 #apps { width: min(600px, 94vw) }
@@ -99,6 +114,10 @@ dd { margin: 0; overflow-wrap: anywhere }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 }
 .chip { padding: 3px 10px; border-radius: 999px; font-size: 13px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .app button { padding: 3px 11px; font-size: 14px }
+.app .ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-right: 6px; border-radius: 9px; font-style: normal; font-weight: 600 }
+.app i.ico { background: var(--btn, var(--pane)); color: var(--soft) } /* no picture, or not yet: its first letter */
+#appRows .does { display: flex; flex-wrap: wrap; gap: 6px }
+#appRows b, #appRows small { white-space: normal; overflow-wrap: anywhere } /* whole: two apps may differ only in their id */
 
 /* a picture taken, large */
 #picture { width: max-content; max-width: 94vw; padding: 16px 18px }
@@ -107,13 +126,32 @@ dd { margin: 0; overflow-wrap: anywhere }
 #picture menu { flex-wrap: wrap; margin-top: 12px }
 
 /* the view, Wi-Fi pairing, and what is wrong with a connection */
-#vInfo { font-variant-numeric: tabular-nums }
+#vInfo { font-variant-numeric: tabular-nums; font-size: 14px }
+#view section { margin-top: 18px }
+#view section:not(:has(> .card > :not([hidden]))) { display: none } /* nothing in it for this phone */
+#view h3 { margin: 0 0 6px }
+#view .card { margin: 0 }
+#view .row span small { display: block; color: var(--soft); font-size: 13px; line-height: 1.4 }
+#view .row .same { display: none } /* the section has the same name */
+#view .card .pick { margin: 6px 0 0 }
+#view .row:has(> .same) .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); margin: 0 }
+#view .row:has(> .same) .pick button { padding: 6px 10px; min-width: 0; text-align: left; white-space: normal }
 #qr { min-height: 40px }
 #apkCode:not(:empty) { margin-top: 10px } /* where to get Kajok Companion */
 #qr canvas, #apkCode canvas { display: block; width: 210px; height: 210px; border-radius: 8px; image-rendering: pixelated }
 #diagRows { border-block: 1px solid var(--line) }
 #diagRows small { white-space: normal }
 #diagRows i { font-style: normal; font-size: 13px; border-radius: 5px; padding: 2px 9px }
+
+/* AirPlay alone: what the receiver does, and the PIN to enter on the phone */
+#iState { font-weight: 600; color: var(--ink); font-size: 16px; margin-top: 12px }
+#iState.warn { color: var(--rec) }
+#iCode { display: block; font-size: 44px; font-weight: 600; letter-spacing: .22em; line-height: 1.3; color: var(--act); font-variant-numeric: tabular-nums; user-select: all }
+#iRows, #iPhones, #dRows { border-top: 1px solid var(--line) }
+#iRows small { white-space: normal }
+#iRows i { font-style: normal; font-size: 13px; border-radius: 5px; padding: 2px 9px }
+#ios details { margin-top: 12px }
+#ios summary { cursor: pointer; color: var(--soft); font-weight: 600 }
 
 /* the device frame's dialog */
 #fPreview { display: block; margin: 8px auto; max-width: 100%; background: repeating-conic-gradient(#8882 0 25%, #0000 0 50%) 0 0 / 16px 16px; border-radius: 8px }
@@ -123,8 +161,20 @@ label.file input { display: none }
 #fWho { font-weight: 400; color: var(--soft) }
 
 @media (max-width: 560px) {
+  /* the buttons of an app on a line of their own, under its name */
+  #appRows .app { flex-wrap: wrap; padding-block: 9px }
+  #appRows span, #appRows .does { flex: 1 0 100% }
+  #appRows .star { width: 32px }
+  #appRows .ico + span { flex: 1 0 calc(100% - 48px); max-width: calc(100% - 48px) }
+  #appRows .does { gap: 2px }
+  #appRows .does button { padding-inline: 8px }
+  #appRows .ico ~ .does { flex-basis: calc(100% - 48px); margin-left: 48px }
+  #appRows .star + .ico + span { flex-basis: calc(100% - 86px); max-width: calc(100% - 86px) }
+  #appRows .star ~ .does { flex-basis: calc(100% - 86px); margin-left: 86px }
   .row { grid-template-columns: 1fr auto }
   .row input { grid-column: 1 / -1 }
   .row input[type=checkbox] { grid-column: auto }
   .row input:not([type=checkbox]) { width: 100% }
+  .row output { grid-area: 1 / 2 }
+  .row select:not(.under) { grid-column: 1 / -1; width: 100%; max-width: none }
 }

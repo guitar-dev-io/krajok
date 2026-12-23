@@ -117,7 +117,7 @@ export class Screen {
   repaint() { this.dirty = true; this.soon(); }
 
   paint() {
-    if (this.next) { this.last?.close(); this.last = this.next; this.next = null; this.shown++; } else if (!this.dirty) return;
+    if (this.next) { this.last?.close(); this.last = this.next; this.next = null; this.shown++; const t = performance.now(); this.gap = Math.max(this.gap || 0, t - (this.at || t)); this.at = t; } else if (!this.dirty) return;
     this.dirty = false;
     const f = this.last;
     if (!f) return;

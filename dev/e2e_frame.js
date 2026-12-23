@@ -100,7 +100,7 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
     await w.click('#sAll'); await w.click('#tab-connect'); assert(await w.isVisible('#sIos')); await w.click('#settings menu .main');
     ok('settings: only what is for an Android, the rest on request; always-on-top only in the window\'s settings');
     await w.click('#b-out'); await w.waitForSelector('body.home'); await wait(300);
-    assert.deepEqual(await w.$$eval('footer button', b => b.map(x => x.id)), ['openPair', 'byAddress', 'openSettings', 'openDiag', 'newWindow']);
+    assert.deepEqual(await w.$$eval('footer button', b => b.map(x => x.id)), ['openIos', 'openPair', 'byAddress', 'openSettings', 'openDiag', 'newWindow']);
     await w.screenshot({ path: tmp + '/4.png' }); ok('the home page: connecting first');
 
     // the cable comes out of a phone that is on Wi-Fi too: it goes on there, in the same window, and keeps recording
@@ -116,14 +116,14 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
     await tell('test:gone:SER1'); await tell('test:drop');
     await w.waitForFunction(() => krajok.live?.udid === 'adb:192.168.1.77:5555' && krajok.screen.first, null, { timeout: 20000 });
     assert(!await w.evaluate(() => window.wentHome), 'stays in the window');
-    assert((await w.textContent('#toast')).includes('สลับไปใช้ WiFi'), await w.textContent('#toast'));
+    await w.waitForFunction(() => document.getElementById('toast').textContent.includes('สลับไปใช้ WiFi'), null, { timeout: 5000 }); // said once the picture is there
     await wait(1500); assert.equal(await w.getAttribute('#b-rec', 'aria-pressed'), 'true', 'still recording');
     n = log().length; [x, y] = await tapX(.5, .5); assert(Math.abs(x - 432) < 4 && Math.abs(y - 960) < 6, 'taps on Wi-Fi');
     await w.click('#b-rec'); await wait(1500);
     const clips = [tmp, os.homedir()].map(h => path.join(h, 'Movies/Krajok')).flatMap(d => { try { return fs.readdirSync(d).map(f => path.join(d, f)); } catch { return []; } })
       .filter(f => path.basename(f).startsWith('Xiaomi จำลอง') && fs.statSync(f).mtimeMs >= t1);
-    made.push(...clips); assert.equal(clips.length, 2, clips.join()); assert(clips.every(f => fs.statSync(f).size > 10000));
-    ok('cable out: on to Wi-Fi in the same window, taps there, the recording goes on in a second file');
+    made.push(...clips); assert.equal(clips.length, 1, clips.join()); assert(clips.every(f => fs.statSync(f).size > 10000));
+    ok('cable out: on to Wi-Fi in the same window, taps there, the recording goes on in the same file');
 
     assert.deepEqual(errs, []); ok('no errors in the window');
   } catch (e) { console.log('FAIL', e); await w.screenshot({ path: tmp + '/fail.png' }).catch(() => {}); process.exitCode = 1; }

@@ -96,7 +96,8 @@ function createWindow(given = launch) {
 
 // ---- where a phone's window was, for each phone and each way that it is held ----
 
-const place = v => v.phone + (v.shape ? '|' + v.shape : '');
+// `place` is the phone itself, by whichever way it is connected; `phone` the way it is open now
+const place = (v, id = v.place) => id + (v.shape ? '|' + v.shape : '');
 const put = (v, b) => { v.byUs = Date.now(); v.ours = b; v.win.setBounds(b); };
 /** The window is as the program just made it: a change right after that, to another size, is the person's. */
 const ours = v => { const b = v.win.getBounds(), o = v.ours; return Date.now() - v.byUs < 500 && !!o && ['x', 'y', 'width', 'height'].every(k => o[k] === undefined || Math.abs(b[k] - o[k]) <= 2); };
@@ -114,7 +115,7 @@ function remember(v) {
 }
 /** The remembered place, unless its display is gone. */
 function placed(v) {
-  const b = settings.places?.[place(v)];
+  const b = settings.places?.[place(v)] ?? settings.places?.[place(v, v.phone)]; // the second: as it was kept before
   if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
   const a = screen.getDisplayMatching(b).workArea;
   const seen = Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) > 80 && b.y >= a.y - 20 && b.y < a.y + a.height - 60;
@@ -124,7 +125,7 @@ const tell = (name, data, but) => { for (const v of views) if (v !== but) v.win.
 // A window that lent the computer's mouse to its phone takes it back.
 const free = v => { if (v.mouse) { v.mouse = false; v.win.webContents.send('capture-lost'); } };
 /** Every window greys out the phones that another one has. */
-const phones = () => { for (const v of views) v.win.webContents.send('phones', [...views].filter(o => o !== v && o.phone).map(o => o.phone)); };
+const phones = () => { for (const v of views) { const l = [...views].filter(o => o !== v && o.phone); v.win.webContents.send('phones', l.map(o => o.phone), l.map(o => o.place)); } };
 
 // The phone gets the keyboard, so the menu keeps only what an app cannot do without.
 const langNow = () => settings.lang || (app.getPreferredSystemLanguages().some(l => /^th(-|$)/i.test(l)) ? 'th' : 'en');
@@ -166,7 +167,7 @@ const hv = (name, f) => ipcMain.handle(name, (e, ...a) => { const v = [...views]
 hv('endpoint', v => v.endpoint);
 hv('number', v => v.n);
 h('new-window', () => { createWindow(); });
-hv('phone', (v, id, name) => { clearTimeout(v.t); v.shape = ''; v.phone = id || null; v.name = name; v.win.setTitle(name ? name + ' · Kajok' : 'Kajok'); phones(); });
+hv('phone', (v, id, name, key) => { clearTimeout(v.t); if (!(v.live && id && v.place === (key || id))) v.shape = ''; v.phone = id || null; v.place = key || id || null; v.name = name; v.win.setTitle(name ? name + ' · Kajok' : 'Kajok'); phones(); });
 const showPhone = id => { const v = [...views].find(o => o.phone === id); if (!v) return false; if (v.win.isMinimized()) v.win.restore(); v.win.focus(); return true; };
 h('show-phone', showPhone);
 // App Mode: one app of an Android phone in a window of its own, on a display of its own; the same app again comes to the front
@@ -207,6 +208,7 @@ hv('launch', v => v.launch);
 /** What was chosen in the settings goes before what the command line said about the same thing. */
 const chosen = (k, { mouse, keyboard, pointer }) => ({ ...(k === 'input' ? { pointer } : { mouse, keyboard }), bad: [] });
 h('settings', () => settings);
+h('air-dir', () => path.join(app.getPath('userData'), 'airplay'));
 h('dirs', () => ({ shot: settings.shotDir || plainDir('pictures'), rec: settings.recDir || plainDir('videos'), shotOwn: !!settings.shotDir, recOwn: !!settings.recDir }));
 hv('pick-dir', async (v, title, at) => {
   const r = await dialog.showOpenDialog(v.win, { title, defaultPath: at, properties: ['openDirectory', 'createDirectory'] });
@@ -239,6 +241,7 @@ hv('pick', async (v, title, ext) => {
   return r.canceled ? null : r.filePaths[0];
 });
 const links = {
+  airplay: 'x-apple.systempreferences:com.apple.AirDrop-Handoff-Settings.extension',
   apk: 'https://github.com/guitar-dev-io/krajok/releases/latest',
   itunes: 'https://apps.microsoft.com/detail/9np83lwlpz9k',
   uxplay: 'https://github.com/FDH2/UxPlay#building-uxplay-on-macos',
@@ -256,7 +259,7 @@ hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the pict
   if (v.mini) return w && h && small(v, w, h);
   if (win.isFullScreen() || win.isMaximized()) return;
   if (v.shape) {
-    if (anew && settings.places?.[place(v)]) { delete settings.places[place(v)]; save(); }
+    if (anew && settings.places?.[place(v)]) { delete settings.places[place(v)]; delete settings.places[place(v, v.phone)]; save(); }
     const b = placed(v);
     if (b) return put(v, b);
   }

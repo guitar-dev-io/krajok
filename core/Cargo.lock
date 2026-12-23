@@ -635,6 +635,7 @@ dependencies = [
  "dispatch2",
  "futures-util",
  "idevice",
+ "libc",
  "nusb",
  "objc2",
  "objc2-av-foundation",

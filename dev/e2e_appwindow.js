@@ -21,7 +21,8 @@ let n0 = 0;
   const mirror = servers().at(-1);
   assert.deepEqual(mirror.slice(2), [false, false, false]); assert(await a.evaluate(() => krajok.live.caps.window)); ok('the phone\'s own window: its whole screen, and it can open an app in a window');
 
-  // from the list of apps, LINE in a window of its own
+  // from the list of apps, LINE in a window of its own; with a chosen quality, for which Kajok waits until it sees a picture
+  await a.evaluate(() => host.set('quality', { profile: 'high' })); await wait(300);
   await a.click('#b-list'); await a.waitForSelector('.app');
   const opened = app.waitForEvent('window');
   await a.click(`.app:has-text("LINE") button:has-text("หน้าต่างใหม่")`);

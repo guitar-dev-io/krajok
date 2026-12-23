@@ -2,7 +2,7 @@
 
 use crate::{airplay::AirPlay, phone::Phone, rtp::{self, Frame}};
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::SeqCst}};
 use tokio::sync::mpsc;
 
 /// An error for the window. `code` picks the help that it shows.
@@ -58,6 +58,12 @@ pub struct Hub {
     use_air: AtomicBool,
     /// pictures that arrived, also those that show nothing new
     pub pictures: AtomicUsize,
+    /// the stream goes from one way to another (handoff.rs): 1 while that is prepared, 2 while no input goes in
+    pub moving: AtomicU8,
+    /// a stream ended by itself meanwhile
+    pub fell: AtomicBool,
+    /// one that ended by itself, and is being put away
+    ending: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl Hub {
@@ -80,9 +86,14 @@ impl Hub {
 
     /// The connection ended by itself.
     pub fn lost(self: &Arc<Self>, why: &str) {
+        if self.moving.load(SeqCst) > 0 { return self.fell.store(true, SeqCst) } // that says how it ends
         self.event("lost", why);
-        let h = self.clone();
-        tokio::spawn(async move { h.disconnect().await });
+        let s = self.session.lock().unwrap().take(); // this one, not the next
+        if let Some(s) = s { *self.ending.lock().unwrap() = Some(tokio::spawn(async move { s.close().await })) }
+    }
+    pub async fn ended(&self) {
+        let t = self.ending.lock().unwrap().take();
+        if let Some(t) = t { let _ = t.await; }
     }
 
     pub async fn disconnect(&self) {

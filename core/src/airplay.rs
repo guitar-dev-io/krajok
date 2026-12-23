@@ -7,7 +7,9 @@ use std::{path::{Path, PathBuf}, process::Stdio, sync::{Arc, Mutex}};
 use tokio::{io::{AsyncBufReadExt, BufReader}, net::UdpSocket, process::Command, sync::mpsc, task::JoinHandle};
 
 pub struct AirPlay {
-    tasks: Vec<JoinHandle<()>>,
+    pub tasks: Vec<JoinHandle<()>>,
+    /// starts the receiver again (receiver.rs)
+    pub kick: Option<Arc<tokio::sync::Notify>>,
 }
 
 impl Drop for AirPlay {
@@ -16,7 +18,7 @@ impl Drop for AirPlay {
     }
 }
 
-fn find(set: &str) -> Result<PathBuf> {
+pub fn find(set: &str) -> Result<PathBuf> {
     if !set.is_empty() {
         return Some(PathBuf::from(set)).filter(|p| p.is_file()).ok_or_else(|| problem("nouxplay", format!("ไม่พบ UxPlay ที่ {set}")));
     }
@@ -32,15 +34,20 @@ fn find(set: &str) -> Result<PathBuf> {
         .ok_or_else(|| problem("nouxplay", "หา UxPlay ไม่เจอ ถ้าติดตั้งแล้วให้เลือกไฟล์ uxplay ถ้ายัง ดูวิธีในคู่มือ"))
 }
 
+pub fn args(name: &str, port: u16, mute: bool) -> Vec<String> {
+    let mut a: Vec<String> = ["-n", name, "-nh", "-nohold", "-fps", "60", "-s", "1920x1080@60", "-vrtp"].map(Into::into).into();
+    a.push(format!("config-interval=1 ! udpsink host=127.0.0.1 port={port}"));
+    if mute { a.extend(["-as".into(), "0".into()]) } // UxPlay plays the sound itself: it can only be told at its start
+    a
+}
+
 pub async fn start(hub: Arc<Hub>, set: &str, name: &str, second: bool, mute: bool) -> Result<AirPlay> {
     let bin = find(set)?;
     let udp = UdpSocket::bind("127.0.0.1:0").await?;
     let port = udp.local_addr()?.port();
     let mut cmd = Command::new(&bin);
-    cmd.args(["-n", name, "-nh", "-nohold", "-fps", "60", "-s", "1920x1080@60", "-vrtp"])
-        .arg(format!("config-interval=1 ! udpsink host=127.0.0.1 port={port}"))
+    cmd.args(args(name, port, mute))
         .args(second.then_some("-m")) // an address of its own, or phones take it for the first one
-        .args(if mute { &["-as", "0"][..] } else { &[] }) // UxPlay plays the sound itself: it can only be told at its start
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // no console window
@@ -93,5 +100,5 @@ pub async fn start(hub: Arc<Hub>, set: &str, name: &str, second: bool, mute: boo
             }
         }
     });
-    Ok(AirPlay { tasks: vec![run, take, pump] })
+    Ok(AirPlay { tasks: vec![run, take, pump], kick: None })
 }

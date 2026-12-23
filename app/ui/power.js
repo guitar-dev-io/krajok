@@ -44,8 +44,8 @@ export async function powerGame(on) {
 }
 
 /** The other windows of this computer: those of the same phone share its screen and its settings. */
-export async function powerPeers(all) {
-  const l = ctx.live, me = l ? l.udid + (l.app ? '#' + l.app : '') : '', now = all.filter(id => base(id) === base(me) && id !== me), fewer = now.length < peers.length;
+export async function powerPeers(all) { // by the phone itself: its windows can be connected in different ways
+  const l = ctx.live, me = l ? ctx.phoneKey() + (l.app ? '#' + l.app : '') : '', now = all.filter(id => base(id) === base(me) && id !== me), fewer = now.length < peers.length;
   peers = now;
   if (!here()) return;
   ctx.call('power', { name: 'sleep', on: !!P().sleep && !peers.length }).catch(() => {});
@@ -68,7 +68,7 @@ export function powerSays() {
   for (const [id, k] of Object.entries(IDS)) $(id).checked = k === 'awake' ? p.awake !== false : !!p[k];
   for (const [id, k] of Object.entries(GIDS)) $(id).checked = k === 'restore' ? g.restore !== false : !!g[k];
   $('pTimeout').value = String(+p.timeout || 0);
-  const l = ctx.live, wifi = /^adb:.*:\d+$/.test(l?.udid || '');
+  const l = ctx.live, wifi = l?.way === 'wifi';
   $('powerSays').textContent = !l ? 'ใช้กับ Android ที่ต่อผ่าน adb ทั้งสาย USB และ WiFi'
     : l.mode === 'aoa' ? 'USB Companion จัดการหน้าจอและพลังงานไม่ได้ ใช้ได้เมื่อต่อผ่าน adb'
     : !here() ? 'มือถือเครื่องนี้จัดการหน้าจอและพลังงานไม่ได้'

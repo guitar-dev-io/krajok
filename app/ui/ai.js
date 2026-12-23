@@ -28,10 +28,10 @@ function aiTouch() {
 const aiTools = {
   async list_phones({ open: shown }) {
     const l = await ctx.call('devices');
-    return { text: JSON.stringify(l.map(d => ({ id: d.udid, name: d.name, system: `${d.os === 'android' ? 'Android' : 'iOS'} ${d.version || ''}`.trim(), allowed: d.paired, open: shown.includes(d.udid), ...(ctx.live && ctx.phoneKey() === d.udid ? { tappable: ctx.can('touch') } : {}) }))) };
+    return { text: JSON.stringify(l.map(d => ({ id: d.udid, name: d.name, system: `${d.os === 'android' ? 'Android' : 'iOS'} ${d.version || ''}`.trim(), allowed: d.paired, open: shown.includes(d.udid), ...(ctx.live && [ctx.phoneKey(), ctx.live.udid].includes(d.udid) ? { tappable: ctx.can('touch') } : {}) }))) };
   },
   async connect_phone({ phone }) {
-    if (ctx.live && !ctx.connecting && ctx.phoneKey() === phone) return { text: 'It is already open' };
+    if (ctx.live && !ctx.connecting && [ctx.phoneKey(), ctx.live.udid].includes(phone)) return { text: 'It is already open' };
     if (ctx.live || ctx.connecting) throw new Error('Another phone is being opened in this window. Try again in a moment');
     const d = (await ctx.call('devices')).find(x => x.udid === phone);
     if (!d) throw new Error('There is no such phone. Use list_phones');

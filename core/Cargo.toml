@@ -29,6 +29,9 @@ fake-bt = []
 # only for the tests in dev/: the accessory is a program on KRAJOK_AOA_FAKE (host:port) instead of a phone on USB
 fake-aoa = []
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"

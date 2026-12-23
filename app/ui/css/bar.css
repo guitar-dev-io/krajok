@@ -15,13 +15,14 @@
 #fps b { display: block; font-size: 16px; color: var(--ink) }
 
 /* the way in that is used now: a word that opens the settings */
-#bar #b-mode {
+#bar #b-mode, #bar #b-way {
   height: auto; width: auto; min-width: 40px; margin-top: auto; padding: 3px 4px; border: 0; background: none; color: var(--soft);
   font-size: 10.5px; font-weight: 600; letter-spacing: .05em; line-height: 1.3; white-space: normal;
 }
-#bar #b-mode:hover { color: var(--ink); background: none; text-decoration: underline }
-#b-mode:not([hidden]) + #fps { margin-top: 6px }
-@media (max-height: 880px) { #bar #b-mode { margin-top: 0 } }
+#bar #b-mode:hover, #bar #b-way:hover { color: var(--ink); background: none; text-decoration: underline }
+#bar #b-way:not([hidden]) + #b-mode { margin-top: 0; padding-top: 0 }
+#b-way:not([hidden]) + #b-mode + #fps, #b-mode:not([hidden]) + #fps { margin-top: 6px }
+@media (max-height: 880px) { #bar #b-mode, #bar #b-way { margin-top: 0 } }
 
 /* "More": what the bar does not hold */
 #moreMenu {

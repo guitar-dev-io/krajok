@@ -8,7 +8,7 @@ use std::{net::SocketAddr, sync::Arc, time::{Duration, Instant}};
 use tokio::{task::JoinHandle, time::sleep};
 
 const PAIRING: &str = "_adb-tls-pairing._tcp";
-const CONNECT: &str = "_adb-tls-connect._tcp";
+pub(crate) const CONNECT: &str = "_adb-tls-connect._tcp";
 
 /// A pairing that waits for the phone to scan the code. It ends when dropped.
 pub struct Waiting(JoinHandle<()>);
