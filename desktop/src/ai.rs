@@ -118,6 +118,14 @@ impl As {
             As::Toml => if !without(t).1 { "off" } else if t.contains(&body(cmd, args)) { "on" } else { "old" },
         })
     }
+    /// The program that our entry starts.
+    fn command(self, t: &str) -> Option<String> {
+        match self {
+            As::Json => object(t).ok()?.get("mcpServers")?.get("krajok")?.get("command")?.as_str().map(String::from),
+            As::Toml => t.split('\n').skip_while(|l| l.trim() != "[mcp_servers.krajok]").skip(1).take_while(|l| !l.trim_start().starts_with('['))
+                .find_map(|l| serde_json::from_str(l.trim().strip_prefix("command")?.trim_start().strip_prefix('=')?.trim()).ok()),
+        }
+    }
     fn put(self, t: &str, cmd: &str, args: &[&str]) -> Result<String, String> {
         match self {
             As::Json => {
@@ -155,8 +163,10 @@ pub fn clients(home: &Path) -> Vec<Client> {
     [("Claude Desktop", dir.join("claude_desktop_config.json"), dir, As::Json), ("Claude Code", code.clone(), code, As::Json), ("Codex", codex.join("config.toml"), codex, As::Toml)]
         .into_iter().filter(|c| c.2.exists()).map(|(name, file, _, as_)| Client { name, file, as_ }).collect()
 }
+/// It starts a Kajok that was moved or deleted.
+pub fn gone(c: &Client) -> bool { read(&c.file).ok().and_then(|t| c.as_.command(&t)).is_some_and(|p| Path::new(&p).is_absolute() && !Path::new(&p).exists()) }
 pub fn status(list: &[Client], cmd: &str, args: &[&str]) -> Value {
-    list.iter().map(|c| match read(&c.file).and_then(|t| c.as_.state(&t, cmd, args)) { Ok(s) => json!({ "name": c.name, "state": s }), Err(e) => json!({ "name": c.name, "state": "bad", "why": e }) }).collect()
+    list.iter().map(|c| match read(&c.file).and_then(|t| c.as_.state(&t, cmd, args)) { Ok(s) => json!({ "name": c.name, "state": s, "gone": s == "old" && gone(c) }), Err(e) => json!({ "name": c.name, "state": "bad", "why": e }) }).collect()
 }
 fn change(list: &[Client], f: impl Fn(As, &str) -> Result<String, String>) -> Value {
     list.iter().filter_map(|c| { let old = match read(&c.file) { Ok(t) => t, Err(e) => return Some(json!(format!("{}: {e}", c.name))) }; f(c.as_, &old).and_then(|t| if t == old { Ok(()) } else { write(&c.file, &t) }).err().map(|e| json!(format!("{}: {e}", c.name))) }).collect()
@@ -180,6 +190,9 @@ mod tests {
         let (cmd, args) = ("/Applications/Kra\"jok.app/core", ["mcp", "/a b/mcp.json"]);
         let st = || status(&l, cmd, &args).as_array().unwrap().iter().map(|s| s["state"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert_eq!(st(), ["off", "old"]);
+        assert_eq!((gone(&l[0]), gone(&l[1])), (false, cfg!(unix))); // "/old" is no whole path on Windows
+        let here = std::env::current_exe().unwrap();
+        for c in &l { let t = c.as_.put("", here.to_str().unwrap(), &args).unwrap(); assert_eq!(c.as_.command(&t).as_deref(), here.to_str()); }
         assert_eq!(install(&l, cmd, &args), json!([]));
         assert_eq!(st(), ["on", "on"]);
         assert_eq!(fs::read_to_string(h.join("c.toml")).unwrap(), format!("model = \"x\"\n\n[mcp_servers.other]\ncommand = \"y\"\n\n[tui]\na = 1 # keep\n\n{}", body(cmd, &args)));

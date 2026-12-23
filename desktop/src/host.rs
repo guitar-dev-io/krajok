@@ -222,7 +222,9 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
             let (c, f) = ai_entry();
             // macOS runs a program that was not moved out of Downloads from a place that changes each time
             if c.contains("/AppTranslocation/") { return Ok(json!(["ย้าย Kajok ไปไว้ในโฟลเดอร์ Applications แล้วเปิดใหม่ก่อน"])) }
-            Ok(ai::install(&ai::clients(&k.home), &c, &["mcp", &f]))
+            let mut l = ai::clients(&k.home);
+            if yes(0) { l.retain(ai::gone) } // only mend those that lost their Kajok
+            Ok(ai::install(&l, &c, &["mcp", &f]))
         }
         "aiRemove" => Ok(ai::remove(&ai::clients(&k.home))),
         #[cfg(feature = "driver")]
@@ -308,6 +310,11 @@ fn ai_run(tool: &str, a: Value) -> Res {
 static LATEST: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 static TOLD: Mutex<bool> = Mutex::new(false);
 fn later(a: &str, b: &str) -> bool { let n = |s: &str| { let mut p = s.split('.').map(|x| x.parse::<u64>().unwrap_or(0)); [(); 3].map(|()| p.next().unwrap_or(0)) }; n(a) > n(b) }
+/// The zip of this program in a release. One that only has the Electron zips (`Krajok-…`) is nothing newer for it.
+fn own_file(rel: &Value, mac: bool, arm: bool) -> Option<Value> {
+    let end = if !mac { "-windows-x64.zip" } else if arm { "-mac-arm64.zip" } else { "-mac-x64.zip" };
+    rel["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.starts_with("Kajok-Tauri-") && n.ends_with(end))).map(|a| a["browser_download_url"].clone())
+}
 /// With the curl of the system (macOS, and Windows since 10): nothing for HTTPS has to come along.
 fn github(p: &str) -> Res<Option<Value>> {
     let o = sys::quiet("curl").args(["-sSL", "--max-time", "15", "-A", "Krajok", "-H", "Accept: application/vnd.github+json", "-w", "\n%{http_code}", &format!("https://api.github.com/{p}")]).output().map_err(text)?;
@@ -330,10 +337,9 @@ fn update(force: bool) -> Res {
             let rel = github(&format!("repos/{OWNER}/krajok/releases/latest"))?;
             if let Some(n) = github(&format!("users/{OWNER}")).ok().flatten().and_then(|w| w["name"].as_str().map(String::from)).filter(|n| !n.is_empty()) && k.word("devName").as_ref() != Some(&n) { k.change(|m| { m.insert("devName".into(), json!(n)); }) }
             let (rel, me) = (rel.unwrap_or(NONE), env!("CARGO_PKG_VERSION"));
+            let file = own_file(&rel, cfg!(target_os = "macos"), cfg!(target_arch = "aarch64"));
             let version = rel["tag_name"].as_str().map(|t| t.strip_prefix('v').unwrap_or(t).to_string());
-            let want = if cfg!(target_os = "macos") { format!("-mac-{}.zip", if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" }) } else { "-windows-x64.zip".into() };
-            let file = rel["assets"].as_array().into_iter().flatten().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(&want))).map(|a| a["browser_download_url"].clone());
-            let l = json!({ "current": me, "newer": version.as_deref().is_some_and(|v| later(v, me)), "version": version, "page": rel["html_url"].as_str().unwrap_or("https://github.com/guitar-dev-io/krajok/releases"), "file": file });
+            let l = json!({ "current": me, "newer": file.is_some() && version.as_deref().is_some_and(|v| later(v, me)), "version": version, "page": rel["html_url"].as_str().unwrap_or("https://github.com/guitar-dev-io/krajok/releases"), "file": file });
             *LATEST.lock().unwrap() = Some((Instant::now(), l.clone()));
             l
         }
@@ -355,4 +361,15 @@ pub fn menu_words() -> [&'static str; 8] {
 mod tests {
     #[test]
     fn versions() { use super::later; assert!(later("1.10.0", "1.9.9")); assert!(!later("1.5.0", "1.5.0")); assert!(later("2", "1.9")); }
+    #[test]
+    fn its_own_file() {
+        let rel = |l: &[&str]| serde_json::json!({ "assets": l.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": n })).collect::<Vec<_>>() });
+        let old = ["Krajok-1.6.0-mac-arm64.zip", "Krajok-1.6.0-mac-x64.zip", "Krajok-1.6.0-windows-x64.zip"];
+        let both = [&old[..], &["Kajok-Tauri-1.6.0-mac-arm64.zip", "Kajok-Tauri-1.6.0-windows-x64.zip"]].concat();
+        for (mac, arm, want) in [(true, true, Some("Kajok-Tauri-1.6.0-mac-arm64.zip")), (false, false, Some("Kajok-Tauri-1.6.0-windows-x64.zip")), (true, false, None)] {
+            assert_eq!(super::own_file(&rel(&old), mac, arm), None);
+            assert_eq!(super::own_file(&rel(&both), mac, arm), want.map(|w| serde_json::json!(w)));
+        }
+        assert_eq!(super::own_file(&serde_json::Value::Null, true, true), None);
+    }
 }

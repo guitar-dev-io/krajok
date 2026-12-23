@@ -52,6 +52,7 @@ const same = (a, cmd, args) => a?.command === cmd && JSON.stringify(a.args) === 
 const json = {
   get(text) { const o = JSON.parse(text.trim() || '{}'); if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('not an object'); return o; },
   state(text, cmd, args) { const e = this.get(text).mcpServers?.krajok; return !e ? 'off' : same(e, cmd, args) ? 'on' : 'old'; },
+  command(text) { return this.get(text).mcpServers?.krajok?.command; },
   put(text, cmd, args) { const o = this.get(text); o.mcpServers = { ...o.mcpServers, krajok: { command: cmd, args } }; return JSON.stringify(o, null, 2) + '\n'; },
   drop(text) { const o = this.get(text); if (o.mcpServers) delete o.mcpServers.krajok; return JSON.stringify(o, null, 2) + '\n'; },
 };
@@ -60,6 +61,7 @@ const toml = {
   part: /(^|\n)[ \t]*\[mcp_servers\.krajok(?:\.[^\]]*)?\][^\n]*(?:\n(?![ \t]*\[)[^\n]*)*/g,
   body: (cmd, args) => `[mcp_servers.krajok]\ncommand = ${JSON.stringify(cmd)}\nargs = ${JSON.stringify(args)}\n`,
   state(text, cmd, args) { return !text.match(this.part) ? 'off' : text.includes(this.body(cmd, args)) ? 'on' : 'old'; },
+  command(text) { const m = /(?:^|\n)[ \t]*\[mcp_servers\.krajok\][^\n]*(?:\n(?![ \t]*\[)[^\n]*)*?\n[ \t]*command[ \t]*=[ \t]*("[^\n]*")/.exec(text); return m && JSON.parse(m[1]); },
   drop(text) { const t = text.replace(this.part, '').trimEnd(); return t ? t + '\n' : ''; },
   put(text, cmd, args) {
     if (/^[ \t]*mcp_servers[ \t]*=/m.test(text)) throw new Error('config.toml เขียน mcp_servers แบบบรรทัดเดียว เพิ่มเองไม่ได้');
@@ -77,9 +79,11 @@ function clients(home, env, platform) {
     { name: 'Codex', file: path.join(codex, 'config.toml'), there: codex, as: toml },
   ].filter(c => fs.existsSync(c.there));
 }
-const status = (list, cmd, args) => list.map(c => { try { return { name: c.name, state: c.as.state(read(c.file), cmd, args) }; } catch (e) { return { name: c.name, state: 'bad', why: e.message }; } });
+/** It starts a Kajok that was moved or deleted. */
+const gone = c => { try { const p = c.as.command(read(c.file)); return typeof p === 'string' && path.isAbsolute(p) && !fs.existsSync(p); } catch { return false; } };
+const status = (list, cmd, args) => list.map(c => { try { const state = c.as.state(read(c.file), cmd, args); return { name: c.name, state, gone: state === 'old' && gone(c) }; } catch (e) { return { name: c.name, state: 'bad', why: e.message }; } });
 const change = (list, f) => list.map(c => { try { const old = read(c.file), t = f(c.as, old); if (t !== old) write(c.file, t); return null; } catch (e) { return `${c.name}: ${e.message}`; } }).filter(Boolean);
 const install = (list, cmd, args) => change(list, (as, t) => (as.state(t, cmd, args) === 'on' ? t : as.put(t, cmd, args)));
 const remove = list => change(list, (as, t) => (as.state(t) === 'off' ? t : as.drop(t)));
 
-module.exports = { door, clients, status, install, remove };
+module.exports = { door, clients, status, gone, install, remove };

@@ -11,7 +11,7 @@ import { $, el, host, mac, root, toast, placeToast, ctx } from './base.js';
 import { picker } from './picker.js';
 import './update.js';
 import { pathsSay } from './paths.js';
-import { aiSays } from './ai.js';
+import { aiSays, aiLost } from './ai.js';
 import { appList } from './apps.js';
 import { sendFile, draggedOut } from './drop.js';
 import { startNotes, stopNotes, notifyOn, readNotes } from './notes.js';
@@ -1460,6 +1460,7 @@ function glassSays() { root.toggle('glass', glassy && set.glass !== false && !cl
 host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify(s.appFav) !== JSON.stringify(set.appFav); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
+if (number === 1) setTimeout(() => aiLost().catch(() => {}), 1500);
 elsewhere = await host.phones();
 $('newWindow').onclick = () => host.newWindow();
 set = { ...await host.settings() }; launch = await host.launch() || {};

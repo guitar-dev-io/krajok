@@ -1,5 +1,5 @@
 // The entries in other programs' settings: nothing else in those files may change.
-const { clients, status, install, remove, door } = require('../app/ai.js');
+const { clients, status, gone, install, remove, door } = require('../app/ai.js');
 const fs = require('fs'), path = require('path'), net = require('net'), assert = require('assert');
 const h = fs.mkdtempSync('/tmp/krajokai-'), p = (...a) => path.join(h, ...a);
 assert.deepEqual(clients(h, {}, 'darwin'), []);
@@ -7,7 +7,9 @@ fs.mkdirSync(p('Library/Application Support/Claude'), { recursive: true }); fs.m
 const claude = { big: [1, { a: 'ก' }], mcpServers: { other: { command: 'x' } } }, code = 'model = "x"\n\n[mcp_servers.other]\ncommand = "y"\n\n[mcp_servers.krajok]\ncommand = "/old"\n[mcp_servers.krajok.env]\nA = "[1]"\n\n[tui]\na = 1 # keep\n';
 fs.writeFileSync(p('real.json'), JSON.stringify(claude), { mode: 0o600 }); fs.symlinkSync(p('real.json'), p('.claude.json')); fs.writeFileSync(p('.codex/config.toml'), code);
 const l = clients(h, {}, 'darwin'), cmd = '/Applications/Kra"jok.app/core', args = ['mcp', '/a b/mcp.json'], st = () => status(l, cmd, args).map(s => s.state);
-assert.deepEqual(st(), ['off', 'off', 'old']); assert.deepEqual(install(l, cmd, args), []); assert.deepEqual(st(), ['on', 'on', 'on']);
+assert.deepEqual(st(), ['off', 'off', 'old']); assert.deepEqual(l.map(gone), [false, false, true]);
+for (const c of l) { assert.equal(c.as.command(c.as.put('', cmd, args)), cmd); assert.equal(c.as.command(c.as.put('', process.execPath, args)), process.execPath); }
+assert.deepEqual(install(l, cmd, args), []); assert.deepEqual(st(), ['on', 'on', 'on']);
 assert(fs.lstatSync(p('.claude.json')).isSymbolicLink()); assert.equal(fs.statSync(p('real.json')).mode & 0o777, 0o600);
 let j = JSON.parse(fs.readFileSync(p('.claude.json'))); assert.deepEqual(j.mcpServers.krajok, { command: cmd, args }); delete j.mcpServers.krajok; assert.deepEqual(j, claude);
 const t = fs.readFileSync(p('.codex/config.toml'), 'utf8'); fs.writeFileSync(p('t.toml'), t);

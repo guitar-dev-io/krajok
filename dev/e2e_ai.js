@@ -42,5 +42,10 @@ const log = () => fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').slice(0,
   r = await use('tap', { phone, x: 5, y: 5 }); assert(r.bad && r.text.includes('Bluetooth')); assert((await use('screenshot', { phone })).image); assert((await use('read_screen', { phone })).text.includes('Unsupported')); ok('a second phone in a window of its own; an iPhone without Bluetooth says why');
   k = log().length; await use('press_button', { phone: droid, button: 'home' }); await w.click('#aiStop'); await wait(300); r = await use('tap', { phone: droid, x: 5, y: 5 }); assert(r.bad && r.text.includes('AI control is off'), r.text); assert(!fs.existsSync(tmp + '/data/mcp.json')); await w.screenshot({ path: tmp + '/5.png' }); ok('Stop shuts the door');
   await w.click('#b-menu'); await w.click('#b-gear'); await w.click('#tab-ai'); await w.waitForSelector('#aiSays:has-text("ยังไม่ได้อนุญาต")'); await w.click('#aiOut'); await w.waitForSelector('#aiSays:has-text("ยังไม่ได้ติดตั้งใน Claude Code, Codex")'); assert(!fs.readFileSync(tmp + '/.claude.json', 'utf8').includes('krajok')); ok('uninstall');
+  // Kajok was moved: the entry of one program starts nothing, the other program has none and gets none
+  fs.writeFileSync(tmp + '/.claude.json', JSON.stringify({ keep: 1, mcpServers: { krajok: { command: tmp + '/gone/krajok-core', args: [] } } }));
+  await w.evaluate(() => host.set('ai', true)); await w.reload();
+  await w.waitForSelector('#toast.on:has-text("ถูกย้ายหรือลบไปแล้ว")', { timeout: 9000 }); await w.screenshot({ path: tmp + '/6.png' }); await w.click('#toast button:has-text("แก้ให้")'); await w.waitForSelector('#toast.on:has-text("แก้แล้ว")');
+  assert.equal(JSON.parse(fs.readFileSync(tmp + '/.claude.json')).mcpServers.krajok.command, core); assert(!fs.readFileSync(tmp + '/.codex/config.toml', 'utf8').includes('krajok')); ok('an AI program that lost its Kajok is told about and mended');
   assert.deepEqual(errs, []); ok('no page errors'); await app.close(); adb.kill(); ios.kill(); ai.kill(); console.log(tmp); process.exit(0);
 })().catch(e => { console.error('FAIL', e); console.log(tmp); process.exit(1); });

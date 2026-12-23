@@ -312,10 +312,10 @@ async function aiRun(tool, a) {
 const aiList = () => ai.clients(process.env.KRAJOK_HOME || app.getPath('home'), process.env, process.platform);
 const aiArgs = () => [corePath(), ['mcp', aiFile()]];
 h('ai-status', () => ai.status(aiList(), ...aiArgs()));
-h('ai-install', () => {
+h('ai-install', gone => {
   // macOS runs a program that was not moved out of Downloads from a place that changes each time
   if (corePath().includes('/AppTranslocation/')) return ['ย้าย Kajok (ไฟล์ Krajok.app) ไปไว้ในโฟลเดอร์ Applications แล้วเปิดใหม่ก่อน'];
-  return ai.install(aiList(), ...aiArgs());
+  return ai.install(gone ? aiList().filter(ai.gone) : aiList(), ...aiArgs()); // or only mend those that lost their Kajok
 });
 h('ai-remove', () => ai.remove(aiList()));
 h('about', () => ({ version: app.getVersion(), camera: mac ? systemPreferences.getMediaAccessStatus('camera') : null, dev: OWNER, devName: settings.devName || OWNER }));
@@ -337,7 +337,7 @@ h('update', async force => {
     const [rel, who] = await Promise.all([github(`repos/${REPO}/releases/latest`), github('users/' + OWNER).catch(() => null)]);
     if (who?.name && who.name !== settings.devName) { settings.devName = who.name; save(); }
     const version = rel?.tag_name?.replace(/^v/, '') || null, want = mac ? `-mac-${process.arch}.zip` : win32 ? '-windows-x64.zip' : null;
-    const file = want && rel?.assets?.find(a => a.name.endsWith(want))?.browser_download_url;
+    const file = want && rel?.assets?.find(a => a.name.startsWith('Krajok-') && a.name.endsWith(want))?.browser_download_url;
     latest = { at: Date.now(), current: app.getVersion(), version, newer: !!version && later(version, app.getVersion()), page: rel?.html_url || `https://github.com/${REPO}/releases`, file: file || null };
   }
   const tell = latest.newer && !told; if (!force) told ||= latest.newer; // one window says it, once
