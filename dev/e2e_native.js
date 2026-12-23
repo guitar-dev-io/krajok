@@ -1,5 +1,5 @@
 // The picture shown by macOS itself (desktop/src/picture.rs), against the fake Android phone: the page decodes nothing then, clicks
-// land where they should, captures and recordings have the picture, and there is a way back. Only with KAJOK_APP, on a Mac.
+// land where they should, captures and recordings have the picture, and there is a way back. `view` as argument: zoomed, whole display, other displays. Only with KAJOK_APP, on a Mac.
 const { _electron, tauri } = require('./driver');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
@@ -33,9 +33,44 @@ const saved = (kind, ext) => { const d = path.join(tmp, kind, 'Krajok'); try { r
     if (edges) { assert(lit(at(x, p[1] + 3)) && lit(at(x, p[1] + p[3] - 4)), `${n}: the picture does not reach its edges`); assert(!lit(at(x, p[1] - 4)), `${n}: the picture lies too high`); if (p[1] + p[3] + 5 < p[5]) assert(!lit(at(x, p[1] + p[3] + 4)), `${n}: the picture lies too low`); }
     console.log(`    ${n}: seen on the display, ${f}`);
   };
+  // Which of the picture's six bars lies where: right also where the picture reaches out of its box, for the page's own numbers are checked against the display.
+  const BARS = [[1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1]];
+  const bars = async (n, least = 6) => {
+    if (!process.env.LOOK) return;
+    await wait(900); const f = `${tmp}/${n}.png`; execFileSync(process.env.LOOK, [String(app.process().pid), f]);
+    if (!fs.existsSync(f)) return console.log(`    ${n}: the window was not on the display`);
+    const { p, b, v } = await w.evaluate(() => { const q = i => { const r = document.getElementById(i).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }; return { p: q('screen'), b: q('stageBox'), v: [innerWidth, innerHeight] }; });
+    const [W, H] = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f], { encoding: 'utf8' }).trim().split(',').map(Number), k = W / v[0], top = H / k - v[1];
+    const px = execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 });
+    let right = 0, wrong = [];
+    BARS.forEach((want, i) => { for (const at of [.12, .34, .66]) { // near both sides of the bar, and in the middle; most of the height has nothing else on it
+      const x = p[0] + p[2] * (i + at + .11) / 6; if (x < b[0] + 6 || x > b[0] + b[2] - 6) continue;
+      const lo = Math.max(p[1], b[1]) + 60, hi = Math.min(p[1] + p[3], b[1] + b[3]) - 60; let hit = 0;
+      for (let j = 0; j < 9; j++) { const o = (Math.round((lo + (hi - lo) * j / 8 + top) * k) * W + Math.round(x * k)) * 3; if ([...px.subarray(o, o + 3)].every((c, m) => (c > 128 ? 1 : 0) === want[m])) hit++; }
+      if (hit >= 5) right++; else wrong.push([i, at, hit]);
+    } });
+    console.log(`    ${n}: ${right} places right on the display, ${f}`); assert(!wrong.length && right >= least, `${n}: not where the page has it: ${JSON.stringify(wrong)}`);
+  };
+  const view = async () => { // the view of the window: zoomed and moved, over the whole display, on another display, on top and small, pulled about
+    const zoom = z => w.evaluate(z => { const e = document.getElementById('vZoom'); e.value = z; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, z);
+    const tap = async () => { const n = log().length, b = await w.locator('#stageBox').boundingBox(), p = await w.locator('#screen').boundingBox(), x = b.x + b.width * .4, y = b.y + b.height * .4; await w.mouse.click(x, y); await wait(300); const t = log().slice(n).filter(l => l[0] === 'touch'); assert(t.length >= 2, 'no touch'); assert(Math.abs(t[0][3] - 864 * (x - p.x) / p.width) < 6 && Math.abs(t[0][4] - 1920 * (y - p.y) / p.height) < 8, JSON.stringify(t[0])); };
+    const bw = await app.browserWindow(w), was = await bw.evaluate(b => b.getBounds());
+    await bars('plain');
+    await zoom(2); await wait(300); assert(await w.evaluate(() => { const b = document.getElementById('stageBox'); return b.scrollWidth > b.clientWidth * 1.5; }), 'not zoomed');
+    await w.evaluate(() => { const b = document.getElementById('stageBox'); b.scrollLeft = 0; b.scrollTop = 0; }); await bars('zoom-left', 3); await tap();
+    await w.evaluate(() => { const b = document.getElementById('stageBox'); b.scrollLeft = 1e5; b.scrollTop = 1e5; }); await bars('zoom-right', 3); await tap(); await zoom(1); ok('zoomed, and moved about in it');
+    for (const [x, y] of [[520, 900], [900, 600], [420, 700], [700, 860]]) { await bw.evaluate((b, [x, y]) => b.setSize(x, y), [x, y]); await wait(120); } await bars('sized'); await tap(); ok('sizes that follow each other quickly');
+    await w.evaluate(() => host.fullscreen()); await wait(2500); await bars('full'); await tap(); await w.evaluate(() => host.fullscreen()); await wait(2000); await native(); await bars('back'); ok('the whole display, and back');
+    const screens = JSON.parse(execFileSync('osascript', ['-l', 'JavaScript', '-e', 'ObjC.import("AppKit"); const a = $.NSScreen.screens, l = []; for (let i = 0; i < a.count; i++) { const s = a.objectAtIndex(i), f = s.frame; l.push([f.origin.x, $.NSScreen.screens.objectAtIndex(0).frame.size.height - f.origin.y - f.size.height, f.size.width, f.size.height, s.backingScaleFactor]); } JSON.stringify(l)'], { encoding: 'utf8' }));
+    if (screens.length < 2) console.log('    another display: there is none here');
+    for (const s of screens.length < 2 ? [] : screens) { await bw.evaluate((b, s) => { b.setBounds({ x: s[0] + 60, y: s[1] + 60, width: 520, height: Math.min(860, s[3] - 120) }); }, s); await wait(1200); assert.equal(await w.evaluate(() => devicePixelRatio), s[4]); await native(); assert(await flows() > 20); await bars('display-' + s[2]); await tap(); }
+    if (screens.length > 1) ok('each display, ' + screens.map(s => s[4] + 'x').join(' and '));
+    await bw.evaluate((b, r) => b.setBounds(r), was); await wait(600); await bw.evaluate(b => b.hide()); await wait(1500); const still = await flows(); await bw.evaluate(b => b.show()); await native(); await wait(800); assert.equal(still, 0); assert(await flows() > 20); await bars('shown'); ok('hidden, nothing is decoded; and shown again');
+  };
   try {
     await tell('test:authorize'); await w.waitForSelector('.dev:has-text("Xiaomi จำลอง")', { timeout: 8000 });
     await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await native();
+    if (process.argv[2] === 'view') { await view(); assert.deepEqual(errs, []); ok('no page errors'); await app.close(); fake.kill(); process.exit(); }
     assert(await flows() > 20); assert.deepEqual(await w.evaluate(() => [krajok.screen.w, krajok.screen.h, krajok.screen.dec, krajok.screen.first]), [864, 1920, null, true]);
     assert(await w.isHidden('#wait')); await look('plain');
     ok('macOS shows the picture and the page decodes nothing');

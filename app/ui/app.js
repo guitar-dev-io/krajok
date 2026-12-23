@@ -226,6 +226,8 @@ function guide(e) {
   box.scrollIntoView({ block: 'nearest' });
 }
 
+/** Counts each coming to a phone and each going: an answer that was asked for before that is not for the phone of now. */
+let stay = 0;
 async function connect(req, name, quiet) {
   if (connecting) return;
   if (!quiet) { stopAgain(); noSound = false; eased = null; }
@@ -236,11 +238,14 @@ async function connect(req, name, quiet) {
   lastReq = req; connecting = true;
   $('help').hidden = true; $('devices').hidden = true; $('busy').hidden = false; $('stage').textContent = 'กำลังเชื่อมต่อ';
   screen.reset(); screen.crop = null; screen.auto = 0; screen.turn = 0; screen.upright = false; shape = 0;
+  const mine = ++stay;
   live = { caps: {} }; // the first pictures may arrive before the answer
   powerStart(); appStart();
   try {
     const power = powerWanted();
-    live = { ...await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: asked = inputWanted(), ...req, stream: wanted(), power } }), at: Date.now(), power };
+    const l = await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: asked = inputWanted(), ...req, stream: wanted(), power } });
+    if (stay !== mine) { call('disconnect').catch(() => {}); connecting = false; return; } // left meanwhile
+    live = { ...l, at: Date.now(), power };
     stopAgain();
     const row = listed.get(live.udid) || listed.get(id);
     if (row) live = { ...live, model: live.model ?? row.model, maker: live.maker ?? row.maker, serial: live.serial ?? row.serial };
@@ -251,6 +256,7 @@ async function connect(req, name, quiet) {
     keepDroid(name);
     enter();
   } catch (e) {
+    if (stay !== mine) { connecting = false; return; }
     live = null;
     host.phone(null);
     if (quiet && !['trust', 'adbauth', 'devmode', 'canceled'].includes(e.code)) { /* the next try follows */ } else {
@@ -321,9 +327,9 @@ async function tryAgain(list) {
 /** The cable came out of an iPhone that is still there on Wi-Fi: go on there, in the same window. An Android goes over by failover. */
 async function handoff(was, gone) {
   if (/^(aoa|air|adb):/.test(was.udid)) return false; // USB Companion was chosen over adb: it does not move there by itself
-  const list = (await Promise.all([call('devices').catch(() => []), gone]))[0]; // the old one ends before the new one starts
+  const mine = stay, list = (await Promise.all([call('devices').catch(() => []), gone]))[0]; // the old one ends before the new one starts
   const twin = list.find(d => d.paired && d.conn === 'Network' && d.udid === was.udid);
-  if (!twin || live) return false;
+  if (!twin || live || stay !== mine) return false;
   $('wait').textContent = 'สายหลุด กำลังสลับไปใช้ WiFi';
   await connect({ udid: twin.udid, ...was.app }, was.name, true);
   $('wait').textContent = 'กำลังรอภาพ';
@@ -350,13 +356,22 @@ function enter() {
   layoutView(); applyVolume(); pads.wake(); cardGone(); waysStart(); lastSerial = live.serial || '';
   host.paste().then(t => { lastClip = t; }); // what was there before stays on this computer
 }
+function atHome() {
+  $('wait').textContent = 'กำลังรอภาพ';
+  document.body.className = 'home'; host.live(false); host.fit(); host.phone(null);
+  shownDevices = '';
+}
 async function leave(why, lost) {
-  if (!live) return;
+  if (!live) { // it is lost, and another way to it is looked for: the person need not wait for that
+    if (!why && !lost && document.body.className === 'live') { stay++; atHome(); refresh(); }
+    return;
+  }
   // some phones end the whole stream when their sound fails: the picture has to come without it
   const mute = lost && live.stream?.audio && Date.now() - live.at < 15000;
   const was = { udid: live.udid, serial: live.serial, droid: isDroid(), name: lastName, rec: !!rec, app: live.app ? { app: live.app, appName: lastReq?.appName } : {} };
-  await stopRec();
-  if (!live) return;
+  const now = stay; await stopRec().catch(e => toast('บันทึกวิดีโอไม่สำเร็จ: ' + e.message)); // whatever becomes of the file, the window is not held here
+  if (!live || stay !== now) return;
+  stay++;
   afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
   for (const d of ['view', 'picture']) if ($(d).open) $(d).close();
@@ -365,10 +380,9 @@ async function leave(why, lost) {
   if (!was.udid?.startsWith('air:')) call('airplay', { on: false }).catch(() => {}); else if (!lost) airStop(); // its receiver waits for the phone to come back
   const gone = call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
-  if (lost && await handoff(was, gone)) return;
+  if (lost && (await handoff(was, gone) || live || document.body.className !== 'live')) return; // or the person went home meanwhile, or on to another
   if (!why && !lost && was.app.app) return host.close(); // a window of an app is for that app alone: left, it closes
-  document.body.className = 'home'; host.live(false); host.fit(); host.phone(null);
-  shownDevices = '';
+  atHome();
   if (mute) { noSound = true; startAgain(20000); } else if (lost && !was.udid?.startsWith('air:') && (set.reconnect || was.app.app)) startAgain(); // a window of an app waits for it in any case
   refresh();
   if (was.udid?.startsWith('air:') && lost) { iosOpen(); if (why) toast(why); return; }
@@ -391,19 +405,19 @@ function restream() {
   return switching || Promise.resolve();
 }
 async function switchStream() {
-  let w, pw;
+  const mine = stay; let w, pw;
   do {
     w = wanted(); pw = powerWanted(); await stopRec(); input.release(); pads.stop(); sound.close();
-    if (!live) break;
+    if (stay !== mine) break;
     try {
       const l = await call('connect', { args: { udid: live.udid, stream: w, input: asked, force: live.mode === 'aoa', app: live.app || '', power: pw } });
-      if (!live) { call('disconnect').catch(() => {}); break; }
+      if (stay !== mine) { if (!live) call('disconnect').catch(() => {}); break; }
       live = { ...l, input: live.input, model: live.model, maker: live.maker, appName: live.appName, at: Date.now(), power: pw }; takeInput(l.input); // the way in stays as it was chosen
       if (l.stream.hevc !== w.hevc || l.stream.audio !== w.audio || l.stream.size !== w.size) toast('มือถือไม่รับค่าที่เลือกบางอย่าง ใช้ค่าที่รับได้แทน', null, 7000);
-    } catch (e) { return leave(e.message, e.code !== 'canceled'); }
+    } catch (e) { return stay === mine ? leave(e.message, e.code !== 'canceled') : undefined; }
   } while (JSON.stringify([w, { ...pw, dark: 0, sleep: 0 }]) !== JSON.stringify([wanted(), { ...powerWanted(), dark: 0, sleep: 0 }]));
   slow = 0;
-  if (live) { showCaps(); layoutView(); pads.wake(); powerAgain(); }
+  if (stay === mine) { showCaps(); layoutView(); pads.wake(); powerAgain(); }
 }
 
 // ---- the same phone another way, while the window stays as it is ----
@@ -428,13 +442,13 @@ async function moveTo(to, o = {}) {
   return !!r;
 }
 async function goOver(to, { auto, lost, sure, why }) {
-  const w = wanted(), pw = powerWanted(), clip = rec, was = live.input || {}, me = moving = { steps: [], lost: '' };
+  const mine = stay, w = wanted(), pw = powerWanted(), clip = rec, was = live.input || {}, me = moving = { steps: [], lost: '' };
   input.release(); pads.stop(); input.on = false;
   moveSays('preparing', to);
   const again = () => moveTo(to, { lost: !!live?.gone }), go = () => leave();
   try {
     const l = await call('handoff', { move: { to, sure: !!sure, stream: w, input: asked, app: live.app || '', power: pw } });
-    if (!live) { call('disconnect').catch(() => {}); return false; } // the window was left meanwhile
+    if (stay !== mine) { if (!live) call('disconnect').catch(() => {}); return false; } // the window was left meanwhile
     live = { ...l, serial: l.serial ?? live.serial, input: live.input, model: live.model, maker: live.maker, appName: live.appName, at: Date.now(), power: pw };
     takeInput(l.input);
     lastReq = { ...lastReq, addr: undefined, udid: live.udid, wireless: live.way === 'wifi' };
@@ -449,7 +463,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     return JSON.stringify(w);
   } catch (e) {
     lastMove = { ...me, to, error: e.code || e.message };
-    if (!live) return false;
+    if (stay !== mine) return false;
     cardGone(); rest(to);
     const ended = lost || me.lost || me.steps.at(-1) === 'disconnected';
     if (ended) live.gone = true;
@@ -459,7 +473,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     else if (ended) moveCard(`การเชื่อมต่อหลุด: ${e.message}`, ['ลองอีกครั้ง', again, 'main'], [`เชื่อมต่อผ่าน ${wayName(otherWay(to))}`, () => moveTo(otherWay(to), { lost: true })], ['ตัดการเชื่อมต่อ', go, 'quiet']);
     else if (!auto) toast(e.message, e.code === 'nowifi' ? ['จับคู่', () => pairOpen()] : ['ลองอีกครั้ง', again], 12000);
     return false;
-  } finally { moving = null; input.on = !!live && !live.gone; if (live && !live.gone) pads.wake(); }
+  } finally { moving = null; if (stay === mine) { input.on = !!live && !live.gone; if (live && !live.gone) pads.wake(); } }
 }
 let lastMove = null;
 /** The way in use broke. The picture stays, and goes on by the other way, where there is one. */
@@ -1094,7 +1108,7 @@ async function stopRec() {
   const r = rec;
   if (!r?.mr) return;
   rec = null; press('rec', false); r.small = thumb(r.src); screen.onPaint = null; native.give();
-  await new Promise(ok => { r.mr.onstop = ok; r.mr.stop(); });
+  if (r.mr.state !== 'inactive') await new Promise(ok => { r.mr.onstop = ok; setTimeout(ok, 5000); r.mr.stop(); }); // it ends by itself when its picture does, and then says nothing more
   await r.chain;
   r.stream.getTracks().forEach(t => t.stop()); sound.untrack();
   const f = await host.recClose(r.id);

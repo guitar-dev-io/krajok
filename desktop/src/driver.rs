@@ -9,6 +9,10 @@ use tauri::{LogicalSize, Manager};
 static TO: Mutex<Option<TcpStream>> = Mutex::new(None);
 pub fn say(v: Value) { if let Some(s) = TO.lock().unwrap().as_mut() { let _ = writeln!(s, "{v}"); } }
 
+static DRAGS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+/// What would have been dragged out, and how high its icon is (from the PNG's head).
+pub fn drag(f: &std::path::Path, icon: &[u8]) { DRAGS.lock().unwrap().push(json!([f, icon.get(20..24).map(|b| u32::from_be_bytes(b.try_into().unwrap()))])) }
+
 pub fn start() {
     let Ok(at) = std::env::var("KAJOK_DRIVER") else { return };
     let s = TcpStream::connect(at).expect("the test at KAJOK_DRIVER");
@@ -31,6 +35,8 @@ fn run(q: Value) {
     let r = match (q["do"].as_str().unwrap_or(""), v) {
         ("quit", _) => { app.exit(0); json!(true) }
         ("copy", _) => json!(arboard::Clipboard::new().and_then(|mut c| c.set_text(q["text"].as_str().unwrap_or(""))).is_ok()),
+        ("drags", _) => json!(*DRAGS.lock().unwrap()),
+        ("copied", _) => arboard::Clipboard::new().and_then(|mut c| c.get_image()).map_or(Value::Null, |i| json!({ "width": i.width, "height": i.height })),
         ("windows", _) => windows::all().iter().map(|v| {
             let (w, b, (dw, dh)) = (v.win(), v.bounds(), v.chrome());
             json!({ "id": w.label(), "title": w.title().unwrap_or_default(), "bounds": b.json(), "content": Rect { x: b.x, y: b.y + dh, w: b.w - dw, h: b.h - dh }.json(), "minimized": w.is_minimized().unwrap_or(false), "visible": w.is_visible().unwrap_or(false), "fullscreen": w.is_fullscreen().unwrap_or(false), "top": w.is_always_on_top().unwrap_or(false) })
@@ -41,6 +47,8 @@ fn run(q: Value) {
             let _ = w.set_position(tauri::LogicalPosition::new(b.x, b.y));
             json!(true)
         }
+        ("emit", Some(v)) => { if q["what"] == "blur" { windows::free(&v) } json!(true) }
+        ("send", Some(v)) => { v.send(q["what"].as_str().unwrap_or(""), &[]); json!(true) }
         ("focused", Some(v)) => json!(v.win().is_focused().unwrap_or(false)),
         (what, Some(v)) => { let w = v.win(); json!(match what { "minimize" => w.minimize(), "restore" => w.unminimize(), "hide" => w.hide(), "show" => w.show(), "focus" => w.set_focus(), "close" => w.close(), _ => Ok(()) }.is_ok()) }
         _ => json!(app.webview_windows().len()),

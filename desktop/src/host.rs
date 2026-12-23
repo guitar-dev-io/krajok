@@ -191,6 +191,8 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
         "drag" => {
             let (f, w) = (own(0)?, win.clone());
             let icon = STANDARD.decode(word(1)?.split_once(',').ok_or("no picture")?.1).map_err(text)?;
+            #[cfg(feature = "driver")] // a test has no hand to let go with: it is only told
+            if std::env::var_os("KAJOK_DRIVER").is_some() { crate::driver::drag(&f, &icon); return Ok(NONE) }
             k.app.run_on_main_thread(move || { let _ = drag::start_drag(&w, drag::DragItem::Files(vec![f]), drag::Image::Raw(icon), |_, _| {}, Default::default()); }).map_err(text)?;
             Ok(NONE)
         }

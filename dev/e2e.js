@@ -1,5 +1,5 @@
 // The whole app against the fake iOS 16 phone, and the input paths of iOS 27 as the window sends them.
-const { _electron } = require('./driver');
+const { _electron, tauri } = require('./driver');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajok2-'), logf = tmp + '/ios.log', wait = ms => new Promise(r => setTimeout(r, ms));
@@ -34,12 +34,13 @@ const CORE = process.env.CORE || path.join(__dirname, '../core/target/fake/relea
     assert(['unsupported', 'btwait'].includes(e?.code), op + ' ' + e?.code); // btwait: it would go over Bluetooth, which is not paired yet
   } ok('unsupported features are refused by the window and by the core');
   await w.click('#b-shot'); await w.waitForSelector('.shot img'); await w.screenshot({ path: tmp + '/shot1.png' });
-  await app.evaluate(({ BrowserWindow }) => { const c = BrowserWindow.getAllWindows()[0].webContents; globalThis.drags = []; c.startDrag = d => globalThis.drags.push([d.file, d.icon.getSize()]); });
-  const drag = s => w.dispatchEvent(s, 'dragstart'); await drag('.shot img'); await wait(150); let g = await app.evaluate(() => globalThis.drags);
-  assert(g.length === 1 && /iPhone 8 จำลอง .*\.png$/.test(g[0][0]) && fs.existsSync(g[0][0]) && g[0][1].height === 160, JSON.stringify(g)); ok('a captured picture can be dragged out as a file');
+  if (!tauri) await app.evaluate(({ BrowserWindow }) => { const c = BrowserWindow.getAllWindows()[0].webContents; globalThis.drags = []; c.startDrag = d => globalThis.drags.push([d.file, d.icon.getSize().height]); });
+  const drags = () => (tauri ? app.ask({ do: 'drags' }) : app.evaluate(() => globalThis.drags));
+  const drag = s => w.dispatchEvent(s, 'dragstart'); await drag('.shot img'); await wait(150); let g = await drags();
+  assert(g.length === 1 && /iPhone 8 จำลอง .*\.png$/.test(g[0][0]) && fs.existsSync(g[0][0]) && g[0][1] === 160, JSON.stringify(g)); ok('a captured picture can be dragged out as a file');
   await w.click('.shot .open'); await w.waitForSelector('#picture[open]'); await wait(200); assert.deepEqual(await w.evaluate(() => [viewImg.naturalWidth, viewImg.naturalHeight]), [750, 1334]); await w.screenshot({ path: tmp + '/shot2.png' });
-  await drag('#viewImg'); await w.click('#viewCopy'); await wait(200); assert.deepEqual(await app.evaluate(async ({ clipboard, nativeImage }) => { const [i] = await clipboard.read(), b = await i.getType('image/png'); return nativeImage.createFromBuffer(Buffer.from(await b.arrayBuffer())).getSize(); }), { width: 750, height: 1334 }); assert.equal((await app.evaluate(() => globalThis.drags)).length, 2);
-  await w.evaluate(() => host.drag('/etc/passwd', document.querySelector('.shot img').src)); await wait(100); assert.equal((await app.evaluate(() => globalThis.drags)).length, 2); await w.click('#picture button.main'); await w.click('.shot > button:last-child'); assert.equal(await w.locator('.shot').count(), 0); ok('preview, copy, and only its own files'); await w.click('#b-rec'); await wait(3000); await w.click('#b-rec'); await wait(1000); assert.equal(await w.locator('.shot.video').count(), 1); await w.screenshot({ path: tmp + '/shot3.png' }); ok('screenshot and recording');
+  await drag('#viewImg'); await w.click('#viewCopy'); await wait(200); assert.deepEqual(tauri ? await app.ask({ do: 'copied' }) : await app.evaluate(async ({ clipboard, nativeImage }) => { const [i] = await clipboard.read(), b = await i.getType('image/png'); return nativeImage.createFromBuffer(Buffer.from(await b.arrayBuffer())).getSize(); }), { width: 750, height: 1334 }); assert.equal((await drags()).length, 2);
+  await w.evaluate(() => host.drag('/etc/passwd', document.querySelector('.shot img').src)); await wait(100); assert.equal((await drags()).length, 2); await w.click('#picture button.main'); await w.click('.shot > button:last-child'); assert.equal(await w.locator('.shot').count(), 0); ok('preview, copy, and only its own files'); await w.click('#b-rec'); await wait(3000); await w.click('#b-rec'); await wait(1000); assert.equal(await w.locator('.shot.video').count(), 1); await w.screenshot({ path: tmp + '/shot3.png' }); ok('screenshot and recording');
   await w.click('#b-list'); await w.waitForSelector('.app'); let a = await w.locator('.app').allTextContents(); assert.equal(a.length, 2); assert(a[0].includes('Notes X')); await w.screenshot({ path: tmp + '/3.png' });
   await w.click('.app:first-child button:last-child'); await w.click('.app:first-child button:last-child'); await wait(1500);
   assert.deepEqual(log().find(l => l[0] === 'uninstall'), ['uninstall', 'com.example.notes']); assert.equal(await w.locator('.app').count(), 1); ok('app list and uninstall, asked twice');

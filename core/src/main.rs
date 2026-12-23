@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use phone::Phone;
 use session::{Contact, Session};
+use std::cell::Cell;
 use std::sync::{Arc, Mutex, atomic::AtomicBool};
 use tokio::{io::AsyncReadExt, net::{TcpListener, TcpStream}, sync::mpsc, task::{AbortHandle, LocalSet, spawn_local}};
 use tokio_tungstenite::tungstenite::{Message, handshake::server::{ErrorResponse, Request, Response}, http::StatusCode};
@@ -86,6 +87,7 @@ struct Connect {
 struct App {
     hub: Arc<Hub>,
     connecting: Mutex<Option<AbortHandle>>,
+    turn: Cell<u64>, // counts what was asked last, to connect or to leave: an older one that is still under way gives up
     bt: Mutex<Option<Arc<Bt>>>,
     pairing: Mutex<Option<wireless::Waiting>>,
     /// the Android that is open, by whichever way
@@ -105,14 +107,18 @@ impl App {
 
     async fn connect(&self, r: Connect) -> Result<Value> {
         self.cancel();
+        let turn = self.turn.get() + 1;
+        self.turn.set(turn);
+        let canceled = || problem("canceled", "ยกเลิกแล้ว");
         // one stream after another, as for another quality: the phone does not go to sleep in between
         if let Ok(s) = self.hub.session() { let _ = s.power("sleep", false).await; }
         self.hub.disconnect().await;
         self.hub.ended().await;
+        if self.turn.get() != turn { return Err(canceled()) }
         let (hub, kept) = (self.hub.clone(), self.kept.clone());
         *kept.lock().unwrap() = None;
         let keep = move |serial: &str, (d, me): (Arc<android::Droid>, android::Me)| { *kept.lock().unwrap() = Some(handoff::Last { serial: serial.into(), me }); Phone::Android(d) };
-        self.wait(spawn_local(async move {
+        let s = self.wait(spawn_local(async move {
             if let Some(id) = r.udid.strip_prefix(aoa::PREFIX) {
                 aoa::Companion::open(&hub, id, r.stream, r.input, r.force).await.map(Phone::Aoa)
             } else if let Some(serial) = r.udid.strip_prefix(android::PREFIX) {
@@ -127,13 +133,13 @@ impl App {
                 let (p, udid) = device::by_address(&r.addr, &r.known).await?;
                 Session::open(&hub, p, &udid, true, false, 0.0).await.map(Phone::Ios)
             }
-        })).await.map(|s| {
-            let mut v = s.describe();
-            if let Some(l) = &*self.kept.lock().unwrap() && !l.me.serial.is_empty() { v["serial"] = l.me.serial.as_str().into() }
-            *self.hub.session.lock().unwrap() = Some(s);
-            self.hub.restart_video();
-            v
-        })
+        })).await?;
+        if self.turn.get() != turn { s.close().await; return Err(canceled()) }
+        let mut v = s.describe();
+        if let Some(l) = &*self.kept.lock().unwrap() && !l.me.serial.is_empty() { v["serial"] = l.me.serial.as_str().into() }
+        *self.hub.session.lock().unwrap() = Some(s);
+        self.hub.restart_video();
+        Ok(v)
     }
 
     /// One connection is made at a time, and it can be canceled.
@@ -167,7 +173,7 @@ impl App {
             // the ways to the phone that is open, and going over to another of them
             "ways" => { let l = self.kept.lock().unwrap().clone(); match l { Some(l) => handoff::ways(&l).await, None => json!([]) } }
             "handoff" => self.handoff(q.to_way).await?,
-            "disconnect" => { self.cancel(); *self.kept.lock().unwrap() = None; h.disconnect().await; Value::Null }
+            "disconnect" => { self.cancel(); self.turn.set(self.turn.get() + 1); *self.kept.lock().unwrap() = None; h.disconnect().await; Value::Null }
             "wifi" => {
                 match q.udid.strip_prefix(android::PREFIX) {
                     Some(s) => android::set_wifi(s, q.on).await?,

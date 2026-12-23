@@ -31,10 +31,11 @@
 ## ทดสอบ
 
     KAJOK_APP=desktop/target/release/kajok node dev/e2e_native.js              # LOOK= ตรวจภาพบนจอจริง ดูในไฟล์
+    KAJOK_APP=desktop/target/release/kajok node dev/e2e_native.js view         # ซูม เต็มจอ ข้ามจอ ซ่อนแล้วแสดง
     KAJOK_NATIVE=1 KAJOK_APP=desktop/target/release/kajok node dev/e2e_more.js  # เทสต์เดิม โดยให้ macOS แสดงภาพ
 
 ## ยังไม่ได้ทำหรือยังไม่ได้ลอง
 
-- มือถือจริง, HEVC จากมือถือ (ทดสอบแค่สร้าง format และ sample), ย้ายจอที่ความละเอียดต่างกัน, เครื่องหลับแล้วตื่น, เต็มจอ, ซูมภาพ
+- มือถือจริง, HEVC จากมือถือ (ทดสอบแค่สร้าง format และ sample), เครื่องหลับแล้วตื่น, เปิดต่อเนื่องหลายชั่วโมง
 - ลากขอบหน้าต่าง: ภาพกับหน้าเว็บมาคนละทาง อาจเหลื่อมกันชั่วขณะ
-- Windows: ต้องเขียนแยก (Media Foundation + Direct3D) ควรวัด WebView2 บนเครื่องจริงก่อน
+- Windows: build และเปิดได้บนเครื่องของ GitHub กับมือถือจำลอง (`.github/workflows/tauri.yml`, `dev/smoke.js`) ภาพยังแสดงผ่าน WebView2 ตัวแสดงภาพ native ต้องเขียนแยก (Media Foundation + Direct3D) ควรวัด WebView2 บนเครื่องจริงก่อน

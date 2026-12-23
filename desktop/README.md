@@ -23,7 +23,7 @@
 
 ## ยังไม่ได้ทดสอบ
 
-- Windows: โค้ดผ่าน `cargo check` แต่ยังไม่เคย build หรือเปิด
+- Windows: GitHub build ให้ทุกครั้งที่ push branch `tauri` และเปิดทดสอบกับมือถือจำลอง (`.github/workflows/tauri.yml`) ยังไม่เคยลองบนเครื่อง Windows ของผู้ใช้กับมือถือจริง
 - ยืมเมาส์บน Mac (Relative Pointer, UHID): เขียนแล้ว `e2e_uhid.js` และท้าย `e2e_direct.js` ต้องรันตอนไม่มีใครใช้เครื่อง
 - ย่อหน้าต่าง (เทสต์ใช้ซ่อนแทนด้วย `KAJOK_HIDE=1`), ลากไฟล์เข้าออก, เลือกไฟล์, คัดลอกภาพ, กระจกใส และ iPhone จริง: ต้องลองด้วยมือ
 - `AudioDecoder` มีใน Safari 26 ขึ้นไป macOS ที่เก่ากว่านั้นอาจไม่มีเสียง

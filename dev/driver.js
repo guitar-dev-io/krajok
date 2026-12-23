@@ -5,7 +5,10 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const net = require('net'), path = require('path');
 const exe = process.env.KAJOK_APP && path.resolve(process.env.KAJOK_APP);
-if (!exe) module.exports = { _electron: require('playwright-core')._electron, tauri: false }; // KAJOK_APP unset
+if (!exe) { // ELECTRON_APP=<a packed Kajok, with app/ in its Resources>: where dev/node_modules has no Electron of its own
+  const { _electron } = require('playwright-core'), own = process.env.ELECTRON_APP && path.resolve(process.env.ELECTRON_APP, 'Contents/MacOS/Krajok');
+  module.exports = { _electron: own ? { launch: o => _electron.launch({ ...o, executablePath: own, args: (o.args || []).filter(a => a !== '--no-sandbox' && !/[\\/]app$/.test(a)) }) } : _electron, tauri: false };
+}
 else {
   const wait = ms => new Promise(r => setTimeout(r, ms)), code = f => (typeof f === 'function' ? `(${f})` : `(() => (${f}))`), js = v => (v === undefined ? 'undefined' : JSON.stringify(v));
   class Emitter { constructor() { this.l = {}; } on(e, f) { (this.l[e] ??= []).push(f); return this; } once(e, f) { const g = x => { this.off(e, g); f(x); }; return this.on(e, g); } off(e, f) { this.l[e] = (this.l[e] || []).filter(g => g !== f); } emit(e, x) { for (const f of [...this.l[e] || []]) f(x); }
@@ -57,7 +60,7 @@ else {
     async evaluate(f, a) {
       const now = await this.ask({ do: 'windows' }); let line = Promise.resolve(); const ask = q => (line = line.then(() => this.ask(q)));
       const rect = b => ({ ...b }), one = w => ({ id: w.id, getTitle: () => w.title, getBounds: () => rect(w.bounds), getContentBounds: () => rect(w.content), getSize: () => [w.bounds.width, w.bounds.height], getPosition: () => [w.bounds.x, w.bounds.y], getContentSize: () => [w.content.width, w.content.height],
-        isMinimized: () => w.minimized, isVisible: () => w.visible, isFullScreen: () => w.fullscreen, isAlwaysOnTop: () => w.top, isDestroyed: () => false, isFocused: () => ask({ do: 'focused', win: w.id }),
+        isMinimized: () => w.minimized, isVisible: () => w.visible, isFullScreen: () => w.fullscreen, isAlwaysOnTop: () => w.top, isDestroyed: () => false, isFocused: () => ask({ do: 'focused', win: w.id }), emit: n => ask({ do: 'emit', win: w.id, what: n }), webContents: { send: n => ask({ do: 'send', win: w.id, what: n }) },
         setBounds: b => { Object.assign(w.bounds, b); ask({ do: 'bounds', win: w.id, to: w.bounds }); }, setSize: (x, y) => { Object.assign(w.bounds, { width: x, height: y }); ask({ do: 'bounds', win: w.id, to: w.bounds }); }, setPosition: (x, y) => { Object.assign(w.bounds, { x, y }); ask({ do: 'bounds', win: w.id, to: w.bounds }); },
         ...Object.fromEntries(['minimize', 'restore', 'hide', 'show', 'focus', 'close'].map(n => [n, () => ask({ do: n, win: w.id })])) });
       const all = now.map(one);

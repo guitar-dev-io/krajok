@@ -1,7 +1,7 @@
 // The phone's sound: Opus packets from the core, played in step with the picture.
 // Packets arrive unevenly, so a little is kept waiting. How much follows the picture: more when the
 // sound runs ahead of it, less when it falls behind.
-const MIN = .04, MAX = .3;
+const MIN = .04, HUM = 1e-6, MAX = .3;
 const since = (a, b) => (a - b) | 0; // µs between two 32-bit clocks
 
 export class Sound {
@@ -79,11 +79,14 @@ export class Sound {
   /** A track of the sound for a recording. */
   track() {
     if (!this.ctx) return null;
-    this.tap ??= this.ctx.createMediaStreamDestination();
+    if (!this.tap) { // WebKit's recorder leaves out the time in which no sound comes, and pictures with it: something always does
+      this.tap = this.ctx.createMediaStreamDestination();
+      this.hum = this.ctx.createConstantSource(); this.hum.offset.value = HUM; this.hum.connect(this.tap); this.hum.start();
+    }
     this.mix.connect(this.tap);
     return this.tap.stream.getAudioTracks()[0] ?? null;
   }
-  untrack() { if (this.tap) { this.mix.disconnect(this.tap); this.tap = null; } }
+  untrack() { if (this.tap) { this.mix.disconnect(this.tap); this.hum.stop(); this.tap = this.hum = null; } }
 
   /** The same phone's sound comes another way from here on, with a clock of its own; a recording keeps its track. */
   again() {
@@ -94,7 +97,7 @@ export class Sound {
 
   close() {
     const { dec, ctx } = this;
-    this.dec = this.ctx = this.gain = this.mix = this.tap = null;
+    this.dec = this.ctx = this.gain = this.mix = this.tap = this.hum = null;
     this.next = this.line = this.base = this.time = this.ts = undefined;
     this.dead = false; this.hold = .08;
     try { dec?.close(); } catch { /* already closed */ }
