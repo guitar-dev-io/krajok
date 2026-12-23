@@ -19,7 +19,7 @@ function glass(win, on = glassOn()) {
 if (process.env.KRAJOK_USERDATA) app.setPath('userData', process.env.KRAJOK_USERDATA);
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
 let launch = args.parse(process.argv.slice(1)); // ways of input for this run; the settings stay as they are
-if (launch.bad.length) console.error(`krajok: ${launch.bad.join(' ')} is not supported, use sdk or uhid, and direct or relative for --pointer-mode`);
+if (launch.bad.length) console.error(`krajok: ${launch.bad.join(' ')} is not supported, use sdk or uhid, and direct or relative for --pointer-mode; --start-app takes a package name`);
 if (!app.requestSingleInstanceLock({ launch })) app.quit();
 
 // One window per phone, each with a core of its own: what goes wrong with one phone leaves the others alone.
@@ -178,12 +178,12 @@ h('open-app', (udid, pkg, name, key) => {
   if (showPhone(`${udid}#${pkg}`)) return 'shown';
   createWindow({ ...launch, app: { udid, pkg, name } }); return 'opened';
 });
-/** From the command line: --start-app=<package> -s <serial>. Without a serial, the phone it was last opened on. */
+/** From the command line: --start-app=<package> -s <serial>. Without a serial, the phone it was last opened on; and where it was on none, the page looks for the one that is here. */
 const appFromArgs = l => {
   if (!l?.app) return null;
   const was = (settings.appRecent || []).find(r => r.pkg === l.app.pkg && (!l.app.serial || r.udid === 'adb:' + l.app.serial || r.key === l.app.serial));
   const udid = l.app.serial ? 'adb:' + l.app.serial : was?.udid;
-  return udid ? { udid, pkg: l.app.pkg, name: was?.name || l.app.pkg } : null;
+  return { udid: udid || '', pkg: l.app.pkg, name: was?.name || l.app.pkg };
 };
 hv('phones', v => [...views].filter(o => o !== v && o.phone).map(o => o.phone));
 // The computer is one mouse: one window at a time has it. A polite one does not take it from another.
@@ -312,10 +312,10 @@ async function aiRun(tool, a) {
 const aiList = () => ai.clients(process.env.KRAJOK_HOME || app.getPath('home'), process.env, process.platform);
 const aiArgs = () => [corePath(), ['mcp', aiFile()]];
 h('ai-status', () => ai.status(aiList(), ...aiArgs()));
-h('ai-install', () => {
+h('ai-install', gone => {
   // macOS runs a program that was not moved out of Downloads from a place that changes each time
   if (corePath().includes('/AppTranslocation/')) return ['ย้าย Kajok (ไฟล์ Krajok.app) ไปไว้ในโฟลเดอร์ Applications แล้วเปิดใหม่ก่อน'];
-  return ai.install(aiList(), ...aiArgs());
+  return ai.install(gone ? aiList().filter(ai.gone) : aiList(), ...aiArgs()); // or only mend those that lost their Kajok
 });
 h('ai-remove', () => ai.remove(aiList()));
 h('about', () => ({ version: app.getVersion(), camera: mac ? systemPreferences.getMediaAccessStatus('camera') : null, dev: OWNER, devName: settings.devName || OWNER }));
@@ -337,7 +337,7 @@ h('update', async force => {
     const [rel, who] = await Promise.all([github(`repos/${REPO}/releases/latest`), github('users/' + OWNER).catch(() => null)]);
     if (who?.name && who.name !== settings.devName) { settings.devName = who.name; save(); }
     const version = rel?.tag_name?.replace(/^v/, '') || null, want = mac ? `-mac-${process.arch}.zip` : win32 ? '-windows-x64.zip' : null;
-    const file = want && rel?.assets?.find(a => a.name.endsWith(want))?.browser_download_url;
+    const file = want && rel?.assets?.find(a => a.name.startsWith('Krajok-') && a.name.endsWith(want))?.browser_download_url;
     latest = { at: Date.now(), current: app.getVersion(), version, newer: !!version && later(version, app.getVersion()), page: rel?.html_url || `https://github.com/${REPO}/releases`, file: file || null };
   }
   const tell = latest.newer && !told; if (!force) told ||= latest.newer; // one window says it, once
@@ -409,7 +409,7 @@ hv('inset', v => v.inset);
 
 app.on('second-instance', (_e, _argv, _dir, d) => {
   const l = d?.launch, a = appFromArgs(l);
-  if (a) return showPhone(`${a.udid}#${a.pkg}`) || createWindow({ ...launch, app: a });
+  if (a) return (a.udid && showPhone(`${a.udid}#${a.pkg}`)) || createWindow({ ...launch, app: a });
   createWindow(l && (l.mouse || l.keyboard || l.pointer || l.bad.length) ? l : launch);
 });
 app.whenReady().then(() => {

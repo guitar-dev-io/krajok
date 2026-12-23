@@ -1,6 +1,6 @@
 // Bluetooth control against the fake iOS 16 phone. The core is built with `fake-bt`; this script plays the phone's
 // pointer: it takes absolute positions or not, and moves by the curve that iPhone Use measured on an iPhone 7.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokbt-'), blog = tmp + '/bt.log', wait = ms => new Promise(r => setTimeout(r, ms));

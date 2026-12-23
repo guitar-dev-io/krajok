@@ -15,6 +15,15 @@ $('aiIn').onclick = async () => {
 };
 $('aiOut').onclick = async () => { const bad = await host.aiRemove(); if (!bad.length) { ctx.put('ai', false); $('sAi').checked = false; } aiSays(bad); };
 
+/** Told once, at the start: an AI program that starts a Kajok which was moved or deleted only says that it cannot connect. */
+export async function aiLost() {
+  if (!ctx.set.ai || !(await host.aiStatus()).some(c => c.gone)) return;
+  toast('AI ยังเชื่อมกับ Kajok ที่ถูกย้ายหรือลบไปแล้ว จึงสั่งมือถือไม่ได้', ['แก้ให้', async () => {
+    const bad = await host.aiInstall(true);
+    toast(bad.length ? 'ทำไม่สำเร็จ: ' + bad.join(' · ') : 'แก้แล้ว ปิดและเปิดโปรแกรม AI ใหม่หนึ่งครั้งจึงจะใช้ได้', null, 9000);
+  }], 20000);
+}
+
 let aiT;
 const nap = ms => new Promise(r => setTimeout(r, ms)), AI_SIDE = 1100;
 // Pictures go out no larger than this, and every coordinate is in pixels of such a picture.
@@ -43,7 +52,8 @@ const aiTools = {
   async screenshot() {
     if (!ctx.screen.first) throw new Error('There is no picture yet');
     const [width, height] = aiSize(), c = el('canvas', { width, height }), g = c.getContext('2d');
-    g.imageSmoothingQuality = 'high'; g.drawImage($('screen'), 0, 0, width, height);
+    await ctx.native.take();
+    try { g.imageSmoothingQuality = 'high'; g.drawImage($('screen'), 0, 0, width, height); } finally { ctx.native.give(); }
     return { text: `${width}x${height}`, image: c.toDataURL('image/jpeg', .82).split(',')[1] };
   },
   async read_screen() {
@@ -101,6 +111,7 @@ host.onAi(async (id, tool, args) => {
   try {
     if (!Object.hasOwn(aiTools, tool)) throw new Error('unknown tool');
     if (!['list_phones', 'connect_phone'].includes(tool) && (!ctx.live || ctx.connecting)) throw new Error('No phone is open here');
+    if (['tap', 'swipe', 'type_text', 'press_button', 'open_app', 'connect_phone'].includes(tool)) ctx.lead(false); // AI acts on one phone, never on a group
     if (tool !== 'list_phones') { $('ai').hidden = false; clearTimeout(aiT); }
     r = await aiTools[tool](args);
   } catch (e) { r = { error: e.message }; }

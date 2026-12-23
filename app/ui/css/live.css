@@ -7,6 +7,12 @@
   position: relative; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; display: block;
   outline: none; touch-action: none; cursor: default; object-fit: contain;
 }
+/* the system shows the picture under the page (native.js): nothing of the page lies there but what is over the picture */
+html.native, .native body, .native #live, .native #stageBox { background: transparent !important }
+.native #screen { opacity: 0 }
+#under { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: #0b0e0e }
+.glass #under { background: var(--ground) }
+#behind { position: absolute; inset: 0; z-index: -2; pointer-events: none }
 #wait { position: absolute; color: #a9b7b5 }
 
 /* the device frame (frame.js): the body lies behind the picture; over it only the camera, and the buttons beside it */
@@ -55,6 +61,15 @@
   background: var(--act); color: var(--on); border-radius: 9px; padding: 6px 6px 6px 14px; white-space: nowrap;
 }
 #ai button { padding: 3px 12px; color: var(--ink) }
+
+/* several phones do the same (group.js) */
+#group {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 10px; align-items: center; max-width: calc(100% - 16px);
+  background: var(--act); color: var(--on); border-radius: 9px; padding: 4px 4px 4px 12px; font-size: 13px; white-space: nowrap; pointer-events: none;
+}
+#ai:not([hidden]) ~ #group { bottom: 56px }
+#group span { overflow: hidden; text-overflow: ellipsis }
+#group button { padding: 2px 10px; color: var(--ink); pointer-events: auto }
 
 /* the picture goes from one way to another: what is done now, or what to choose */
 #move {

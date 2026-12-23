@@ -1,5 +1,5 @@
 // UHID input in the whole app, against the fake Android phone. It shows what is sent, not what a real phone makes of it.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokuhid-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

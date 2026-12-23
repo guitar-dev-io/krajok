@@ -1,5 +1,5 @@
 // Files dropped on the window and the phone's notifications on this computer, against the fake Android phone.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokfiles-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -19,15 +19,16 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(1500);
 
     // a file: into Download, named safely, and the gallery told
-    const doc = path.join(tmp, "รูป 'ทดสอบ'.jpg"); fs.writeFileSync(doc, Buffer.alloc(150000, 7));
+    const doc = path.join(tmp, "รูป 'ทดสอบ'.jpg"); fs.writeFileSync(doc, Buffer.alloc(150000, 7)); fs.utimesSync(doc, 1600000000, 1600000000);
     let n = log().length; await w.evaluate(f => krajok.sendFile(f, f.split('/').pop()), doc);
     await until(async () => (await toast()).includes('ไปที่ /sdcard/Download ในมือถือแล้ว'), 'sent');
     const push = log().slice(n).find(l => l[0] === 'push'); assert.deepEqual(push.slice(1), ['/sdcard/Download/รูป _ทดสอบ_.jpg,33188', 150000]);
+    assert.deepEqual(log().slice(n).find(l => l[0] === 'time'), ['time', 1600000000]);
     assert(log().slice(n).some(l => l[0] === 'exec' && l[1].includes("MEDIA_SCANNER_SCAN_FILE -d 'file:///sdcard/Download/รูป _ทดสอบ_.jpg'")));
     ok('a file goes to Download, its name made safe for the shell, and the gallery is told');
     // where things go, as chosen in the settings: a folder on the phone, and one for the captures
     await w.click('#b-menu'); await w.click('#b-gear'); await w.waitForSelector('#settings[open]'); await w.click('#tab-files');
-    assert((await w.textContent('#pShot')).endsWith('Krajok')); assert(await w.isHidden('#pShotBack'));
+    await until(async () => (await w.textContent('#pShot')).endsWith('Krajok'), 'the folder for captures'); assert(await w.isHidden('#pShotBack'));
     await w.fill('#pDroid', 'DCIM'); await w.dispatchEvent('#pDroid', 'change'); await until(async () => (await toast()).includes('ต้องขึ้นต้นด้วย /'), 'refused');
     await w.fill('#pDroid', '/sdcard/DCIM/Krajok/'); await w.dispatchEvent('#pDroid', 'change');
     const shots = path.join(tmp, 'my shots'); await w.evaluate(d => host.set('shotDir', d), shots); await w.click('#settings menu .main');
@@ -42,6 +43,20 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     n = log().length; await w.evaluate(f => krajok.sendFile(f, 'game.apk'), apk);
     await until(async () => (await toast()).includes('ติดตั้ง game.apk แล้ว'), 'installed');
     assert.deepEqual(log().slice(n).find(l => l[0] === 'apk'), ['apk', 4000]); ok('an .apk is installed');
+    // a large one tells how much of it went; it is read as it goes
+    const big = path.join(tmp, 'big.bin'); fs.closeSync(fs.openSync(big, 'w')); fs.truncateSync(big, 3e9);
+    await w.evaluate(() => { window.said = []; new MutationObserver(() => said.push(document.querySelector('#toast span')?.textContent)).observe(document.getElementById('toast'), { childList: true, subtree: true }); });
+    n = log().length; await w.evaluate(f => krajok.sendFile(f, 'big.bin'), big); await until(async () => (await toast()).includes('ส่ง big.bin ไปที่'), 'the large one', 60000);
+    const pc = (await w.evaluate(() => said)).map(t => +/กำลังส่ง big\.bin (\d+)%/.exec(t)?.[1]).filter(x => x >= 0); assert(pc.length > 1 && pc.every((x, i) => !i || x >= pc[i - 1]), JSON.stringify(pc)); assert.equal(log().slice(n).find(l => l[0] === 'push')[2], 3e9); fs.rmSync(big);
+    ok(`a file of 3 GB goes too, and the window tells how much of it went (${pc.length} times)`);
+    // commands that the user types
+    const slow = w.evaluate(() => krajok.call('shell', { text: 'forever' }));
+    await w.click('#b-menu'); await w.click('#b-cmd'); await w.waitForSelector('#shell[open]'); const type = async c => { await w.fill('#shCmd', c); await w.click('#shRun'); await until(() => w.evaluate(() => !document.getElementById('shRun').disabled), c); return [await w.evaluate(() => document.getElementById('shOut').value), await w.textContent('#shEnd')]; };
+    assert.deepEqual(await type('adb shell wm size'), ['Physical size: 1080x2400', 'เสร็จแล้ว']); assert.deepEqual(await type("echo 'a b'; exit 3"), ['a b', 'จบด้วยรหัส 3']); assert((await type('adb install x.apk'))[1].includes('adb shell'));
+    { const [o, e] = await type('flood'); assert(o.length === 256 << 10 && e.includes('256 KB')); } assert.deepEqual(log().filter(l => l[0] === 'typed' && l[2] !== 'forever').map(l => l[2]), ['wm size', "echo 'a b'; exit 3", 'flood']);
+    await w.fill('#shCmd', 'wm size'); await w.click('#shSave'); await w.click('#shSave'); assert.equal(await w.evaluate(() => document.querySelectorAll('#shSaved span').length), 1); assert.deepEqual(JSON.parse(fs.readFileSync(tmp + '/settings.json', 'utf8')).cmds, ['wm size']);
+    await w.click('#shSaved span .quiet'); assert.equal(await w.evaluate(() => document.querySelectorAll('#shSaved span').length), 0); await w.click('#shell menu button[value=ok]'); ok('a typed command: its answer, its code, what is too long, and what is not for the phone');
+    { const r = await slow; assert.deepEqual(r, { out: 'first', code: null, cut: 'time' }); await until(() => log().some(l => l[0] === 'hung up'), 'hung up'); } ok('one that does not end is left after 30 seconds, with what it said');
     // a folder is not sent
     await w.evaluate(f => krajok.sendFile(f, 'x'), tmp); await until(async () => (await toast()).includes('ส่งได้เฉพาะไฟล์'), 'folder'); ok('a folder is refused');
     // held over the window: it says where it goes

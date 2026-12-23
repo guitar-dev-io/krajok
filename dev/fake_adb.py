@@ -1,6 +1,6 @@
 """An adb server with one Android phone behind it, for tests only. usage: fake_adb.py <log> ; prints the port.
 Speaks the smart socket protocol and scrcpy 5.2's sockets: H.264 in its packets, and a log of the control messages."""
-import json, re, socket, struct, subprocess, sys, threading, time
+import json, re, shlex, socket, struct, subprocess, sys, threading, time
 log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; displays = {}; settings = {'stay': '0', 'timeout': '60000', 'touches': '0'}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True, touch=True, lit=True)
 phones = {'SER1': 'SER1'}
 ids = {}  # an android_id of its own, by adb's serial
@@ -38,12 +38,14 @@ def audio(s, srv):
     s.sendall(b'opus' + struct.pack('>QI', 1 << 62, 8) + b'OpusHead'); i = 0
     while True: s.sendall(struct.pack('>QI', t0(srv), len(A[i % len(A)])) + A[i % len(A)]); i += 1; time.sleep(max(0, srv['t0'] + i * .02 - time.time()))
 def full(s, n):
-    b = b''
+    b = bytearray()
     while len(b) < n:
-        x = s.recv(n - len(b))
+        x = s.recv(min(n - len(b), 1 << 20))
         if not x: raise EOFError
         b += x
-    return b
+    return bytes(b)
+def past(s, n):  # reads a large one without keeping it
+    while n: x = s.recv(min(n, 1 << 20)); n -= len(x); assert x
 def ok(s, d=None): s.sendall(b'OKAY' + (b'' if d is None else b'%04x' % len(d) + d))
 def fail(s, m): s.sendall(b'FAIL%04x' % len(m) + m); s.close()
 def video(s, srv):
@@ -103,14 +105,18 @@ def shell(s, c, me):
         if stuck.is_set(): time.sleep(30)
         return s.close()
     note('exec', c)
-    if 'getprop ro.product' in c: s.sendall(('Xiaomi จำลอง\n25128PNA1G\n16\nXiaomi\n' + (told.get(me, phones.get(me, '')) + '\n' if 'ro.serialno' in c else '')).encode())
+    if c.startswith("sh -c '"):  # typed by the user
+        t = shlex.split(c.split(' 2>&1')[0])[2]; note('typed', me, t); out, code = {'wm size': (b'Physical size: 1080x2400\n', 0), 'flood': (b'x' * 400000, 0), "echo 'a b'; exit 3": (b'a b\n', 3)}.get(t, (b'', 0))
+        if t == 'forever': s.sendall(b'first\n'); s.recv(1); note('hung up'); return s.close()
+        s.sendall(out + f'\x01krajok:{code}\n'.encode())
+    elif 'getprop ro.product' in c: s.sendall(('Xiaomi จำลอง\n25128PNA1G\n16\nXiaomi\n' + (told.get(me, phones.get(me, '')) + '\n' if 'ro.serialno' in c else '')).encode())
     elif 'getprop ro.build' in c: s.sendall(f'16\n36\nPhysical size: 1080x2400\nPhysical density: 440\nuhid\nme={told.get(me, phones.get(me, ""))}/{ids.get(me, "id-" + phones.get(me, ""))}\n'.encode())
     elif 'ro.serialno' in c: s.sendall(told.get(me, phones.get(me, '')).encode() + b'\n')
     elif 'app_process / Icons' in c: note('icons'); s.sendall(b'jp.naver.line.android iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\n' if files.pop('/data/local/tmp/krajok-icons.dex', None) else b'Aborted\n')
     elif 'list_apps' in c and not files.get(re.search(r'CLASSPATH=(\S+)', c)[1]): s.sendall(b'Aborted\n')  # as Android says when the file is not there
     elif 'list_apps' in c: s.sendall(b'[server] INFO: List of apps:\n * Settings                       com.android.settings\n - LINE                           jp.naver.line.android\n')
     elif c.startswith('ps '): s.sendall(b'NAME\njp.naver.line.android\n')
-    elif 'package install' in c: n = int(re.search(r'-S (\d+)', c)[1]); note('apk', len(full(s, n))); s.sendall(b'Success\n')
+    elif 'package install' in c: n = int(re.search(r'-S (\d+)', c)[1]); past(s, n); note('apk', n); s.sendall(b'Success\n')
     elif 'uiautomator' in c:
         s.sendall('Physical size: 1440x3200\nOverride size: 1080x2400\n<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" text="" content-desc="" bounds="[0,0][1080,2400]" clickable="false" resource-id=""><node class="android.widget.Button" text="ส่ง &amp; ปิด" content-desc="" clickable="true" resource-id="a:id/ok" bounds="[440,1100][640,1300]"/></node></hierarchy>'.encode())
     elif 'krajok-uhid-ok' in c: s.sendall(b'krajok-uhid-ok\n' if may['uhid'] else b'')
@@ -187,12 +193,13 @@ def serve(s):
             if q == 'test:half': servers['last']['turn'] = 4 - servers['last'].get('turn', 1); servers['last']['reset'] = True; return ok(s, b'')  # to the other side: the size stays
             if q.startswith('exec:'): ok(s); return shell(s, q[5:], me)
             if q == 'sync:':
-                ok(s); b = b''; _, n = struct.unpack('<4sI', full(s, 8)); path = full(s, n).decode()
+                ok(s); b = []; size = 0; _, n = struct.unpack('<4sI', full(s, 8)); path = full(s, n).decode()
                 while True:
                     i, n = struct.unpack('<4sI', full(s, 8))
                     if i == b'DONE': break
-                    b += full(s, n)
-                files[re.sub(r',\d+$', '', path)] = b; note('push', path, len(b)); s.sendall(b'OKAY\0\0\0\0'); return s.close()
+                    d = full(s, n); size += n
+                    if size < 1 << 24: b.append(d)
+                files[re.sub(r',\d+$', '', path)] = b''.join(b); note('push', path, size); note('time', n); s.sendall(b'OKAY\0\0\0\0'); return s.close()
             if q.startswith('localabstract:'):
                 srv = servers.get(q[14:])
                 if not srv: return fail(s, b'closed')

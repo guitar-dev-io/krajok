@@ -47,6 +47,7 @@
     <div id="hw" hidden></div>
     <div id="shots" aria-live="polite"></div>
     <div id="ai" hidden role="status"><span>AI กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
+    <div id="group" hidden role="status"><span id="groupSays"></span><button id="groupOff">หยุด</button></div>
     <p id="wait">กำลังรอภาพ</p>
     <div id="move" hidden role="status"></div>
   </div>
@@ -90,6 +91,7 @@
     <h4>หน้าต่าง</h4>
     <div class="card">
       <label class="row" id="glassRow" hidden><span>หน้าต่างแบบกระจก มองเห็นพื้นหลังจางๆ</span><input type="checkbox" id="sGlass"></label>
+      <label class="row" id="nativeRow" hidden><span>ให้ macOS แสดงภาพมือถือเอง ใช้ CPU น้อยลง (ทดลอง)</span><input type="checkbox" id="sNative"></label>
       <label class="row"><span>หน้าต่างไม่มีขอบ (มีผลกับหน้าต่างที่เปิดครั้งต่อไป)</span><input type="checkbox" id="sBare"></label>
     </div>
   </section>
@@ -345,17 +347,26 @@
 </form></dialog>
 
 <dialog id="apps"><form method="dialog">
-  <h2 id="appsTitle">แอปในเครื่อง</h2>
-  <div class="find"><input type="text" id="appFind" placeholder="ค้นหาแอป" aria-label="ค้นหาแอป"><button type="button" id="appInstall">ติดตั้งไฟล์ .ipa</button></div>
-  <div id="appQuick"></div>
+  <header><h2 id="appsTitle">แอปในเครื่อง</h2><button type="button" id="appInstall" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10.500 12 14.500l4-4M4.500 15.500V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.500"/></svg><span>ติดตั้งแอป</span></button><button class="quiet x" value="cancel" title="ปิด" aria-label="ปิด"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></svg><input type="text" id="appFind" placeholder="ค้นหาแอป" aria-label="ค้นหาแอป"></label>
   <div id="appRows"></div>
-  <menu><button class="quiet" value="cancel">ปิด</button></menu>
+  <section id="appOne" hidden></section>
 </form></dialog>
 
 <dialog id="picture"><form method="dialog">
   <img id="viewImg" alt="ภาพที่จับไว้">
   <p>ลากภาพไปวางในแอปอื่นได้เลย</p>
   <menu><button type="button" id="viewTrash" class="quiet">ลบ</button><button type="button" id="viewShow" class="quiet">เปิดโฟลเดอร์</button><button type="button" id="viewCopy">คัดลอก</button><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="shell"><form method="dialog">
+  <h2>คำสั่ง ADB</h2>
+  <p class="note">รันบน <b id="shOn"></b> แบบเดียวกับ adb shell และมีผลกับมือถือจริง</p>
+  <div class="line"><input type="text" id="shCmd" aria-label="คำสั่ง ADB" placeholder="wm size" maxlength="4000" spellcheck="false" autocomplete="off" autocapitalize="off"><button type="button" id="shRun" class="main">รัน</button></div>
+  <div id="shSaved"></div>
+  <textarea id="shOut" rows="12" readonly aria-label="ผลลัพธ์" spellcheck="false"></textarea>
+  <p id="shEnd" class="note" role="status"></p>
+  <menu><button type="button" id="shSave" class="quiet">บันทึกคำสั่งนี้</button><button type="button" id="shCopy">คัดลอกผลลัพธ์</button><button value="ok">ปิด</button></menu>
 </form></dialog>
 
 <dialog id="typing"><form method="dialog">

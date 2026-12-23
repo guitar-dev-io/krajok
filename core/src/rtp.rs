@@ -8,6 +8,8 @@ pub const JPEG: u8 = 3;
 pub const PNG: u8 = 4;
 /// Sound: 48 kHz, two channels.
 pub const OPUS: u8 = 5;
+/// The same without packing, 16 bits: for a recording of what the core plays itself.
+pub const PCM: u8 = 6;
 
 /// One encoded picture; Annex-B for H.264 and HEVC.
 #[derive(Debug, Clone)]

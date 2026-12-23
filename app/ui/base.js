@@ -17,3 +17,5 @@ export function toast(t, act, ms = 4500) {
   box.replaceChildren(el('span', { textContent: t }), ...(act ? [el('button', { textContent: act[0], onclick: () => { hide(); act[1](); } })] : []), x);
   placeToast(); box.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms);
 }
+/** A button of the bar or the menu that is on or off. */
+export const press = (...a) => ctx.press(...a);

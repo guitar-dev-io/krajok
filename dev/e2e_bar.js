@@ -1,5 +1,5 @@
 // The toolbar and the settings, against the fake Android phone: what comes into the bar where there is room, the menu's switches, and the kinds of settings.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const assert = require('assert'), fs = require('fs'), net = require('net'), path = require('path');
 const tmp = fs.mkdtempSync('/tmp/krajokbar-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -25,6 +25,14 @@ const tmp = fs.mkdtempSync('/tmp/krajokbar-'), wait = ms => new Promise(r => set
     await size(415, 780); assert.equal(await up(), 'up,down,turn,full'); assert(await w.isVisible('#b-up') && await w.getAttribute('#b-up', 'aria-label'));
     const n = fs.readFileSync(tmp + '/adb.log', 'utf8').length; await w.click('#b-up'); await w.click('#b-up'); await wait(200);
     assert.equal(fs.readFileSync(tmp + '/adb.log', 'utf8').slice(n).split('\n').filter(l => l.startsWith('["key"')).length, 4, 'two presses, down and up'); ok('a high window: volume, turning and full screen in the bar');
+    const menu = () => w.evaluate(() => document.getElementById('moreMenu').matches(':popover-open'));
+    for (const want of [true, false, true, false]) { await w.click('#b-menu'); await wait(250); assert.equal(await menu(), want, 'the menu after a press'); } ok('the button of the menu opens it, and closes it');
+    for (const id of ['view', 'list']) {
+      const d = { view: 'view', list: 'apps' }[id], open = () => w.evaluate(d => document.getElementById(d).open, d);
+      await w.click('#b-' + id); await wait(400); assert(await open(), d); const r = await w.locator('#' + d).boundingBox(); await w.mouse.click(r.x + 12, r.y + 12); await wait(200); assert(await open(), 'a press inside leaves it open');
+      const b = await w.locator('#b-' + id).boundingBox(); await w.mouse.click(b.x + b.width - 4, 45); await wait(200); assert(!await open(), 'a press beside ' + d + ' closes it');
+    } ok('what a button of the bar opens is closed by a press beside it');
+    assert(await w.evaluate(() => document.getElementById('moreMenu').contains(document.getElementById('b-group')))); assert.equal(await w.evaluate(() => document.querySelector('#moreMenu button').id), 'b-group'); ok('one phone: controlling several is the first in the menu');
     await size(415, 420); assert.equal(await up(), ''); await w.click('#b-menu'); await w.click('#b-up'); assert(await w.isVisible('#moreMenu'), 'open for the next press');
     { const m = await w.locator('#moreMenu').boundingBox(), h = await w.evaluate(() => innerHeight); assert(m.y >= 0 && m.y + m.height <= h, JSON.stringify([m, h])); }
     await w.click('#b-gear'); await w.waitForSelector('#settings[open]'); await w.keyboard.press('Escape'); ok('a low window: they are in the menu, which scrolls and stays open for the volume');

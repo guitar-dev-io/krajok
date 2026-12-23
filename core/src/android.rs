@@ -11,9 +11,10 @@ use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufRea
 pub(crate) mod pad;
 
 /// Tells the icons of the apps: core/icons/Icons.java
-const ICONS: &[u8] = include_bytes!("../assets/icons.dex");
+static ICONS: &[u8] = include_bytes!("../assets/icons.dex");
 const ICONS_PATH: &str = "/data/local/tmp/krajok-icons.dex";
-const SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
+// static, not const: a const is put into the program again for each part that uses it
+static SERVER: &[u8] = include_bytes!("../assets/scrcpy-server");
 pub const VERSION: &str = "5.2"; // the server refuses any other
 const PATH: &str = "/data/local/tmp/krajok-server.jar";
 /// The same file for reading the app list. The server that streams removes its own file as it starts, so that one is gone by then.
@@ -49,6 +50,19 @@ fn server_at(path: &str, args: &str) -> String {
 /// Goes into a shell command, so nothing but what a package name may have.
 fn package(id: &str) -> Result<&str> {
     if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_') { Ok(id) } else { Err(err("ชื่อแอปไม่ถูกต้อง")) }
+}
+
+/// What was typed, also when it was copied with `adb shell` before it.
+fn shell_command(cmd: &str) -> Result<&str> {
+    let cmd = cmd.trim();
+    let mut c = cmd;
+    if let Some(r) = c.strip_prefix("adb ") {
+        c = r.trim_start();
+        if let Some(r) = c.strip_prefix("-s ") { c = r.trim_start().split_once(' ').map_or("", |s| s.1).trim_start() }
+        c = c.strip_prefix("shell ").ok_or_else(|| err("ใช้ได้เฉพาะคำสั่งที่รันบนมือถือ (adb shell …)"))?.trim();
+    }
+    if c.is_empty() || c.len() > 4000 { return Err(err("คำสั่งว่างหรือยาวเกินไป")) }
+    Ok(c)
 }
 
 /// The message that starts an app, on the display that the server shows.
@@ -818,7 +832,7 @@ impl Droid {
             // the screen and power through scrcpy's server: its options at the start, and SET_DISPLAY_POWER
             "power": true, "resize": own,
             "stream": true, "touch": true, "multi": true, "keys": true, "buttons": !own, "back": true, "clipboard": true, "launch": !own,
-            "quality": true, "audio": self.about.sdk >= 30 && !own, "dup": self.about.sdk >= 33 && !own, "lock": true, "pad": self.about.uhid && !own, "clip": true,
+            "quality": true, "audio": self.about.sdk >= 30 && !own, "dup": self.about.sdk >= 33 && !own, "lock": true, "shell": true, "pad": self.about.uhid && !own, "clip": true,
             // App Mode: Android 10 and later make a display for one app (scrcpy's new_display)
             "window": self.about.sdk >= 29 && !own } })
     }
@@ -1051,11 +1065,13 @@ impl Droid {
             "launch" => {
                 self.send(launch(package(id)?))
             }
+            // the phone's own page about the app: permissions, storage
+            "info" => adb::run(&self.serial, &format!("am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{}", package(id)?), &[]).await.map(|_| ()),
             "stop" => adb::run(&self.serial, &format!("am force-stop {}", package(id)?), &[]).await.map(|_| ()),
             "uninstall" => done(adb::run(&self.serial, &format!("pm uninstall {}", package(id)?), &[]).await?),
             "install" => {
-                let b = tokio::fs::read(id).await?;
-                done(adb::run(&self.serial, &format!("cmd package install -r -S {}", b.len()), &b).await?)
+                let (f, n) = (tokio::fs::File::open(id).await?, tokio::fs::metadata(id).await?.len());
+                done(adb::run_from(&self.serial, &format!("cmd package install -r -S {n}"), f, self.sending(id, n)).await?)
             }
             _ => Err(err(format!("unknown action {action}"))),
         }
@@ -1067,7 +1083,6 @@ impl Droid {
     pub async fn push(&self, file: &str, dir: &str) -> Result<String> {
         let m = tokio::fs::metadata(file).await?;
         if !m.is_file() { return Err(err("ส่งได้เฉพาะไฟล์ ไม่ใช่โฟลเดอร์")) }
-        if m.len() > 2 << 30 { return Err(err("ไฟล์ใหญ่เกิน 2 GB")) }
         let unsafe_char = |c: char| matches!(c, '\'' | '"' | '\\' | '\n' | '\r' | '`' | '$');
         let name: String = std::path::Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
             .chars().map(|c| if c == '/' || unsafe_char(c) { '_' } else { c }).collect();
@@ -1075,11 +1090,30 @@ impl Droid {
         let dir = match dir.trim().trim_end_matches('/') { "" => "/sdcard/Download", d => d };
         if !dir.starts_with('/') || dir.chars().any(unsafe_char) || dir.split('/').any(|p| p == "..") { return Err(err("โฟลเดอร์ในมือถือต้องขึ้นต้นด้วย / เช่น /sdcard/Download")) }
         let to = format!("{dir}/{name}");
-        adb::push(&self.serial, &to, &tokio::fs::read(file).await?).await?;
+        // with the time of the file, as `adb push`: the gallery puts pictures in order by it
+        let time = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |t| t.as_secs() as u32);
+        adb::send_file(&self.serial, &to, tokio::fs::File::open(file).await?, time, self.sending(file, m.len())).await?;
         // so that the gallery and the files app see it now
         let _ = adb::quick(&self.serial, &format!("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{to}'"), 5).await;
         Ok(dir.to_owned())
     }
+
+    /// Tells the window how much of a file went, a few times a second.
+    fn sending(&self, file: &str, all: u64) -> impl FnMut(u64) + use<> {
+        let (hub, name, mut last) = (self.hub.clone(), std::path::Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), Instant::now());
+        move |sent| if last.elapsed() > Duration::from_millis(300) { last = Instant::now(); hub.event("sent", json!({ "name": name, "sent": sent, "all": all })) }
+    }
+
+    /// A command that the user typed, run on the phone as `adb shell` does: what it said, its exit code, and whether it was cut off.
+    pub async fn shell(&self, cmd: &str) -> Result<Value> {
+        let cmd = shell_command(cmd)?;
+        const END: &str = "\u{1}krajok:";
+        let (out, cut) = adb::hear(&self.serial, &format!("sh -c '{}' 2>&1 </dev/null; echo \"{END}$?\"", cmd.replace('\'', r"'\''")), 256 << 10, 30).await?;
+        let (out, code) = out.rsplit_once(END).map_or((out.as_str(), None), |(o, c)| (o, c.trim().parse::<i32>().ok()));
+        Ok(json!({ "out": out.trim_end(), "code": code, "cut": cut }))
+    }
+
+    pub fn has_sound(&self) -> bool { self.want.audio && self.about.sdk >= 30 }
 
     /// What the phone shows in its notification shade, read the way `dumpsys` prints it: no app on the phone.
     pub async fn notifications(&self) -> Result<Value> {
@@ -1425,6 +1459,11 @@ mod tests {
         assert!(package("com.example.app_1").is_ok() && package("a;reboot").is_err() && package("").is_err());
     }
 
+    #[test]
+    fn typed_commands() {
+        for (t, c) in [("ls", "ls"), (" adb shell wm size ", "wm size"), ("adb -s X1 shell ls -l", "ls -l")] { assert_eq!(super::shell_command(t).unwrap(), c) }
+        for t in ["", "adb install a.apk", "adb -s X1", "adb shell "] { assert!(super::shell_command(t).is_err(), "{t}") }
+    }
     #[test]
     fn app_list() {
         let s = "[server] INFO: List of apps:\n * Settings                       com.android.settings\n - A name that is longer than thirty letters\n                                  th.co.example\n - LINE                           jp.naver.line.android\n";

@@ -1,7 +1,7 @@
 // One Android phone by cable and by Wi-Fi: its window goes from one to the other and back, asked for or because the way in
 // use broke, with what was set, held and recorded; and it does not go where it should not. Against the fake adb server.
 // usage: node e2e_handoff.js [a|b|c] ; a: what works, b: what must not happen, and two phones, c: UHID, sound, and what needs a yes; all when left out
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -83,10 +83,10 @@ async function run(part) {
       await w.keyboard.up('KeyA'); assert.equal(await w.textContent('#b-mode'), 'UHID'); const plus = log().filter(l => l[0] === 'uhid+').length; assert.equal(plus % 2, 0); assert(plus >= 6, 'its devices are there again');
       await w.keyboard.press('KeyB'); await wait(200); assert.equal(kb(ids()[1]).filter(b => b.includes(5)).length, 1, 'pressed once'); single(); ok('UHID: the held key let go, the same mode again, each key once');
       // with sound, recorded over the change
-      await w.waitForFunction(() => krajok.sound.time !== undefined || krajok.sound.next !== undefined); await w.click('#b-rec'); await wait(1500); await ev(() => krajok.moveTo('usb')); await on('adb:SER1'); await wait(2000); await w.click('#b-rec'); await wait(1800);
+      await w.waitForFunction(() => krajok.sound.time !== undefined || krajok.sound.next !== undefined); await w.click('#b-rec'); await w.waitForFunction(() => krajok.rec?.t0); await wait(1500); await ev(() => krajok.moveTo('usb')); await on('adb:SER1'); const over = await ev(() => (Date.now() - krajok.rec.t0) / 1000); await wait(2000); await w.click('#b-rec'); await wait(1800);
       const clip = [tmp, os.homedir()].map(h => path.join(h, 'Movies/Krajok')).flatMap(d => { try { return fs.readdirSync(d).map(f => path.join(d, f)); } catch { return []; } }).filter(f => path.basename(f).startsWith('Xiaomi จำลอง') && fs.statSync(f).mtimeMs > Date.now() - 12000); assert.equal(clip.length, 1);
       const times = k => execFileSync('ffprobe', ['-v', 'error', '-select_streams', k, '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', clip[0]]).toString().trim().split('\n').map(parseFloat), [v, a] = [times('v'), times('a')]; fs.rmSync(clip[0]);
-      const late = l => l.filter(t => t > l[0] + 4).length; assert(a.length > 50 && late(a) > 10 && late(v) > 10, `after the change: ${late(v)} pictures, ${late(a)} of sound`); assert(Math.abs(a.at(-1) - v.at(-1)) < .5, `${v.at(-1)} ${a.at(-1)}`); ok(`one file with sound: the picture ends at ${v.at(-1).toFixed(2)} s, the sound at ${a.at(-1).toFixed(2)} s`);
+      const late = l => l.filter(t => t > l[0] + over + .5).length; assert(a.length > 50 && late(a) > 10 && late(v) > 10, `after the change: ${late(v)} pictures, ${late(a)} of sound, at ${over}; ${v[0]}-${v.at(-1)}, ${a[0]}-${a.at(-1)}`); assert(Math.abs(a.at(-1) - v.at(-1)) < .5, `${v.at(-1)} ${a.at(-1)}`); ok(`one file with sound: the picture ends at ${v.at(-1).toFixed(2)} s, the sound at ${a.at(-1).toFixed(2)} s`);
       // a phone that does not tell which one it is
       const go = () => { ev(() => { krajok.moveTo('wifi'); }); }, n = ids().length;
       await tell(`test:locked:${W}|1`); await ev(() => krajok.moveTo('wifi')); assert.equal(await ev(() => krajok.live.udid), 'adb:SER1'); ok(`one that has not allowed this computer: not taken (${await ev(() => krajok.lastMove.error)})`); await tell(`test:locked:${W}|0`); assert.equal(ids().length, n);

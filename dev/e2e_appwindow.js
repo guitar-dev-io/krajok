@@ -1,6 +1,6 @@
 // App Mode against the fake Android phone: an app in a window of its own, on a display of its own, beside the phone's own window.
 // The fake phone cannot show that a real Android puts the app on that display; it shows what Kajok asks of the server.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokappwin-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -24,9 +24,9 @@ let n0 = 0;
 
   // from the list of apps, LINE in a window of its own; with a chosen quality, for which Kajok waits until it sees a picture
   await a.evaluate(() => host.set('quality', { profile: 'high' })); await wait(300);
-  await a.click('#b-list'); await a.waitForSelector('.app');
+  await a.click('#b-list'); await a.waitForSelector('#appRows .tile');
   const opened = app.waitForEvent('window');
-  await a.click(`.app:has-text("LINE") button:has-text("หน้าต่างใหม่")`);
+  await a.click('#appRows .tile:has-text("LINE")'); await a.click('#appOne .window');
   const b = watch(await opened); await b.waitForSelector('body.live', { timeout: 20000 }); await wait(2000);
   const own = servers().at(-1);
   assert.notEqual(own[1], mirror[1]); assert.deepEqual(own.slice(2), [true, true, false]);
@@ -75,8 +75,8 @@ let n0 = 0;
 
   // out of sight, its picture is not decoded; seen again, it starts from a key frame
   const W = `BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('LINE · '))`;
-  await b.evaluate(() => { const p = krajok.screen.push.bind(krajok.screen); window.__pushed = 0; krajok.screen.push = (...x) => { window.__pushed++; return p(...x); }; });
-  const [away, seen] = process.platform === 'linux' ? ['hide', 'show'] : ['minimize', 'restore']; // xvfb has no window manager to minimize with
+  await b.evaluate(() => { const p = krajok.screen.push.bind(krajok.screen); window.__pushed = 0; krajok.screen.push = (...x) => { window.__pushed++; return p(...x); }; const s = krajok.screen.seen.bind(krajok.screen); krajok.screen.seen = (...x) => { window.__pushed++; return s(...x); }; }); // decoded here, or by macOS
+  const [away, seen] = process.platform === 'linux' || process.env.KAJOK_HIDE ? ['hide', 'show'] : ['minimize', 'restore']; // xvfb has no window manager to minimize with; nor does a Mac always do it to a program that is not in front
   await app.evaluate(({ BrowserWindow }, [w, f]) => eval(w)[f](), [W, away]); await wait(1500); // the system's animation first
   await b.evaluate(() => { window.__pushed = 0; }); await wait(1000);
   const hiddenN = await b.evaluate(() => window.__pushed); n0 = log().length;
@@ -86,8 +86,8 @@ let n0 = 0;
   ok('minimized, the app\'s window decodes nothing; back, it asks for a key frame and goes on');
 
   // the same app again: that window comes forward, no second one
-  await a.click('#b-list'); await a.waitForSelector('.app');
-  const had = servers().length; await a.click(`.app:has-text("LINE") button:has-text("หน้าต่างใหม่")`); await wait(800);
+  await a.click('#b-list'); await a.waitForSelector('#appRows .tile');
+  const had = servers().length; await a.click('#appRows .tile:has-text("LINE")'); await a.click('#appOne .window'); await wait(800);
   assert.equal(app.windows().length, 2); assert.equal(servers().length, had, 'no new stream'); assert(!await a.evaluate(() => document.getElementById('apps').open), 'the list closes');
   assert.deepEqual((await a.evaluate(() => host.phones())).sort(), [`adb:SER1#${LINE}`]);
   ok('the same app again brings its window forward; the phone and its app are two windows apart');

@@ -1,4 +1,5 @@
 import { Screen } from './video.js';
+import { Native } from './native.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Pads } from './pad.js';
@@ -10,9 +11,11 @@ import { $, el, host, mac, root, toast, placeToast, ctx } from './base.js';
 import { picker } from './picker.js';
 import './update.js';
 import { pathsSay } from './paths.js';
-import { aiSays } from './ai.js';
+import { aiSays, aiLost } from './ai.js';
 import { appList } from './apps.js';
-import { sendFile, draggedOut } from './drop.js';
+import { sendFile, sentSays, draggedOut } from './drop.js';
+import { lead, relay, groupAgain } from './group.js';
+import { shellOpen } from './shell.js';
 import { startNotes, stopNotes, notifyOn, readNotes } from './notes.js';
 import { appStart, appPicture, appAsked, appState } from './appwin.js';
 import { strip } from './launcher.js';
@@ -25,8 +28,8 @@ setLang(await window.host.lang()); // before anything else is shown
 let openedApp = false, lastName = '', set = {}, launch = {}, ws, seq = 0, live = null, connecting = false, devTimer, lastReq = null;
 const calls = new Map();
 // what the parts in other files read and call, always as they are now
-for (const [k, get] of Object.entries({ live: () => live, set: () => set, connecting: () => connecting, call: () => call, send: () => send, put: () => put, isDroid: () => isDroid,
-  can: () => can, uhid: () => uhid, phoneKey: () => phoneKey, connect: () => connect, press: () => press, openSettings: () => openSettings, screen: () => screen, input: () => input, restream: () => restream, switching: () => () => !!switching, ready: () => () => ws?.readyState === 1, recording: () => () => !!rec, moveTo: () => moveTo, pairOpen: () => pairOpen, number: () => number })) Object.defineProperty(ctx, k, { get });
+for (const [k, get] of Object.entries({ live: () => live, name: () => lastName, lead: () => lead, set: () => set, connecting: () => connecting, call: () => call, send: () => send, put: () => put, isDroid: () => isDroid,
+  can: () => can, uhid: () => uhid, phoneKey: () => phoneKey, connect: () => connect, press: () => press, openSettings: () => openSettings, screen: () => screen, native: () => native, input: () => input, restream: () => restream, switching: () => () => !!switching, ready: () => () => ws?.readyState === 1, recording: () => () => !!rec, moveTo: () => moveTo, pairOpen: () => pairOpen, number: () => number })) Object.defineProperty(ctx, k, { get });
 
 // ---- the core ----
 
@@ -49,7 +52,8 @@ async function open() {
   const s = ws = new WebSocket(`ws://127.0.0.1:${e.port}/ws?token=${e.token}`);
   s.binaryType = 'arraybuffer';
   s.onopen = () => {
-    host.ready();
+    host.ready(); native.use(set.native, true);
+    if (launch.app && !openedApp && !launch.app.udid) { openedApp = true; toOpen = launch.app; } // on which phone, the list will tell
     if (launch.app && !openedApp) { openedApp = true; return connect({ udid: launch.app.udid, app: launch.app.pkg, appName: launch.app.name }, launch.app.name); } // App Mode
     if (!live) refresh();
   };
@@ -64,7 +68,7 @@ async function open() {
       const b = new Uint8Array(m.data);
       if (!live) return;
       const ts = (b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]) >>> 0, data = b.subarray(6);
-      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (resting()) screen.waitKey = true; else screen.push(b[0], b[1] === 1, ts, data);
+      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (b[0] === 6) sound.pcm(ts, data); else if (resting()) screen.waitKey = true; else if (!data.length) native.head(b[0], ts); else screen.push(b[0], b[1] === 1, ts, data);
       return;
     }
     const d = JSON.parse(m.data);
@@ -90,6 +94,7 @@ const on = {
   audio: a => { if (!a.on && live) { live.stream = { ...live.stream, audio: false }; sound.close(); showCaps(); toast(a.why, null, 9000); } },
   pair: d => pairEvent(d),
   log: t => console.info(t),
+  sent: d => sentSays(d),
   airplay: a => {
     if (a.error) toast(a.error);
     if (a.on && !a.live) toast(`บน iPhone เปิดศูนย์ควบคุม แตะสะท้อนหน้าจอ แล้วเลือก ${a.name}`, null, 20000);
@@ -106,11 +111,19 @@ async function refresh() {
   if (!live && !connecting && ws?.readyState === 1) {
     let list = null;
     try { near = ['aoa', 'adb'].includes(connMode()) ? [] : await call('nearby'); } catch { near = []; }
-    try { list = await call('devices', { text: connMode() }); devices(list); } catch (e) { devices(null, e); }
+    try { list = await call('devices', { text: connMode() }); devices(list); if (toOpen) openOn(list); } catch (e) { devices(null, e); }
     if (again) tryAgain(list || []);
   }
   clearTimeout(devTimer);
   devTimer = setTimeout(refresh, 2500);
+}
+/** --start-app without -s, for an app that was not opened before: on the phone that is here, or on the one that is then chosen. */
+let toOpen = null;
+function openOn(list) {
+  const all = list.filter(d => d.os === 'android' && d.paired && d.conn !== 'AOA');
+  if (all.length === 1) return connect({ udid: all[0].udid }, all[0].name);
+  const say = all.length ? `มี Android หลายเครื่อง กดเชื่อมต่อเครื่องที่จะเปิด ${toOpen.name}` : `เสียบหรือเชื่อมต่อ Android เพื่อเปิด ${toOpen.name}`;
+  if (toOpen.said !== say) { toOpen.said = say; toast(say, null, 12000); }
 }
 let shownDevices = '', elsewhere = [], near = [];
 let listed = new Map(); // udid -> what the core said about it: an iPhone's ProductType, an Android's maker and model
@@ -170,16 +183,16 @@ function drawDevices(list, err) {
   if (!list.length) return box.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'เสียบ iPhone หรือ Android เข้ากับคอมพิวเตอร์' }),
     el('p', { textContent: 'ครั้งแรกต้องใช้สาย iPhone ให้แตะ “เชื่อถือ” ส่วน Android ให้เปิดการแก้ไขจุดบกพร่อง USB ในตัวเลือกสำหรับนักพัฒนาก่อน' })));
   box.replaceChildren(...list.map(d => {
-    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { aoa: 'USB Companion ไม่ใช้ adb (ทดลอง)', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
+    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { aoa: 'USB Companion (ทดลอง)', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
     const row = el('div', { className: 'dev' + (open ? ' open' : '') }, el('div', { className: 'stand' }, drawPhone({ platform: droid ? 'android' : 'ios', model: d.model, name: d.name, maker: d.maker }, d.paired && d.mode !== 'old')),
-      el('div', { className: 'who' }, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? d.conn === 'AOA' ? `Android · สาย USB · ${how}` : `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'}${how ? ' · ' + how : ''}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
+      el('div', { className: 'who' }, el('b', { textContent: d.name, title: d.name }), el('small', { title: d.mode === 'view' ? mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป' : '', textContent: d.paired ? d.conn === 'AOA' ? `Android · สาย USB · ${how}` : `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'}${how ? ' · ' + how : ''}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
       open ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone(open) })
         : el('button', { className: 'main go', textContent: 'เชื่อมต่อ', disabled: d.mode === 'old' || (droid && !d.paired), onclick: () => connect(preferred() === 'wifi' && onWifi(d) ? { udid: onWifi(d), wireless: true } : { udid: d.udid }, d.name) }));
     if (!open && onWifi(d)) { // both ways are there: the other one is a click away
       const usb = preferred() === 'wifi';
       row.append(el('button', { className: 'quiet via', textContent: `เชื่อมต่อผ่าน ${usb ? 'USB' : 'WiFi'}`, onclick: () => connect(usb ? { udid: d.udid } : { udid: onWifi(d), wireless: true }, d.name) }));
     }
-    if (d.paired && d.conn !== 'Network') {
+    if (d.paired && !['Network', 'AOA'].includes(d.conn)) {
       const c = el('input', { type: 'checkbox', checked: !!set.wifi?.[d.udid] });
       c.onchange = async () => {
         try {
@@ -190,7 +203,7 @@ function drawDevices(list, err) {
       };
       row.append(el('label', {}, c, 'ให้ต่อผ่าน WiFi ได้'));
     }
-    // App Mode: its favourite and latest apps open in windows of their own, without its whole screen first
+    // App Mode: its favourite apps open in windows of their own, without its whole screen first
     const q = droid && d.paired && d.conn !== 'AOA' && strip(d.udid, d.serial, 4);
     if (q) row.append(q);
     return row;
@@ -225,8 +238,12 @@ function guide(e) {
   box.scrollIntoView({ block: 'nearest' });
 }
 
+/** Counts each coming to a phone and each going: an answer that was asked for before that is not for the phone of now. */
+let stay = 0;
 async function connect(req, name, quiet) {
   if (connecting) return;
+  if (toOpen && /^adb:/.test(req.udid)) { req = { ...req, app: toOpen.pkg, appName: toOpen.name }; name = toOpen.name; }
+  toOpen = null;
   if (!quiet) { stopAgain(); noSound = false; eased = null; }
   if (name || req !== lastReq) lastName = name || req.addr || '';
   const id = (req.udid || req.addr) + (req.app ? '#' + req.app : ''); // App Mode: a window of an app is not the phone's own window
@@ -235,11 +252,14 @@ async function connect(req, name, quiet) {
   lastReq = req; connecting = true;
   $('help').hidden = true; $('devices').hidden = true; $('busy').hidden = false; $('stage').textContent = 'กำลังเชื่อมต่อ';
   screen.reset(); screen.crop = null; screen.auto = 0; screen.turn = 0; screen.upright = false; shape = 0;
+  const mine = ++stay;
   live = { caps: {} }; // the first pictures may arrive before the answer
   powerStart(); appStart();
   try {
     const power = powerWanted();
-    live = { ...await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: asked = inputWanted(), ...req, stream: wanted(), power } }), at: Date.now(), power };
+    const l = await call('connect', { args: { known: Object.keys(set.seen || {}), air: set.source === 'air', input: asked = inputWanted(), ...req, stream: wanted(), power } });
+    if (stay !== mine) { call('disconnect').catch(() => {}); connecting = false; return; } // left meanwhile
+    live = { ...l, at: Date.now(), power };
     stopAgain();
     const row = listed.get(live.udid) || listed.get(id);
     if (row) live = { ...live, model: live.model ?? row.model, maker: live.maker ?? row.maker, serial: live.serial ?? row.serial };
@@ -250,6 +270,7 @@ async function connect(req, name, quiet) {
     keepDroid(name);
     enter();
   } catch (e) {
+    if (stay !== mine) { connecting = false; return; }
     live = null;
     host.phone(null);
     if (quiet && !['trust', 'adbauth', 'devmode', 'canceled'].includes(e.code)) { /* the next try follows */ } else {
@@ -320,9 +341,9 @@ async function tryAgain(list) {
 /** The cable came out of an iPhone that is still there on Wi-Fi: go on there, in the same window. An Android goes over by failover. */
 async function handoff(was, gone) {
   if (/^(aoa|air|adb):/.test(was.udid)) return false; // USB Companion was chosen over adb: it does not move there by itself
-  const list = (await Promise.all([call('devices').catch(() => []), gone]))[0]; // the old one ends before the new one starts
+  const mine = stay, list = (await Promise.all([call('devices').catch(() => []), gone]))[0]; // the old one ends before the new one starts
   const twin = list.find(d => d.paired && d.conn === 'Network' && d.udid === was.udid);
-  if (!twin || live) return false;
+  if (!twin || live || stay !== mine) return false;
   $('wait').textContent = 'สายหลุด กำลังสลับไปใช้ WiFi';
   await connect({ udid: twin.udid, ...was.app }, was.name, true);
   $('wait').textContent = 'กำลังรอภาพ';
@@ -346,28 +367,36 @@ function enter() {
   } else if (!live.caps.touch) toast(live.mode === 'air' ? 'ภาพมาทาง AirPlay ดูได้อย่างเดียว' : `iOS ${live.ios} ดูภาพและจัดการแอปได้ แต่แตะหรือพิมพ์จากคอมพิวเตอร์ไม่ได้`, null, 9000);
   setGame(false); $('screen').focus(); useCustom(); startNotes();
   if (set.source === 'air' && can('air')) airplay();
-  layoutView(); applyVolume(); pads.wake(); cardGone(); waysStart(); lastSerial = live.serial || '';
+  layoutView(); applyVolume(); pads.wake(); cardGone(); waysStart(); lastSerial = live.serial || ''; groupAgain();
   host.paste().then(t => { lastClip = t; }); // what was there before stays on this computer
 }
+function atHome() {
+  $('wait').textContent = 'กำลังรอภาพ';
+  document.body.className = 'home'; host.live(false); host.fit(); host.phone(null);
+  shownDevices = '';
+}
 async function leave(why, lost) {
-  if (!live) return;
+  if (!live) { // it is lost, and another way to it is looked for: the person need not wait for that
+    if (!why && !lost && document.body.className === 'live') { stay++; atHome(); refresh(); }
+    return;
+  }
   // some phones end the whole stream when their sound fails: the picture has to come without it
   const mute = lost && live.stream?.audio && Date.now() - live.at < 15000;
   const was = { udid: live.udid, serial: live.serial, droid: isDroid(), name: lastName, rec: !!rec, app: live.app ? { app: live.app, appName: lastReq?.appName } : {} };
-  await stopRec();
-  if (!live) return;
+  const now = stay; await stopRec().catch(e => toast('บันทึกวิดีโอไม่สำเร็จ: ' + e.message)); // whatever becomes of the file, the window is not held here
+  if (!live || stay !== now) return;
+  stay++;
   afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
-  for (const d of ['view', 'picture']) if ($(d).open) $(d).close();
-  setGame(false); input.uncapture(); input.on = false; input.still = false; press('still', false); live = null; eased = null; customFrame = draft = null;
+  for (const d of ['view', 'picture', 'shell']) if ($(d).open) $(d).close();
+  setGame(false); input.uncapture(); input.on = false; input.still = false; press('still', false); lead(false); live = null; groupAgain(false); eased = null; customFrame = draft = null;
   btStop(); stopNotes(); waysStop(); cardGone();
   if (!was.udid?.startsWith('air:')) call('airplay', { on: false }).catch(() => {}); else if (!lost) airStop(); // its receiver waits for the phone to come back
   const gone = call('disconnect').catch(() => {});
   screen.reset(); screen.upright = false; $('wait').hidden = false;
-  if (lost && await handoff(was, gone)) return;
+  if (lost && (await handoff(was, gone) || live || document.body.className !== 'live')) return; // or the person went home meanwhile, or on to another
   if (!why && !lost && was.app.app) return host.close(); // a window of an app is for that app alone: left, it closes
-  document.body.className = 'home'; host.live(false); host.fit(); host.phone(null);
-  shownDevices = '';
+  atHome();
   if (mute) { noSound = true; startAgain(20000); } else if (lost && !was.udid?.startsWith('air:') && (set.reconnect || was.app.app)) startAgain(); // a window of an app waits for it in any case
   refresh();
   if (was.udid?.startsWith('air:') && lost) { iosOpen(); if (why) toast(why); return; }
@@ -390,19 +419,19 @@ function restream() {
   return switching || Promise.resolve();
 }
 async function switchStream() {
-  let w, pw;
+  const mine = stay; let w, pw;
   do {
     w = wanted(); pw = powerWanted(); await stopRec(); input.release(); pads.stop(); sound.close();
-    if (!live) break;
+    if (stay !== mine) break;
     try {
       const l = await call('connect', { args: { udid: live.udid, stream: w, input: asked, force: live.mode === 'aoa', app: live.app || '', power: pw } });
-      if (!live) { call('disconnect').catch(() => {}); break; }
+      if (stay !== mine) { if (!live) call('disconnect').catch(() => {}); break; }
       live = { ...l, input: live.input, model: live.model, maker: live.maker, appName: live.appName, at: Date.now(), power: pw }; takeInput(l.input); // the way in stays as it was chosen
       if (l.stream.hevc !== w.hevc || l.stream.audio !== w.audio || l.stream.size !== w.size) toast('มือถือไม่รับค่าที่เลือกบางอย่าง ใช้ค่าที่รับได้แทน', null, 7000);
-    } catch (e) { return leave(e.message, e.code !== 'canceled'); }
+    } catch (e) { return stay === mine ? leave(e.message, e.code !== 'canceled') : undefined; }
   } while (JSON.stringify([w, { ...pw, dark: 0, sleep: 0 }]) !== JSON.stringify([wanted(), { ...powerWanted(), dark: 0, sleep: 0 }]));
   slow = 0;
-  if (live) { showCaps(); layoutView(); pads.wake(); powerAgain(); }
+  if (stay === mine) { showCaps(); layoutView(); pads.wake(); powerAgain(); }
 }
 
 // ---- the same phone another way, while the window stays as it is ----
@@ -427,13 +456,13 @@ async function moveTo(to, o = {}) {
   return !!r;
 }
 async function goOver(to, { auto, lost, sure, why }) {
-  const w = wanted(), pw = powerWanted(), clip = rec, was = live.input || {}, me = moving = { steps: [], lost: '' };
+  const mine = stay, w = wanted(), pw = powerWanted(), clip = rec, was = live.input || {}, me = moving = { steps: [], lost: '' };
   input.release(); pads.stop(); input.on = false;
   moveSays('preparing', to);
   const again = () => moveTo(to, { lost: !!live?.gone }), go = () => leave();
   try {
     const l = await call('handoff', { move: { to, sure: !!sure, stream: w, input: asked, app: live.app || '', power: pw } });
-    if (!live) { call('disconnect').catch(() => {}); return false; } // the window was left meanwhile
+    if (stay !== mine) { if (!live) call('disconnect').catch(() => {}); return false; } // the window was left meanwhile
     live = { ...l, serial: l.serial ?? live.serial, input: live.input, model: live.model, maker: live.maker, appName: live.appName, at: Date.now(), power: pw };
     takeInput(l.input);
     lastReq = { ...lastReq, addr: undefined, udid: live.udid, wireless: live.way === 'wifi' };
@@ -448,7 +477,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     return JSON.stringify(w);
   } catch (e) {
     lastMove = { ...me, to, error: e.code || e.message };
-    if (!live) return false;
+    if (stay !== mine) return false;
     cardGone(); rest(to);
     const ended = lost || me.lost || me.steps.at(-1) === 'disconnected';
     if (ended) live.gone = true;
@@ -458,7 +487,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     else if (ended) moveCard(`การเชื่อมต่อหลุด: ${e.message}`, ['ลองอีกครั้ง', again, 'main'], [`เชื่อมต่อผ่าน ${wayName(otherWay(to))}`, () => moveTo(otherWay(to), { lost: true })], ['ตัดการเชื่อมต่อ', go, 'quiet']);
     else if (!auto) toast(e.message, e.code === 'nowifi' ? ['จับคู่', () => pairOpen()] : ['ลองอีกครั้ง', again], 12000);
     return false;
-  } finally { moving = null; input.on = !!live && !live.gone; if (live && !live.gone) pads.wake(); }
+  } finally { moving = null; if (stay === mine) { input.on = !!live && !live.gone; if (live && !live.gone) pads.wake(); } }
 }
 let lastMove = null;
 /** The way in use broke. The picture stays, and goes on by the other way, where there is one. */
@@ -545,11 +574,16 @@ function layoutView() {
   }
   Object.assign(c.style, k ? { width: w * k + 'px', height: h * k + 'px', maxWidth: 'none', maxHeight: 'none' } : { width: '', height: '', maxWidth: '', maxHeight: '' });
   Object.assign(c.style, r ? { left: r.dx * w * k + 'px', top: r.dy * w * k + 'px' } : { left: '', top: '' }); // the whole device in the middle
+  if (k && mode === 'orig' && zoom === 1) { // each pixel of the phone is one of the screen: in the middle of a window it could lie half on the next
+    const d = devicePixelRatio, p = c.getBoundingClientRect(), by = v => (Math.round(v * d) - v * d) / d + 'px';
+    c.style.left = by(p.x); c.style.top = by(p.y);
+  }
   box.classList.toggle('pan', !L && k > 0 && (w * k > box.offsetWidth + 1 || h * k > box.offsetHeight + 1));
   dress(c, { bezel: $('bezel'), cut: $('cut'), keys: $('hw') }, L, f.finish, { shadow: f.shadow, buttons: L && f.keys ? hwNow() : [], onButton: hwPress });
   box.style.background = L && f.mode === 'presentation' ? backCss(f.back) : '';
   placeToast();
   placeKeys();
+  native.place();
 }
 function setZoom(z) { zoom = Math.min(4, Math.max(1, Math.round(z * 100) / 100)); layoutView(); $('vZoom').value = zoom; $('vZoomOut').textContent = Math.round(zoom * 100) + '%'; }
 const refit = anew => { if (live && screen.w) return host.fit(screen.w, screen.h, sideOf(screen.w, screen.h), anew, roomNow(screen.w, screen.h)); };
@@ -700,7 +734,7 @@ function customPreview() {
   cv.width = Math.round(L.W * k); cv.height = Math.round(L.H * k);
   g.setTransform(k, 0, 0, k, 0, 0); drawFrame(g, L);
   g.save(); g.beginPath(); g.roundRect(L.screen.x, L.screen.y, L.screen.w, L.screen.h, L.screen.r); g.clip();
-  if (screen.first) g.drawImage($('screen'), L.screen.x, L.screen.y, L.screen.w, L.screen.h); else { g.fillStyle = '#345'; g.fill(); }
+  if (screen.first && !screen.sys) g.drawImage($('screen'), L.screen.x, L.screen.y, L.screen.w, L.screen.h); else { g.fillStyle = '#345'; g.fill(); }
   g.restore(); drawCut(g, L);
   g.lineWidth = 2 / k; g.strokeStyle = '#0a84ff'; g.strokeRect(L.hole.x, L.hole.y, L.hole.w, L.hole.h);
   const ok = fits(d.screen, w, h);
@@ -794,9 +828,10 @@ const screen = new Screen($('screen'), {
   onFirst: () => { $('wait').hidden = true; const f = afterFirst; afterFirst = null; f?.(); },
   onError: e => leave(e === 'hevc' ? 'การ์ดจอนี้ถอดรหัสภาพ HEVC ไม่ได้ อัปเดตไดรเวอร์การ์ดจอแล้วลองใหม่' : 'ถอดรหัสภาพไม่ได้: ' + e),
 });
+const native = new Native(screen, { ready: () => !!live && !screen.upright, needKey: () => send({ op: 'keyframe' }), say: t => toast('macOS แสดงภาพให้ไม่ได้ กลับมาใช้แบบเดิมแล้ว: ' + t, null, 9000) });
 const input = new Input($('screen'), screen, send, {
   mac, can, unsupported, repeats: () => isDroid() && !uhid().keyboard, uhid, relative: () => live?.input?.pointer === 'capture', asShown: () => asShown(), take: on => host.capture(on), speed: () => set.scroll || 1, alt: () => (isDroid() ? 'back' : 'home'), pointer: () => bt.on && ledHere(),
-  button: name => call('button', { name }).catch(e => toast(e.message)),
+  button: name => { relay({ button: name }); call('button', { name }).catch(e => toast(e.message)); }, relay, text: t => sendText(t),
   paste: async () => { const t = await host.paste(); if (t) sendText(t); else toast('คลิปบอร์ดไม่มีข้อความ'); },
   shortcut: code => {
     if (!live || document.querySelector('dialog[open]')) return false;
@@ -811,7 +846,7 @@ const input = new Input($('screen'), screen, send, {
   onLock: on => toast(on ? 'ล็อกเมาส์แล้ว กด ` เพื่อปล่อย' : 'ปล่อยเมาส์แล้ว'),
 });
 const pads = new Pads(send, () => !!live?.caps.pad && input.on && !input.editing);
-const sendText = t => call('text', { text: t }).then(r => { if (!r.pasted) toast(`คัดลอกไว้ใน ${isDroid() ? 'Android' : 'iPhone'} แล้ว แตะช่องข้อความค้างไว้แล้วเลือกวาง`); }).catch(e => toast(e.message));
+const sendText = t => (relay({ text: t }), call('text', { text: t })).then(r => { if (!r.pasted) toast(`คัดลอกไว้ใน ${isDroid() ? 'Android' : 'iPhone'} แล้ว แตะช่องข้อความค้างไว้แล้วเลือกวาง`); }).catch(e => toast(e.message));
 let saidAt = 0;
 function unsupported(what) { if (Date.now() - saidAt > 3000) { saidAt = Date.now(); if (btHere && live && !live.caps.touch && !bt.on && !/เกม/.test(what)) return bt.state === 'ready' ? undefined : btOpen(); const p = pointerNow(); if (p?.state === 'check') return toast('กำลังตรวจกับ Android ว่ารับการแตะตามตำแหน่งได้ไหม ลองอีกครั้งในอีกสักครู่', null, 3000); if (p?.state === 'calibrate' && isDroid() && !/เกม/.test(what)) return $('bt').hidden ? ledOpen() : undefined; toast(uhid().mouse ? `Unsupported Feature: ${what} ใช้ไม่ได้ในโหมด UHID` : `Unsupported Feature: ${what} ใช้ไม่ได้บน ${osName()} ${live?.ios ?? ''}`); } }
 
@@ -1024,9 +1059,13 @@ function btFail(e) { btPanel('ทดสอบจุดชี้ไม่สำ�
 
 // ---- screenshot and recording ----
 
-let rec = null;
+let rec = null, starting = false;
 async function shot() {
   if (!screen.first) return;
+  try { await native.take(); } catch (e) { toast(e.message); return; }
+  try { await capture(); } finally { native.give(); }
+}
+async function capture() {
   const pic = composer(false)?.draw($('screen')) ?? $('screen'); // in its frame, on a background, as chosen
   const b = await new Promise(r => pic.toBlob(r, 'image/png'));
   const small = thumb(pic), f = await host.png(await b.arrayBuffer());
@@ -1063,13 +1102,18 @@ function view(f, small, picture, gone) {
   d.onclose = () => { URL.revokeObjectURL(url); img.removeAttribute('src'); if (live) $('screen').focus(); };
   d.showModal();
 }
+function untap() { sound.close(); if (live) call('tap', { on: false }).catch(() => {}); }
 async function startRec() {
-  if (rec || !screen.first) return;
-  const track = live.stream?.audio ? sound.track() : null;
+  if (rec || starting || !screen.first) return;
+  starting = true;
+  const own = !!live?.sound; let tap = false; // what comes over the cable is played by the core: the recording asks for it too
+  try { if (own) tap = await call('tap', { on: true }).then(() => true, e => { toast(e.message, null, 9000); return false; }); if (tap && live) { sound.start(true); await Promise.race([sound.ctx.resume(), new Promise(r => setTimeout(r, 1500))]); } await native.take(); } catch (e) { if (tap) untap(); toast(e.message); return; } finally { starting = false; }
+  if (!live) return native.give(true); // left meanwhile
+  const track = tap || live.stream?.audio ? sound.track() : null;
   const type = [...(track ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : []), 'video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.42E033', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
   const comp = composer(true); // in a frame: each shown picture is drawn again, from the one decoder
   if (comp) { comp.draw($('screen')); screen.onPaint = () => comp.draw($('screen')); }
-  const r = rec = { chain: Promise.resolve(), src: comp?.canvas ?? $('screen') };
+  const r = rec = { tap, chain: Promise.resolve(), src: comp?.canvas ?? $('screen') };
   r.stream = r.src.captureStream(60);
   if (track) r.stream.addTrack(track);
   try {
@@ -1077,16 +1121,24 @@ async function startRec() {
     r.mr = new MediaRecorder(r.stream, { mimeType: type, videoBitsPerSecond: 14e6 });
     r.mr.ondataavailable = e => { if (e.data.size) r.chain = r.chain.then(async () => host.recData(r.id, await e.data.arrayBuffer())).catch(x => toast('เขียนไฟล์วิดีโอไม่ได้: ' + x.message)); };
     r.mr.start(1000); screen.repaint();
+    r.still = setInterval(() => screen.repaint(), 200); // a phone whose picture stands still sends none, and the recorder would have nothing
     r.t0 = Date.now(); press('rec', true);
-  } catch (e) { rec = null; screen.onPaint = null; sound.untrack(); if (r.id) host.recClose(r.id); toast('อัดหน้าจอไม่ได้: ' + e.message); }
+  } catch (e) { clearInterval(r.still); rec = null; screen.onPaint = null; sound.untrack(); if (tap) untap(); if (r.id) host.recClose(r.id); native.give(); toast('อัดหน้าจอไม่ได้: ' + e.message); }
 }
 async function stopRec() {
   const r = rec;
   if (!r?.mr) return;
-  rec = null; press('rec', false); r.small = thumb(r.src); screen.onPaint = null;
-  await new Promise(ok => { r.mr.onstop = ok; r.mr.stop(); });
+  rec = null; press('rec', false); r.small = thumb(r.src);
+  // WebKit throws away the last second when it is stopped while it hands over a part: that part is waited for, and the stop comes in the quiet after it
+  if (r.mr.state === 'recording') {
+    let at = 0; r.mr.addEventListener('dataavailable', () => { at = performance.now(); }); r.mr.requestData();
+    for (let i = 0; i < 60 && r.mr.state === 'recording' && !(at && performance.now() - at > 120); i++) await new Promise(ok => setTimeout(ok, 25));
+  }
+  if (r.mr.state !== 'inactive') await new Promise(ok => { r.mr.onstop = ok; setTimeout(ok, 5000); r.mr.stop(); }); // it ends by itself when its picture does, and then says nothing more
+  clearInterval(r.still); if (!rec) screen.onPaint = null;
+  native.give();
   await r.chain;
-  r.stream.getTracks().forEach(t => t.stop()); sound.untrack();
+  r.stream.getTracks().forEach(t => t.stop()); sound.untrack(); if (r.tap && !rec) untap();
   const f = await host.recClose(r.id);
   if (r.small) card(f, r.small);
   toast('บันทึกวิดีโอแล้ว', ['เปิดโฟลเดอร์', () => host.reveal(f)]);
@@ -1110,12 +1162,13 @@ const I = {
   shot: '<path d="M2.5 7.500A1.5 1.5 0 0 1 4 6h2l1.5-2h5L14 6h2a1.5 1.5 0 0 1 1.5 1.500v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.500z"/><circle cx="10" cy="10.8" r="2.8"/>',
   rec: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/>', game: '<path d="M6 6h8a4.5 4.5 0 0 1 4.4 5.300l-.4 2.200a2 2 0 0 1-3.5.9L13 12.500H7l-1.5 1.900a2 2 0 0 1-3.5-.9l-.4-2.200A4.5 4.5 0 0 1 6 6zM6.5 8v3M5 9.500h3M13.5 9.500h.01"/>',
   edit: '<path d="m4 16 .8-3.500L13 4.300a1.6 1.6 0 0 1 2.3 0l.4.4a1.6 1.6 0 0 1 0 2.300L7.5 15.200z"/>', air: '<path d="M5 14.500H4A1.5 1.5 0 0 1 2.5 13V5.500A1.5 1.5 0 0 1 4 4h12a1.5 1.5 0 0 1 1.5 1.500V13a1.5 1.5 0 0 1-1.5 1.500h-1M10 11.500l4 5H6z"/>',
+  group: '<rect x="2.500" y="5" width="6" height="10" rx="1.300"/><rect x="11.500" y="5" width="6" height="10" rx="1.300"/><path d="M8.500 10h3"/>', cmd: '<rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="m5.500 8 2.500 2-2.500 2M10 12.500h4"/>',
   gear: '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.500v2.200M10 15.300v2.200M2.500 10h2.200M15.300 10h2.200M4.700 4.700l1.550 1.550M13.750 13.750l1.550 1.550M15.300 4.700l-1.550 1.550M6.250 13.750 4.700 15.300"/><circle cx="10" cy="10" r="5.2"/>',
   swap: '<path d="M3 7h12M12 4l3 3-3 3M17 13H5M8 10l-3 3 3 3"/>',
   menu: '<circle cx="4.500" cy="10" r="1.300" fill="currentColor"/><circle cx="10" cy="10" r="1.300" fill="currentColor"/><circle cx="15.500" cy="10" r="1.300" fill="currentColor"/>',
   full: '<path d="M3 7.500V3h4.500M12.5 3H17v4.500M17 12.500V17h-4.500M7.5 17H3v-4.5"/>', out: '<path d="M12 6V4.500A1.5 1.5 0 0 0 10.5 3h-6A1.5 1.5 0 0 0 3 4.500v11A1.5 1.5 0 0 0 4.5 17h6a1.5 1.5 0 0 0 1.5-1.500V14M8 10h9.500M15 7.500l2.5 2.5-2.5 2.5"/>',
 };
-const btn = name => () => call('button', { name }).catch(e => toast(e.message + (e.code === 'nobutton' && ['back', 'home', 'switcher'].includes(name) ? ' จับเมาส์แล้วใช้แถบนำทางหรือลากจากขอบจอของ Android แทน' : '')));
+const btn = name => () => (name !== 'lock' && relay({ button: name }), call('button', { name })).catch(e => toast(e.message + (e.code === 'nobutton' && ['back', 'home', 'switcher'].includes(name) ? ' จับเมาส์แล้วใช้แถบนำทางหรือลากจากขอบจอของ Android แทน' : '')));
 const NAMES = { back: 'back', home: 'home', apps: 'switcher', lock: 'lock', up: 'volumeUp', down: 'volumeDown' };
 const bar = [
   ['back', 'ย้อนกลับ', btn('back'), 'KeyB', 'back'], ['home', 'หน้าโฮม', btn('home'), 'KeyH', 'buttons'], ['apps', 'สลับแอป', btn('switcher'), 'KeyA', 'buttons'], ['lock', 'ล็อกหรือปลุกหน้าจอ', btn('lock'), 'KeyL', 'buttons'], ['dark', 'ปิดหน้าจอมือถือ ยังเห็นภาพ', () => toggleDark(), null, 'power'], ['wake', 'ปลุกหน้าจอมือถือ', () => wake(), null, 'power'],
@@ -1123,6 +1176,7 @@ const bar = [
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec() : startRec()), 'KeyR'], 0,
   ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
+  ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], ['swap', 'สลับการเชื่อมต่อ', () => moveTo(otherWay(live.way)), null, 'swap'], 0,
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
 ].map(b => b && ({ id: b[0], label: b[1], run: b[2], code: b[3], need: b[4] }));
@@ -1131,8 +1185,8 @@ function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run()
 // those of ROOM, the first ones first: in the bar while the window has the room, and at the top of the menu when it has not.
 const MAIN = ['back', 'home', 'apps', 'lock', 0, 'room', 'list', 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
 const ROOM = [['up', 'down'], ['turn'], ['full']];
-const MENU = [ROOM.flat(), ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air', 'swap'], ['more', 'gear']];
-const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
+const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air', 'swap', 'cmd'], ['more', 'gear']];
+const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air', 'group'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
 const after = () => { if (!document.querySelector('dialog[open]')) $('screen').focus(); };
@@ -1140,7 +1194,9 @@ for (const id of MAIN) {
   if (!id) { $('bar').append(el('hr')); continue; }
   if (id === 'room') { $('bar').append(el('hr', { id: 'roomEnd', hidden: true })); continue; }
   if (id === 'menu') {
-    const x = el('button', { id: 'b-menu', title: 'เพิ่มเติม', onclick: () => $('moreMenu').togglePopover() });
+    // the press itself closes an open menu, before the click comes: that click must not open it again
+    let was = false;
+    const x = el('button', { id: 'b-menu', title: 'เพิ่มเติม', onpointerdown: () => { was = $('moreMenu').matches(':popover-open'); }, onclick: () => { $('moreMenu').togglePopover(!was && !$('moreMenu').matches(':popover-open')); was = false; } });
     x.setAttribute('aria-label', 'เพิ่มเติม'); x.setAttribute('aria-haspopup', 'menu'); x.innerHTML = svg('menu');
     $('bar').append(x); continue;
   }
@@ -1169,12 +1225,12 @@ function roomBar() {
   const put = (ids, up) => { for (const id of ids) {
     const x = $('b-' + id), b = bar.find(y => y?.id === id);
     if (up) { end.before(x); x.title = b.label + (b.code ? ` (${keyOf(b)})` : ''); x.setAttribute('aria-label', b.label); x.removeAttribute('role'); }
-    else { x.removeAttribute('title'); x.removeAttribute('aria-label'); x.setAttribute('role', 'menuitem'); }
+    else { x.removeAttribute('title'); x.removeAttribute('aria-label'); x.setAttribute('role', SWITCHES.includes(id) ? 'menuitemcheckbox' : 'menuitem'); }
   } end.hidden = !end.previousElementSibling.matches('button'); };
-  const had = document.activeElement, all = ROOM.flat();
+  const had = document.activeElement, all = ['group', ...ROOM.flat()], rooms = elsewhere.length && !live?.app ? [['group'], ...ROOM] : ROOM; // with another phone open, controlling both is at hand
   home.append(...all.map(id => $('b-' + id))); put(all, false);
   const base = box.offsetHeight; box.style.paddingBottom = row ? '' : '26px'; // the time of a recording comes under the FPS
-  for (const ids of ROOM) {
+  for (const ids of rooms) {
     put(ids, true);
     if (row ? box.offsetHeight <= base : box.scrollHeight <= box.clientHeight) continue;
     home.prepend(...ids.map(id => $('b-' + id))); put(ids, false); break;
@@ -1241,7 +1297,7 @@ const nameOf = c => ({ Space: 'Space', Mouse0: 'คลิกซ้าย', Mouse
 /** View only: the picture, without a click or a key reaching the phone by mistake, as when it is shown to others. The bar's buttons still work. */
 function setStill(on) {
   input.release(); input.uncapture(); pads.stop();
-  input.still = on; press('still', on);
+  input.still = on; press('still', on); groupAgain();
   toast(on ? 'ดูอย่างเดียว คลิกและพิมพ์จะไม่ถึงมือถือ ปุ่มบนแถบยังใช้ได้' : 'ควบคุมได้ตามเดิม');
 }
 function setGame(on) {
@@ -1310,6 +1366,13 @@ function ask(id, ok) {
   d.returnValue = ''; d.onclose = () => { if (d.returnValue === 'ok') ok(); if (live) $('screen').focus(); };
   d.showModal();
 }
+// What a button of the bar opens is closed by a press beside it too, as the menu is. Not where something is under way: pairing, an address.
+for (const id of ['view', 'apps', 'shell', 'typing', 'picture', 'diag']) {
+  const d = $(id), beside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  let began = false; // not when text was being marked and the mouse was let go outside
+  d.addEventListener('pointerdown', e => { began = beside(e); });
+  d.addEventListener('click', e => { if (began && beside(e)) d.close(); began = false; });
+}
 $('cancel').onclick = () => call('disconnect').catch(() => {});
 $('byAddress').onclick = () => { $('addr').value = set.addr || ''; ask('address', () => { const a = $('addr').value.trim(); if (!a) return; set.addr = a; host.set('addr', a); connect({ addr: a }); }); };
 for (const id of ['address']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $(id).close('ok'); } });
@@ -1343,7 +1406,7 @@ async function openSettings(tab, more) {
   $('sMore').open = !!more || !!launch.keyboard || !!launch.mouse || !!launch.pointer || (MODES[set.input] ? set.input : 'sdk') !== 'sdk'; $('fMoreAdb').open = !!set.adb; // what is not as usual is in sight
   trimTabs(); showTab(typeof tab === 'string' ? tab : tabNow());
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sNative').checked = !!set.native; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isAoa() ? `กำลังเปิด ${lastName} ผ่าน USB Companion โหมดควบคุมด้านล่างใช้กับ adb เท่านั้น` : isDroid() ? `กำลังเปิด ${lastName} ผ่าน${live.way === 'wifi' ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);
@@ -1401,6 +1464,7 @@ $('sUpdates').onchange = e => put('updates', e.target.checked);
 $('sLang').onchange = async e => { put('lang', e.target.value); setLang(await host.lang()); };
 $('sBare').onchange = e => put('borderless', e.target.checked);
 $('sGlass').onchange = e => { put('glass', e.target.checked); glassSays(); };
+$('sNative').onchange = e => { put('native', e.target.checked); native.use(set.native); };
 $('sAi').onchange = e => { put('ai', e.target.checked); aiSays(); };
 for (const r of document.querySelectorAll('[name=source]')) r.onchange = () => { put('source', r.value); sourceSays(); if (live && !isDroid()) $('ctlSays').textContent = 'ใช้ทางรับภาพใหม่เมื่อเชื่อมต่อครั้งถัดไป'; };
 $('sBt').onclick = () => { $('settings').close(); btOpen(); };
@@ -1408,20 +1472,22 @@ $('sCam').onclick = () => host.link('camera');
 
 host.onCoreRestart(open);
 host.onCaptureLost(() => input.uncapture());
-host.onPhones((p, keys) => { elsewhere = p; if (!live) refresh(); else powerPeers(keys); });
+host.onPhones((p, keys) => { elsewhere = p; roomBar(); if (!live) refresh(); else powerPeers(keys); });
 let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
-host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify([s.appFav, s.appRecent]) !== JSON.stringify([set.appFav, set.appRecent]); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); if (apps && !live) refresh(); }); // changed in another window
+host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify(s.appFav) !== JSON.stringify(set.appFav); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
+if (number === 1) setTimeout(() => aiLost().catch(() => {}), 1500);
 elsewhere = await host.phones();
 $('newWindow').onclick = () => host.newWindow();
 set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
-if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
+if (launch.bad?.some(b => b.startsWith('--start-app'))) toast('--start-app ต้องเป็นชื่อแพ็กเกจ เช่น --start-app=com.android.settings', null, 9000);
+else if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
 root.toggle('nobar', !!set.nobar); placeBar();
-glassy = await host.glassy(); $('glassRow').hidden = !glassy; glassSays(); clear.onchange = glassSays;
+glassy = await host.glassy(); $('glassRow').hidden = !glassy; $('nativeRow').hidden = !native.here; glassSays(); clear.onchange = glassSays;
 $('againStop').onclick = stopAgain;
 hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
 open();
-globalThis.krajok = { moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, readNotes, screen, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests
+globalThis.krajok = { moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, connect, readNotes, screen, native, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests

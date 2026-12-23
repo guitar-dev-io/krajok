@@ -10,9 +10,11 @@ mod device;
 mod handoff;
 mod hub;
 mod mcp;
+mod mp4;
 mod phone;
 mod pointer;
 mod receiver;
+mod record;
 mod rtp;
 mod session;
 mod uhid;
@@ -26,6 +28,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use phone::Phone;
 use session::{Contact, Session};
+use std::cell::Cell;
 use std::sync::{Arc, Mutex, atomic::AtomicBool};
 use tokio::{io::AsyncReadExt, net::{TcpListener, TcpStream}, sync::mpsc, task::{AbortHandle, LocalSet, spawn_local}};
 use tokio_tungstenite::tungstenite::{Message, handshake::server::{ErrorResponse, Request, Response}, http::StatusCode};
@@ -86,6 +89,7 @@ struct Connect {
 struct App {
     hub: Arc<Hub>,
     connecting: Mutex<Option<AbortHandle>>,
+    turn: Cell<u64>, // counts what was asked last, to connect or to leave: an older one that is still under way gives up
     bt: Mutex<Option<Arc<Bt>>>,
     pairing: Mutex<Option<wireless::Waiting>>,
     /// the Android that is open, by whichever way
@@ -105,14 +109,18 @@ impl App {
 
     async fn connect(&self, r: Connect) -> Result<Value> {
         self.cancel();
+        let turn = self.turn.get() + 1;
+        self.turn.set(turn);
+        let canceled = || problem("canceled", "ยกเลิกแล้ว");
         // one stream after another, as for another quality: the phone does not go to sleep in between
         if let Ok(s) = self.hub.session() { let _ = s.power("sleep", false).await; }
         self.hub.disconnect().await;
         self.hub.ended().await;
+        if self.turn.get() != turn { return Err(canceled()) }
         let (hub, kept) = (self.hub.clone(), self.kept.clone());
         *kept.lock().unwrap() = None;
         let keep = move |serial: &str, (d, me): (Arc<android::Droid>, android::Me)| { *kept.lock().unwrap() = Some(handoff::Last { serial: serial.into(), me }); Phone::Android(d) };
-        self.wait(spawn_local(async move {
+        let s = self.wait(spawn_local(async move {
             if let Some(id) = r.udid.strip_prefix(aoa::PREFIX) {
                 aoa::Companion::open(&hub, id, r.stream, r.input, r.force).await.map(Phone::Aoa)
             } else if let Some(serial) = r.udid.strip_prefix(android::PREFIX) {
@@ -127,13 +135,13 @@ impl App {
                 let (p, udid) = device::by_address(&r.addr, &r.known).await?;
                 Session::open(&hub, p, &udid, true, false, 0.0).await.map(Phone::Ios)
             }
-        })).await.map(|s| {
-            let mut v = s.describe();
-            if let Some(l) = &*self.kept.lock().unwrap() && !l.me.serial.is_empty() { v["serial"] = l.me.serial.as_str().into() }
-            *self.hub.session.lock().unwrap() = Some(s);
-            self.hub.restart_video();
-            v
-        })
+        })).await?;
+        if self.turn.get() != turn { s.close().await; return Err(canceled()) }
+        let mut v = s.describe();
+        if let Some(l) = &*self.kept.lock().unwrap() && !l.me.serial.is_empty() { v["serial"] = l.me.serial.as_str().into() }
+        *self.hub.session.lock().unwrap() = Some(s);
+        self.hub.restart_video();
+        Ok(v)
     }
 
     /// One connection is made at a time, and it can be canceled.
@@ -167,7 +175,7 @@ impl App {
             // the ways to the phone that is open, and going over to another of them
             "ways" => { let l = self.kept.lock().unwrap().clone(); match l { Some(l) => handoff::ways(&l).await, None => json!([]) } }
             "handoff" => self.handoff(q.to_way).await?,
-            "disconnect" => { self.cancel(); *self.kept.lock().unwrap() = None; h.disconnect().await; Value::Null }
+            "disconnect" => { self.cancel(); self.turn.set(self.turn.get() + 1); *self.kept.lock().unwrap() = None; h.disconnect().await; Value::Null }
             "wifi" => {
                 match q.udid.strip_prefix(android::PREFIX) {
                     Some(s) => android::set_wifi(s, q.on).await?,
@@ -273,11 +281,14 @@ impl App {
             // only where the session has it: the window shows these by the capabilities
             "pad" => { h.session()?.pad(q.n as u8, q.on, q.u as u32, &q.axes)?; Value::Null }
             "clip" => { h.session()?.copy(&q.text)?; Value::Null }
+            "tap" => { h.session()?.tap(&h, q.on).await?; Value::Null }
             "volume" => { h.session()?.volume(q.x); Value::Null }
             "apps" => h.session()?.apps().await?,
             "icons" => h.session()?.icons().await?,
             "notifications" => h.session()?.notifications().await?,
             "push" => h.session()?.push(&q.text, &q.to).await?.into(),
+            // a command that the user typed; not among the tools of an AI (mcp.rs)
+            "shell" => h.session()?.shell(&q.text).await?,
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
             "power" => h.session()?.power(&q.name, q.on).await?,
             "resize" => { h.session()?.resize(q.x as u32, q.y as u32)?; Value::Null }
@@ -338,15 +349,31 @@ impl App {
 
 async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
     let _ = sock.set_nodelay(true);
+    let mut viewer = false;
     #[allow(clippy::result_large_err)]
     let check = |r: &Request, ok: Response| {
-        if r.uri().query() == Some(&format!("token={token}")) { return Ok(ok) }
+        viewer = r.uri().query() == Some(&format!("token={token}&view=1"));
+        if viewer || r.uri().query() == Some(&format!("token={token}")) { return Ok(ok) }
         let mut e = ErrorResponse::new(None);
         *e.status_mut() = StatusCode::FORBIDDEN;
         Err(e)
     };
     let Ok(ws) = tokio_tungstenite::accept_hdr_async(sock, check).await else { return };
     let (mut out, mut inp) = ws.split();
+    if viewer {
+        let (to, mut frames) = mpsc::channel::<Vec<u8>>(12);
+        *app.hub.viewer.lock().unwrap() = Some(to.clone());
+        app.hub.restart_video();
+        loop {
+            tokio::select! {
+                Some(b) = frames.recv() => if out.send(Message::binary(b)).await.is_err() { break },
+                m = inp.next() => if !matches!(m, Some(Ok(Message::Text(_) | Message::Binary(_)))) { break },
+            }
+        }
+        let mine = app.hub.viewer.lock().unwrap().take_if(|v| v.same_channel(&to)).is_some();
+        if mine { app.hub.restart_video() } // the window decodes again, from a key frame
+        return;
+    }
     let (ctl, mut ctl_rx) = mpsc::unbounded_channel::<String>();
     let (video, mut video_rx) = mpsc::channel::<Vec<u8>>(12);
     let (sound, mut sound_rx) = mpsc::channel::<Vec<u8>>(50); // a second
@@ -428,6 +455,7 @@ async fn run() -> std::io::Result<()> {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    if std::env::args().nth(1).as_deref() == Some("record") { std::process::exit(record::main(&std::env::args().skip(2).collect::<Vec<_>>()).await) }
     let token = Arc::new(uuid::Uuid::new_v4().simple().to_string() + &uuid::Uuid::new_v4().simple().to_string());
     let l = TcpListener::bind("127.0.0.1:0").await?;
     println!("{}", json!({ "port": l.local_addr()?.port(), "token": *token }));

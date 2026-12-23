@@ -1,6 +1,6 @@
 // Screen and power of an Android against the fake phone: scrcpy's server options, SET_DISPLAY_POWER, and windows of one phone together.
 // The fake phone changes and puts back its settings as scrcpy's server does; it cannot show what a real screen does.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokpower-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

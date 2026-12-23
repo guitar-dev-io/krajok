@@ -1,0 +1,128 @@
+# Kajok on Tauri (desktop/) for macOS (Apple silicon and Intel) and Windows x64. The Windows one is also started on the
+# runner against a fake phone. The files (Windows: a portable zip, and an .msi) are kept with the run; build.yml calls this too, and puts them in a release.
+name: tauri
+
+on:
+  push:
+    branches: [tauri]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mac:
+    runs-on: macos-15-intel # as in build.yml: builds both
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+            desktop/target
+          key: mac-tauri-${{ hashFiles('core/Cargo.lock', 'desktop/Cargo.lock') }}
+          restore-keys: mac-tauri-
+      - name: Rust
+        run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: adb from scrcpy
+        run: |
+          v=$(sed -n 's/^pub const VERSION: &str = "\([^"]*\)".*/\1/p' core/src/android.rs)
+          for a in aarch64:arm64 x86_64:x64; do
+            mkdir -p dev/mac-${a#*:}
+            curl -fsSL "https://github.com/Genymobile/scrcpy/releases/download/v$v/scrcpy-macos-${a%%:*}-v$v.tar.gz" | tar -xz -C dev/mac-${a#*:} --strip-components=1
+          done
+          cmp core/assets/scrcpy-server dev/mac-arm64/scrcpy-server
+      - name: Unit tests
+        working-directory: desktop
+        run: cargo test
+      - name: Kajok
+        run: desktop/build.sh --zip arm64 && desktop/build.sh --zip x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-mac
+          path: desktop/out/*.zip
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static # nothing of Visual C++ to install
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+            desktop/target
+          key: win-tauri-${{ hashFiles('core/Cargo.lock', 'desktop/Cargo.lock') }}
+          restore-keys: win-tauri-
+      - name: Rust
+        run: rustup update stable; rustup default stable
+      - name: Core
+        working-directory: core
+        run: cargo build --release
+      - name: Unit tests
+        working-directory: desktop
+        run: cargo test
+      - name: Kajok
+        working-directory: desktop
+        shell: bash
+        run: |
+          cargo build --release
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p "out/Kajok Tauri"
+          cp target/release/kajok.exe ../core/target/release/krajok-core.exe ../THIRD_PARTY.txt "out/Kajok Tauri/"
+          (cd out && 7z a -tzip "Kajok-Tauri-$v-windows-x64-portable.zip" "Kajok Tauri" > /dev/null && ls -l *.zip "Kajok Tauri")
+      - name: Installer
+        shell: pwsh
+        run: |
+          $v = [regex]::Match((Get-Content desktop/Cargo.toml -Raw), '(?m)^version = "(.*)"').Groups[1].Value
+          if (!$env:WIX) { choco install wixtoolset -y --no-progress | Out-Null; $env:WIX = (Get-Item "${env:ProgramFiles(x86)}\WiX Toolset v3*").FullName }
+          $bin = Join-Path $env:WIX bin
+          & "$bin\candle.exe" -nologo -arch x64 "-dVersion=$v" "-dDir=desktop\out\Kajok Tauri" "-dIcon=dev\icon.ico" -out "$env:RUNNER_TEMP\kajok.wixobj" desktop\kajok.wxs
+          if ($LASTEXITCODE) { exit 1 }
+          & "$bin\light.exe" -nologo -spdb -out "desktop\out\Kajok-Tauri-$v-windows-x64.msi" "$env:RUNNER_TEMP\kajok.wixobj"
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-windows
+          path: |
+            desktop/out/*.zip
+            desktop/out/*.msi
+          if-no-files-found: error
+      # put in, started from where it is, and taken out again
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $msi = (Get-Item desktop/out/*.msi).FullName; $dir = "$env:LOCALAPPDATA\Programs\Kajok"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Kajok.lnk"
+          function msi($how) { $p = Start-Process msiexec -ArgumentList $how, "`"$msi`"", '/qn', '/l*v', 'msi.log' -Wait -PassThru; if ($p.ExitCode) { Get-Content msi.log -Tail 60; throw "msiexec $how : $($p.ExitCode)" } }
+          msi '/i'
+          foreach ($f in "$dir\kajok.exe", "$dir\krajok-core.exe", $menu) { if (!(Test-Path $f)) { throw "not there: $f" } }
+          $k = Start-Process "$dir\kajok.exe" -PassThru; Start-Sleep 15
+          if ($k.HasExited) { throw "Kajok ended: $($k.ExitCode)" }
+          if (!(Get-Process krajok-core -ErrorAction SilentlyContinue | Where-Object Path -eq "$dir\krajok-core.exe")) { throw 'its core does not run' }
+          taskkill /PID $k.Id /T /F | Out-Null; Start-Sleep 3
+          msi '/x'
+          foreach ($f in $dir, $menu) { if (Test-Path $f) { throw "still there: $f" } }
+          'installed, started, removed'
+      # after the zip is kept: also when this fails, there is something to try
+      - name: Start it
+        shell: bash
+        run: |
+          choco install ffmpeg -y --no-progress > /dev/null
+          (cd desktop && cargo build --release --features driver)
+          KAJOK_APP=desktop/target/release/kajok.exe node dev/smoke.js

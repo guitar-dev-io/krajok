@@ -1,5 +1,5 @@
 // The whole app against the fake Android phone.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokad-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -17,7 +17,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
   await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(3500);
   const s = await w.evaluate(() => ({ w: krajok.screen.w, h: krajok.screen.h, c: krajok.screen.codec })), fps = +await w.textContent('#fps b');
   assert.deepEqual(s, { w: 864, h: 1920, c: 1 }); assert(fps > 45, fps + ' FPS'); await w.screenshot({ path: tmp + '/2.png' });
-  const low = await w.evaluate(() => [...document.getElementById('screen').getContext('2d').getImageData(60, 1800, 1, 1).data]); assert(low[0] > 200 && low[1] < 60, 'the lower part is ' + low); ok('whole picture, ' + fps + ' FPS');
+  const low = await w.evaluate(async () => { await krajok.native.take(); const l = [...document.getElementById('screen').getContext('2d').getImageData(60, 1800, 1, 1).data]; krajok.native.give(); return l; }); assert(low[0] > 200 && low[1] < 60, 'the lower part is ' + low); ok('whole picture, ' + fps + ' FPS');
   assert(await w.isHidden('#b-bt') && await w.isHidden('#b-air') && await w.isVisible('#b-back')); ok('buttons for Android');
   const at = async (x, y) => { const b = await w.locator('#screen').boundingBox(); return [b.x + x * b.width, b.y + y * b.height]; };
   let n = log().length; const since = k => log().slice(n).filter(l => l[0] === k);
@@ -33,8 +33,8 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
   n = log().length; await w.click('#b-back'); await wait(150); await w.click('#b-home'); await wait(150); await w.mouse.click(...await at(.5, .5), { button: 'right' }); await wait(200); assert.deepEqual(since('key').map(k => k[2]), [4, 4, 3, 3, 4, 4]); ok('Back, Home, and the right button');
   await tell('test:turn'); await wait(1800); assert.deepEqual(await w.evaluate(() => [krajok.screen.w, krajok.screen.h]), [1920, 864]);
   n = log().length; await w.mouse.click(...await at(.5, .5)); await wait(200); t = since('touch'); assert.deepEqual(t[0].slice(5, 7), [1920, 864]); assert(Math.abs(t[0][3] - 960) < 6); await w.screenshot({ path: tmp + '/3.png' }); ok('a turned phone'); await tell('test:turn');
-  n = log().length; await w.click('#b-list'); await w.waitForSelector('.app'); const a = await w.locator('.app').allTextContents(); assert(a.length === 2 && a[0].includes('LINE') && a[0].includes('ปิดแอป')); await w.waitForSelector('.app:has-text("LINE") img.ico[src^="data:image/png"]', { timeout: 8000 }); assert.equal(await w.textContent('.app:has-text("Settings") i.ico'), 'S', 'its letter, where the phone has no icon'); await w.screenshot({ path: tmp + '/4.png' });
-  await w.click('.app button:has-text("เปิด")'); await wait(300); assert.deepEqual(since('start'), [['start', 'jp.naver.line.android']]); fs.writeFileSync(tmp + '/a.apk', Buffer.alloc(300000, 7));
+  n = log().length; await w.click('#b-list'); await w.waitForSelector('#appRows .tile'); const a = await w.locator('#appRows .tile').allTextContents(); assert(a.length === 2 && a[0].includes('LINE') && await w.locator('#appRows .tile:has-text("LINE") em').count() === 1); await w.waitForSelector('#appRows .tile:has-text("LINE") img.ico[src^="data:image/png"]', { timeout: 8000 }); assert.equal(await w.textContent('#appRows .tile:has-text("Settings") i.ico'), 'S', 'its letter, where the phone has no icon'); await w.screenshot({ path: tmp + '/4.png' });
+  await w.click('#appRows .tile:has-text("Settings")'); await w.click('#appRows .tile:has-text("LINE")'); await w.click('#appOne .info'); await wait(500); assert(log().slice(n).some(l => l[0] === 'exec' && l[1].includes('APPLICATION_DETAILS_SETTINGS -d package:jp.naver.line.android'))); assert(!await w.evaluate(() => document.getElementById('apps').open)); await w.click('#b-list'); await w.click('#appRows .tile:has-text("LINE")'); await w.click('#appOne .open'); await wait(300); assert.deepEqual(since('start'), [['start', 'jp.naver.line.android']]); fs.writeFileSync(tmp + '/a.apk', Buffer.alloc(300000, 7));
   await w.evaluate(p => krajok.call('app', { name: 'install', text: p }), tmp + '/a.apk'); assert.deepEqual(since('apk'), [['apk', 300000]]);
   assert.equal(await w.evaluate(() => krajok.call('app', { name: 'stop', text: 'x;reboot' }).then(() => 'ran', e => 'refused')), 'refused'); assert(!log().some(l => String(l[1]).includes('reboot'))); ok('app list, launch, install; a bad name does not reach the shell');
   await w.click('#b-out'); await wait(600); assert.equal(await w.getAttribute('body', 'class'), 'home'); await w.waitForSelector('.dev .go'); await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); ok('disconnect and connect again');

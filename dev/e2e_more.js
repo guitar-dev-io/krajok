@@ -1,5 +1,5 @@
 // What came after 1.4.0, against the fake Android phone: quality, sound, clipboard, controllers, views, wireless pairing, and going on after a drop.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const jsQR = require('jsqr'), fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokmore-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

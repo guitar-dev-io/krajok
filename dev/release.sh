@@ -1,8 +1,8 @@
 #!/bin/bash
 # Puts out a release of Kajok on GitHub. It pushes a tag v<version>; .github/workflows/build.yml then builds
-# Mac (arm64, x64), Windows x64 and the Android Companion, and makes the release with their files.
+# Mac (arm64, x64) and Windows x64, on Electron and on Tauri, and the Android Companion, and makes the release with their files.
 #   dev/release.sh            releases the version that app/package.json has now
-#   dev/release.sh 1.6.0      sets 1.6.0 first (app/package.json, core/Cargo.toml, README), commits it, then releases
+#   dev/release.sh 1.6.0      sets 1.6.0 first (app/package.json, core/Cargo.toml, desktop/, README), commits it, then releases
 #   dev/release.sh -n [x.y.z] only checks and says what it would do; changes and pushes nothing
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,7 +41,7 @@ if [ "$version" = "$current" ]; then
 fi
 
 echo "จะออก Kajok $version (tag $tag) จาก $(git log -1 --format='%h %s')"
-[ "$version" != "$current" ] && echo "เปลี่ยนเวอร์ชัน $current -> $version ใน app/package.json, core/Cargo.toml, core/Cargo.lock, README.md แล้ว commit"
+[ "$version" != "$current" ] && echo "เปลี่ยนเวอร์ชัน $current -> $version ใน app/package.json, core/Cargo.toml, core/Cargo.lock, desktop/, README.md แล้ว commit"
 if [ $dry = 1 ]; then echo "(-n: ยังไม่ได้ทำอะไร)"; exit 0; fi
 
 if [ "$version" != "$current" ]; then
@@ -51,11 +51,15 @@ if [ "$version" != "$current" ]; then
     const files = {}, edit = (f, re, s) => { const t = files[f] ?? fs.readFileSync(f, "utf8"), n = t.replace(re, s); if (n === t) throw Error("ไม่พบเวอร์ชันใน " + f); files[f] = n }
     edit("app/package.json", /("version": ")[^"]+"/, `$1${to}"`)
     edit("core/Cargo.toml", /^(version = ")[^"]+"/m, `$1${to}"`)
+    edit("desktop/Cargo.toml", /^(version = ")[^"]+"/m, `$1${to}"`)
+    edit("desktop/tauri.conf.json", /("version": ")[^"]+"/, `$1${to}"`)
+    edit("desktop/Info.plist", /(<key>CFBundleShortVersionString<\/key><string>)[^<]+/, `$1${to}`)
+    edit("desktop/Info.plist", /(<key>CFBundleVersion<\/key><string>)[^<]+/, `$1${to}`)
     edit("README.md", /^# Kajok .+$/m, `# Kajok ${to}`)
     for (const f in files) fs.writeFileSync(f, files[f])
   ' "$current" "$version"
-  (cd core && cargo update -q -w --offline 2>/dev/null || cargo update -q -w)
-  git add app/package.json core/Cargo.toml core/Cargo.lock README.md
+  for d in core desktop; do (cd $d && cargo update -q -w --offline 2>/dev/null || cargo update -q -w); done
+  git add app/package.json core/Cargo.toml core/Cargo.lock desktop/Cargo.toml desktop/Cargo.lock desktop/tauri.conf.json desktop/Info.plist README.md
   git commit -q -m "Kajok $version"
   git push -q origin main
 fi

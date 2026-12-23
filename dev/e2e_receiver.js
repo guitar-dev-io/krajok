@@ -1,6 +1,6 @@
 // Connect iPhone / iPad: AirPlay alone, over the network and peer-to-peer, against a stand-in for UxPlay: the PIN, phones
 // that are known, the picture in the window, what is said of the way it comes, and a receiver that ends. No iPhone here.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { execSync } = require('child_process'), fs = require('fs'), path = require('path'), assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const tmp = fs.mkdtempSync('/tmp/krajokair-'), lsof = tmp + '/lsof', uxplay = path.join(__dirname, 'fake_receiver.py');
@@ -13,7 +13,7 @@ const open = receiver => _electron.launch({ executablePath: __dirname + '/node_m
   let app = await open('1'), w = await app.firstWindow(); const errs = [], watch = () => { w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); }; watch();
   const says = (t, id = 'iState') => w.waitForFunction(([t, id]) => document.getElementById(id).textContent.includes(t), [t, id], { timeout: 12000 }).catch(async () => assert.fail(`${t} / ${await w.textContent('#' + id)} / ${await w.textContent('#iWhyNot')}`));
   try {
-    await w.click('#openIos'); await w.waitForFunction(() => !document.getElementById('iGo').disabled); assert.equal(running(), 0, 'nothing listens before it is asked to');
+    await w.waitForFunction(() => globalThis.krajok); await w.click('#openIos'); await w.waitForFunction(() => !document.getElementById('iGo').disabled); assert.equal(running(), 0, 'nothing listens before it is asked to');
     assert(await w.isChecked('#iPin') && await w.isDisabled('#iPin')); await w.click('#iGo'); await says('กำลังรอ iPhone'); await w.screenshot({ path: tmp + '/air1.png' });
     const a = args()[0]; assert(a.includes('-p2p') && a.includes('-reg') && a.includes('-key') && !a.some(x => x.startsWith('-pin')) || a.includes('-pin'), a.join(' ')); assert.equal(running(), 1); ok('Automatic, where this Mac can: peer-to-peer, with a register of known phones');
     await says('Bonjour', 'iWhyNot').then(() => ok('not seen in Bonjour (the stand-in does not announce itself): it says so'));

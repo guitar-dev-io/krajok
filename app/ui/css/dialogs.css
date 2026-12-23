@@ -101,57 +101,55 @@ h4 + .card { margin-top: 0 }
 .card input[type=checkbox]:checked { background: var(--act) }
 .card input[type=checkbox]:checked::after { transform: translateX(14px); background: var(--on) }
 
-/* the phone's apps */
-#apps { width: min(600px, 94vw) }
-.find { display: flex; gap: 8px; margin: 8px 0 }
-.find input { flex: 1; min-width: 0 }
-#appRows { height: min(52vh, 420px); overflow: auto; border-block: 1px solid var(--line) }
+/* the phone's apps: icons as on its home screen, and under them what can be done with the chosen one */
+#apps { width: min(640px, 94vw); padding: 16px; overflow: hidden }
+#apps[open] form { display: flex; flex-direction: column; gap: 12px; height: min(660px, calc(94vh - 34px)) }
+#apps svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+#apps header { display: flex; align-items: center; gap: 2px }
+#apps header h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#apps header button { display: flex; align-items: center; gap: 6px; padding: 5px 9px; font-size: 14px }
+#apps .find { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; border: 1px solid transparent; background: color-mix(in srgb, var(--soft) 13%, transparent); color: var(--soft) }
+#apps .find:focus-within { border-color: var(--act) }
+#appFind { flex: 1; min-width: 0; padding: 9px 0; border: 0; background: none; color: var(--ink); outline: 0 }
+#appRows { flex: 1; min-height: 100px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: max-content; gap: 8px; margin: 0 -6px; padding: 2px 6px }
+#appRows > p { grid-column: 1 / -1; padding: 12px 4px }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 10px 6px 9px; border: 1px solid transparent; border-radius: 11px; background: color-mix(in srgb, var(--soft) 9%, transparent); box-shadow: none; white-space: normal }
+.glass .tile { background: color-mix(in srgb, var(--soft) 9%, transparent); box-shadow: none }
+.tile:hover { border-color: var(--line); background: color-mix(in srgb, var(--soft) 16%, transparent) }
+#appRows .tile[aria-pressed=true] { border-color: var(--act); background: color-mix(in srgb, var(--act) 18%, transparent) }
+.tile span { max-width: 100%; font-size: 13px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#apps .ico { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px; font-style: normal; font-weight: 600; font-size: 19px }
+#apps i.ico { background: color-mix(in srgb, var(--soft) 24%, transparent); color: var(--ink) } /* no picture, or not yet: its first letter */
+.tile em { position: absolute; top: 9px; right: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--act) } /* it runs */
+.tile .fav { position: absolute; top: 4px; left: 9px; font-style: normal; font-size: 12px; color: #f2b632 }
+#appOne { flex: none; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--soft) 9%, transparent) }
+#appOne .about { display: flex; align-items: center; gap: 10px }
+#appOne .about > div { flex: 1; min-width: 0 }
+#appOne b { display: block; font-size: 16px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#appOne small { display: block; font-size: 12px; line-height: 1.4; color: var(--soft); overflow-wrap: anywhere } /* whole: two apps may differ only in their id */
+#appOne button { display: flex; align-items: center; justify-content: center; gap: 7px }
+#appOne .shape { display: flex }
+#appOne .star { align-self: flex-start; padding: 5px }
+#appOne .star[aria-pressed=true] { color: #f2b632 }
+#appOne .star[aria-pressed=true] svg { fill: currentColor }
+#appOne .ways { display: flex; gap: 8px; margin-top: 12px }
+#appOne .ways button { flex: 1; min-width: 0; padding: 9px 8px; border-radius: 9px }
+#appOne .ways .window { color: var(--act); border-color: color-mix(in srgb, var(--act) 45%, transparent); background: none }
+#appOne .does { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px; margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--line) }
+#appOne .does button { padding: 5px 6px; font-size: 14px }
+#appOne .does svg { width: 16px; height: 16px }
+#appOne .risk:hover, #appOne .risk[data-sure] { color: var(--rec) }
+@media (max-width: 420px) { #appRows { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px } #apps header span { display: none } }
+@media (max-height: 520px) { #appOne small { display: none } }
+
+/* rows of the connection's and the known phones' lists */
 .app { display: flex; gap: 6px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--line) }
 .app span { flex: 1; min-width: 0 }
 .app b, .app small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .app small { color: var(--soft); font-size: 12px }
-.app .star { padding: 2px 6px; font-size: 16px; line-height: 1 }
+.app button { padding: 3px 11px; font-size: 14px }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 }
 .chip { padding: 3px 10px; border-radius: 999px; font-size: 13px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.app button { padding: 3px 11px; font-size: 14px }
-.app .ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-right: 6px; border-radius: 9px; font-style: normal; font-weight: 600 }
-.app i.ico { background: var(--btn, var(--pane)); color: var(--soft) } /* no picture, or not yet: its first letter */
-#appRows .does { display: flex; flex-wrap: wrap; gap: 6px }
-#appRows b, #appRows small { white-space: normal; overflow-wrap: anywhere } /* whole: two apps may differ only in their id */
-
-/* a picture taken, large */
-#picture { width: max-content; max-width: 94vw; padding: 16px 18px }
-#viewImg { display: block; margin: auto; max-width: 100%; max-height: 66vh; border-radius: 8px; cursor: grab }
-#picture p { text-align: center; font-size: 14px }
-#picture menu { flex-wrap: wrap; margin-top: 12px }
-
-/* the view, Wi-Fi pairing, and what is wrong with a connection */
-#vInfo { font-variant-numeric: tabular-nums; font-size: 14px }
-#view section { margin-top: 18px }
-#view section:not(:has(> .card > :not([hidden]))) { display: none } /* nothing in it for this phone */
-#view h3 { margin: 0 0 6px }
-#view .card { margin: 0 }
-#view .row span small { display: block; color: var(--soft); font-size: 13px; line-height: 1.4 }
-#view .row .same { display: none } /* the section has the same name */
-#view .card .pick { margin: 6px 0 0 }
-#view .row:has(> .same) .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); margin: 0 }
-#view .row:has(> .same) .pick button { padding: 6px 10px; min-width: 0; text-align: left; white-space: normal }
-#qr { min-height: 40px }
-#apkCode:not(:empty) { margin-top: 10px } /* where to get Kajok Companion */
-#qr canvas, #apkCode canvas { display: block; width: 210px; height: 210px; border-radius: 8px; image-rendering: pixelated }
-#diagRows { border-block: 1px solid var(--line) }
-#diagRows small { white-space: normal }
-#diagRows i { font-style: normal; font-size: 13px; border-radius: 5px; padding: 2px 9px }
-
-/* AirPlay alone: what the receiver does, and the PIN to enter on the phone */
-#iState { font-weight: 600; color: var(--ink); font-size: 16px; margin-top: 12px }
-#iState.warn { color: var(--rec) }
-#iCode { display: block; font-size: 44px; font-weight: 600; letter-spacing: .22em; line-height: 1.3; color: var(--act); font-variant-numeric: tabular-nums; user-select: all }
-#iRows, #iPhones, #dRows { border-top: 1px solid var(--line) }
-#iRows small { white-space: normal }
-#iRows i { font-style: normal; font-size: 13px; border-radius: 5px; padding: 2px 9px }
-#ios details { margin-top: 12px }
-#ios summary { cursor: pointer; color: var(--soft); font-weight: 600 }
 
 /* the device frame's dialog */
 #fPreview { display: block; margin: 8px auto; max-width: 100%; background: repeating-conic-gradient(#8882 0 25%, #0000 0 50%) 0 0 / 16px 16px; border-radius: 8px }
@@ -161,16 +159,6 @@ label.file input { display: none }
 #fWho { font-weight: 400; color: var(--soft) }
 
 @media (max-width: 560px) {
-  /* the buttons of an app on a line of their own, under its name */
-  #appRows .app { flex-wrap: wrap; padding-block: 9px }
-  #appRows span, #appRows .does { flex: 1 0 100% }
-  #appRows .star { width: 32px }
-  #appRows .ico + span { flex: 1 0 calc(100% - 48px); max-width: calc(100% - 48px) }
-  #appRows .does { gap: 2px }
-  #appRows .does button { padding-inline: 8px }
-  #appRows .ico ~ .does { flex-basis: calc(100% - 48px); margin-left: 48px }
-  #appRows .star + .ico + span { flex-basis: calc(100% - 86px); max-width: calc(100% - 86px) }
-  #appRows .star ~ .does { flex-basis: calc(100% - 86px); margin-left: 86px }
   .row { grid-template-columns: 1fr auto }
   .row input { grid-column: 1 / -1 }
   .row input[type=checkbox] { grid-column: auto }
@@ -178,3 +166,14 @@ label.file input { display: none }
   .row output { grid-area: 1 / 2 }
   .row select:not(.under) { grid-column: 1 / -1; width: 100%; max-width: none }
 }
+
+/* a command for the phone, and what it answers */
+#shell { width: min(680px, 94vw) }
+#shell .line { display: flex; gap: 8px; margin-top: 12px }
+#shCmd { flex: 1; min-width: 0 }
+#shCmd, #shOut, #shSaved button { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px }
+#shOut { display: block; width: 100%; margin-top: 12px; resize: vertical; white-space: pre; overflow: auto }
+#shSaved { display: flex; flex-wrap: wrap; gap: 6px }
+#shSaved:not(:empty) { margin-top: 10px }
+#shSaved span { display: inline-flex; max-width: 100% }
+#shSaved button { padding: 3px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

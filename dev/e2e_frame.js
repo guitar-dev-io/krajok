@@ -1,6 +1,6 @@
 // The device frame in the whole app, against the fake Android phone: switched while the picture goes on, clicks on the
 // screen and none on the frame, its buttons, a turned phone, a resized window, and captures in the frame.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokframe-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
