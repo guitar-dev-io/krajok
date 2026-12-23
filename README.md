@@ -124,6 +124,8 @@ SDK เป็นค่าเริ่มต้น ส่วน **Automatic** เ
     open -a Krajok --args --mouse=uhid --keyboard=uhid     # Mac ตอนที่ Krajok ยังไม่ได้เปิด
     Krajok.exe --mouse=uhid --keyboard=uhid                # Windows
     open -a Krajok --args --mouse=uhid --keyboard=uhid --pointer-mode=direct
+    open -a Krajok --args --start-app=com.android.settings          # เปิดแอปนี้ในหน้าต่างของมันเอง (Android 10 ขึ้นไป)
+    open -a Krajok --args --start-app=com.android.settings -s <หมายเลขเครื่องจาก adb devices>   # เมื่อต่อหลายเครื่อง
 
 **สถานะ UHID:** ทั้ง Relative และ Direct ทดสอบกับ Android จำลองเท่านั้น ยังไม่ได้ลองกับเครื่องจริงผ่าน Kajok รวมถึง Xiaomi 12 จึงยังบอกไม่ได้ว่ารุ่นไหนรับจอสัมผัส UHID
 

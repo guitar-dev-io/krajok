@@ -51,6 +51,7 @@ async function open() {
   s.binaryType = 'arraybuffer';
   s.onopen = () => {
     host.ready(); native.use(set.native, true);
+    if (launch.app && !openedApp && !launch.app.udid) { openedApp = true; toOpen = launch.app; } // on which phone, the list will tell
     if (launch.app && !openedApp) { openedApp = true; return connect({ udid: launch.app.udid, app: launch.app.pkg, appName: launch.app.name }, launch.app.name); } // App Mode
     if (!live) refresh();
   };
@@ -107,11 +108,19 @@ async function refresh() {
   if (!live && !connecting && ws?.readyState === 1) {
     let list = null;
     try { near = ['aoa', 'adb'].includes(connMode()) ? [] : await call('nearby'); } catch { near = []; }
-    try { list = await call('devices', { text: connMode() }); devices(list); } catch (e) { devices(null, e); }
+    try { list = await call('devices', { text: connMode() }); devices(list); if (toOpen) openOn(list); } catch (e) { devices(null, e); }
     if (again) tryAgain(list || []);
   }
   clearTimeout(devTimer);
   devTimer = setTimeout(refresh, 2500);
+}
+/** --start-app without -s, for an app that was not opened before: on the phone that is here, or on the one that is then chosen. */
+let toOpen = null;
+function openOn(list) {
+  const all = list.filter(d => d.os === 'android' && d.paired && d.conn !== 'AOA');
+  if (all.length === 1) return connect({ udid: all[0].udid }, all[0].name);
+  const say = all.length ? `มี Android หลายเครื่อง กดเชื่อมต่อเครื่องที่จะเปิด ${toOpen.name}` : `เสียบหรือเชื่อมต่อ Android เพื่อเปิด ${toOpen.name}`;
+  if (toOpen.said !== say) { toOpen.said = say; toast(say, null, 12000); }
 }
 let shownDevices = '', elsewhere = [], near = [];
 let listed = new Map(); // udid -> what the core said about it: an iPhone's ProductType, an Android's maker and model
@@ -230,6 +239,8 @@ function guide(e) {
 let stay = 0;
 async function connect(req, name, quiet) {
   if (connecting) return;
+  if (toOpen && /^adb:/.test(req.udid)) { req = { ...req, app: toOpen.pkg, appName: toOpen.name }; name = toOpen.name; }
+  toOpen = null;
   if (!quiet) { stopAgain(); noSound = false; eased = null; }
   if (name || req !== lastReq) lastName = name || req.addr || '';
   const id = (req.udid || req.addr) + (req.app ? '#' + req.app : ''); // App Mode: a window of an app is not the phone's own window
@@ -1101,19 +1112,22 @@ async function startRec() {
     r.mr = new MediaRecorder(r.stream, { mimeType: type, videoBitsPerSecond: 14e6 });
     r.mr.ondataavailable = e => { if (e.data.size) r.chain = r.chain.then(async () => host.recData(r.id, await e.data.arrayBuffer())).catch(x => toast('เขียนไฟล์วิดีโอไม่ได้: ' + x.message)); };
     r.mr.start(1000); screen.repaint();
+    r.still = setInterval(() => screen.repaint(), 200); // a phone whose picture stands still sends none, and the recorder would have nothing
     r.t0 = Date.now(); press('rec', true);
-  } catch (e) { rec = null; screen.onPaint = null; sound.untrack(); if (r.id) host.recClose(r.id); native.give(); toast('อัดหน้าจอไม่ได้: ' + e.message); }
+  } catch (e) { clearInterval(r.still); rec = null; screen.onPaint = null; sound.untrack(); if (r.id) host.recClose(r.id); native.give(); toast('อัดหน้าจอไม่ได้: ' + e.message); }
 }
 async function stopRec() {
   const r = rec;
   if (!r?.mr) return;
-  rec = null; press('rec', false); r.small = thumb(r.src); screen.onPaint = null; native.give();
+  rec = null; press('rec', false); r.small = thumb(r.src);
   // WebKit throws away the last second when it is stopped while it hands over a part: that part is waited for, and the stop comes in the quiet after it
   if (r.mr.state === 'recording') {
     let at = 0; r.mr.addEventListener('dataavailable', () => { at = performance.now(); }); r.mr.requestData();
     for (let i = 0; i < 60 && r.mr.state === 'recording' && !(at && performance.now() - at > 120); i++) await new Promise(ok => setTimeout(ok, 25));
   }
   if (r.mr.state !== 'inactive') await new Promise(ok => { r.mr.onstop = ok; setTimeout(ok, 5000); r.mr.stop(); }); // it ends by itself when its picture does, and then says nothing more
+  clearInterval(r.still); if (!rec) screen.onPaint = null;
+  native.give();
   await r.chain;
   r.stream.getTracks().forEach(t => t.stop()); sound.untrack();
   const f = await host.recClose(r.id);
@@ -1448,7 +1462,8 @@ elsewhere = await host.phones();
 $('newWindow').onclick = () => host.newWindow();
 set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
-if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
+if (launch.bad?.some(b => b.startsWith('--start-app'))) toast('--start-app ต้องเป็นชื่อแพ็กเกจ เช่น --start-app=com.android.settings', null, 9000);
+else if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
 root.toggle('nobar', !!set.nobar); placeBar();
 glassy = await host.glassy(); $('glassRow').hidden = !glassy; $('nativeRow').hidden = !native.here; glassSays(); clear.onchange = glassSays;
 $('againStop').onclick = stopAgain;

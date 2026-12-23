@@ -305,7 +305,7 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["คัดลอกภาพแล้ว","Picture copied"],
 ["ย้ายภาพไปถังขยะแล้ว","Picture moved to the Trash"],
 ["ลบภาพไม่ได้:","Could not delete the picture:"],
-["เขียนไฟล์วิดีโอไม่ได้:","Could not write the video file:"],["บันทึกวิดีโอไม่สำเร็จ:","Could not save the video:"],
+["เขียนไฟล์วิดีโอไม่ได้:","Could not write the video file:"],["มี Android หลายเครื่อง กดเชื่อมต่อเครื่องที่จะเปิด","There are several Android phones. Connect the one to open"],["เสียบหรือเชื่อมต่อ Android เพื่อเปิด","Connect an Android phone to open"],["--start-app ต้องเป็นชื่อแพ็กเกจ เช่น --start-app=com.android.settings","--start-app takes a package name, such as --start-app=com.android.settings"],["บันทึกวิดีโอไม่สำเร็จ:","Could not save the video:"],
 ["อัดหน้าจอไม่ได้:","Could not record the screen:"],
 ["บันทึกวิดีโอแล้ว","Video saved"],
 ["จับเมาส์แล้วใช้แถบนำทางหรือลากจากขอบจอของ Android แทน","Capture the mouse and use the navigation bar, or swipe from the edge of the Android screen instead"],

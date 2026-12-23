@@ -52,6 +52,15 @@ const LINE = 'jp.naver.line.android', SET = 'com.android.settings';
   assert.equal(await c.evaluate(() => krajok.live.app), SET); assert.equal(app.windows().length, 1);
   assert(log().some(l => l[0] === 'start@' && l[2] === SET));
   ok('--start-app with -s: the app opens in its own window, the only one');
+  await app.close(); await wait(800);
+  // without -s, and never opened before: on the phone that is here
+  const NEW = 'com.example.first', NEXT = 'com.example.second';
+  app = await launch(['--start-app=' + NEW]); const d = watch(await app.firstWindow()); await d.waitForSelector('body.live', { timeout: 20000 });
+  assert.equal(await d.evaluate(() => krajok.live.app), NEW); assert(log().some(l => l[0] === 'start@' && l[2] === NEW)); await app.close(); await wait(800); ok('--start-app alone: on the one phone that is here');
+  // with two of them, on the one that is chosen
+  await tell('test:phone:SER2|SER2'); app = await launch(['--start-app', NEXT]); const e = watch(await app.firstWindow()); await e.waitForSelector('#toast:has-text("มี Android หลายเครื่อง")', { timeout: 15000 });
+  assert(!log().some(l => l[0] === 'start@' && l[2] === NEXT)); await e.locator('.dev .go').first().click(); await e.waitForSelector('body.live', { timeout: 20000 }); assert.equal(await e.evaluate(() => krajok.live.app), NEXT); await app.close(); await wait(500); ok('with two phones it asks, and opens on the one that is chosen');
+  app = await launch(['--start-app=?line']); await watch(await app.firstWindow()).waitForSelector('#toast:has-text("ชื่อแพ็กเกจ")', { timeout: 9000 }); ok('a name instead of a package is refused, in words');
   await app.close();
   assert.deepEqual(errs, []); ok('no errors in the windows');
   fake.kill(); console.log(tmp);

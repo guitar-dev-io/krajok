@@ -19,7 +19,7 @@ function glass(win, on = glassOn()) {
 if (process.env.KRAJOK_USERDATA) app.setPath('userData', process.env.KRAJOK_USERDATA);
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
 let launch = args.parse(process.argv.slice(1)); // ways of input for this run; the settings stay as they are
-if (launch.bad.length) console.error(`krajok: ${launch.bad.join(' ')} is not supported, use sdk or uhid, and direct or relative for --pointer-mode`);
+if (launch.bad.length) console.error(`krajok: ${launch.bad.join(' ')} is not supported, use sdk or uhid, and direct or relative for --pointer-mode; --start-app takes a package name`);
 if (!app.requestSingleInstanceLock({ launch })) app.quit();
 
 // One window per phone, each with a core of its own: what goes wrong with one phone leaves the others alone.
@@ -178,12 +178,12 @@ h('open-app', (udid, pkg, name, key) => {
   if (showPhone(`${udid}#${pkg}`)) return 'shown';
   createWindow({ ...launch, app: { udid, pkg, name } }); return 'opened';
 });
-/** From the command line: --start-app=<package> -s <serial>. Without a serial, the phone it was last opened on. */
+/** From the command line: --start-app=<package> -s <serial>. Without a serial, the phone it was last opened on; and where it was on none, the page looks for the one that is here. */
 const appFromArgs = l => {
   if (!l?.app) return null;
   const was = (settings.appRecent || []).find(r => r.pkg === l.app.pkg && (!l.app.serial || r.udid === 'adb:' + l.app.serial || r.key === l.app.serial));
   const udid = l.app.serial ? 'adb:' + l.app.serial : was?.udid;
-  return udid ? { udid, pkg: l.app.pkg, name: was?.name || l.app.pkg } : null;
+  return { udid: udid || '', pkg: l.app.pkg, name: was?.name || l.app.pkg };
 };
 hv('phones', v => [...views].filter(o => o !== v && o.phone).map(o => o.phone));
 // The computer is one mouse: one window at a time has it. A polite one does not take it from another.
@@ -409,7 +409,7 @@ hv('inset', v => v.inset);
 
 app.on('second-instance', (_e, _argv, _dir, d) => {
   const l = d?.launch, a = appFromArgs(l);
-  if (a) return showPhone(`${a.udid}#${a.pkg}`) || createWindow({ ...launch, app: a });
+  if (a) return (a.udid && showPhone(`${a.udid}#${a.pkg}`)) || createWindow({ ...launch, app: a });
   createWindow(l && (l.mouse || l.keyboard || l.pointer || l.bad.length) ? l : launch);
 });
 app.whenReady().then(() => {

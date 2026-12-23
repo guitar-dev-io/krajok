@@ -46,12 +46,13 @@ impl K {
         if cfg!(target_os = "macos") { dir.parent().unwrap_or(dir).join("Resources/krajok-core") } else { dir.join(if cfg!(windows) { "krajok-core.exe" } else { "krajok-core" }) }
     }
     pub fn launch_with(&self, app: Value) -> Value { let mut l = self.launch.lock().unwrap().clone(); l["app"] = app; l }
-    /// From the command line: --start-app=<package> -s <serial>. Without a serial, the phone it was last opened on.
+    /// From the command line: --start-app=<package> -s <serial>. Without a serial, the phone it was last opened on;
+    /// and where it was on none, the page looks for the one that is here.
     fn app_of(&self, l: &Value) -> Option<Value> {
         let (pkg, serial) = (l["app"]["pkg"].as_str()?, l["app"]["serial"].as_str().unwrap_or(""));
         let s = self.settings.lock().unwrap();
         let was = s.get("appRecent").and_then(Value::as_array).into_iter().flatten().find(|r| r["pkg"] == pkg && (serial.is_empty() || r["udid"] == format!("adb:{serial}") || r["key"] == serial));
-        let udid = if serial.is_empty() { was?["udid"].as_str()?.to_string() } else { format!("adb:{serial}") };
+        let udid = if serial.is_empty() { was.and_then(|w| w["udid"].as_str()).unwrap_or("").to_string() } else { format!("adb:{serial}") };
         Some(json!({ "udid": udid, "pkg": pkg, "name": was.and_then(|w| w["name"].as_str()).unwrap_or(pkg) }))
     }
 }
@@ -97,7 +98,7 @@ fn again(l: Value) {
 
 fn main() {
     let launch = args::parse(&std::env::args().skip(1).collect::<Vec<_>>());
-    if let Some(b) = launch["bad"].as_array().filter(|b| !b.is_empty()) { eprintln!("krajok: {} is not supported, use sdk or uhid, and direct or relative for --pointer-mode", b.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")) }
+    if let Some(b) = launch["bad"].as_array().filter(|b| !b.is_empty()) { eprintln!("krajok: {} is not supported, use sdk or uhid, and direct or relative for --pointer-mode; --start-app takes a package name", b.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")) }
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![host::host])
         .on_menu_event(|_, e| chosen(e.id().0.clone()))
