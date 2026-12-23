@@ -117,8 +117,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.14.3' }
+      - uses: gradle/actions/setup-gradle@v4 # caches; the version is the wrapper's (android-companion/gradle/wrapper)
       - name: Build and test
         working-directory: android-companion
         env:
@@ -133,7 +132,7 @@ jobs:
             export KAJOK_KEYSTORE="$RUNNER_TEMP/kajok.keystore"
             kind=release
           fi
-          gradle --no-daemon testReleaseUnitTest assembleRelease
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
           v=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
           mkdir -p ../out
           cp app/build/outputs/apk/release/app-release.apk "../out/Kajok-Companion-$v-$kind.apk"
