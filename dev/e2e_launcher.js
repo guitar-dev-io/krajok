@@ -1,4 +1,4 @@
-// App Mode's launcher against the fake Android phone: favourites and recent apps in the list of apps and on the home screen,
+// App Mode's launcher against the fake Android phone: favourites in the list of apps and on the home screen,
 // and an app opened from the command line, as a shortcut on the desktop would.
 const { _electron } = require('./driver');
 const { spawn } = require('child_process');
@@ -35,10 +35,10 @@ const LINE = 'jp.naver.line.android', SET = 'com.android.settings';
   await b.close(); await wait(800);
   await a.click('#b-list'); await a.waitForSelector('#appRows .tile:has-text("Settings")', { timeout: 5000 });
   assert.deepEqual(await a.locator('#appRows .tile span').allTextContents(), ['LINE', 'Settings']); await a.keyboard.press('Escape');
-  ok('opened from the launcher; the favourite first, then what was opened lately');
+  ok('opened from the launcher; the favourite is first in the list');
 
   await a.click('#b-out'); await a.waitForSelector('body.home'); await a.waitForSelector('.dev .chips');
-  assert.deepEqual(await a.locator('.dev .chip').allTextContents(), ['★ LINE', 'Settings']); await a.screenshot({ path: tmp + '/home.png' });
+  assert.deepEqual(await a.locator('.dev .chip').allTextContents(), ['★ LINE'], 'what was opened and not starred is not shown'); await a.screenshot({ path: tmp + '/home.png' });
   opened = app.waitForEvent('window'); await a.click('.dev .chip:has-text("LINE")'); b = watch(await opened); await b.waitForSelector('body.live', { timeout: 20000 });
   assert.equal(await b.evaluate(() => krajok.live.app), LINE); assert(await a.evaluate(() => document.body.classList.contains('home')));
   const s = log().filter(l => l[0] === 'server').at(-1); assert(s[2], 'on a display of its own');

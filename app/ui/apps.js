@@ -1,5 +1,5 @@
 import { $, el, toast, ctx } from './base.js';
-import { quick, isFav, toggleFav, open, keyOf } from './launcher.js';
+import { favs, isFav, toggleFav, open, keyOf } from './launcher.js';
 
 // The phone's apps, as icons like on its home screen: a click chooses one, and what can be done with it is under them.
 // A double click or Enter opens it.
@@ -34,10 +34,10 @@ async function read() {
 const mine = () => keyOf(ctx.live.udid, ctx.live.serial);
 const windows = () => !!ctx.live?.caps.window; // App Mode: an app on a display of its own, in a window of its own; the phone's screen stays as it is
 const opens = () => !!ctx.live?.caps.launch;
-/** The favourites first, then those opened lately. */
+/** The favourites first. */
 function order(list) {
   if (!windows()) return list;
-  const first = quick(mine(), 8).map(f => list.find(a => a.id === f.pkg)).filter(Boolean);
+  const first = favs(mine()).map(f => list.find(a => a.id === f.pkg)).filter(Boolean);
   return [...first, ...list.filter(a => !first.includes(a))];
 }
 const SHAPES = {

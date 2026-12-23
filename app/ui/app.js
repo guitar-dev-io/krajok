@@ -200,7 +200,7 @@ function drawDevices(list, err) {
       };
       row.append(el('label', {}, c, 'ให้ต่อผ่าน WiFi ได้'));
     }
-    // App Mode: its favourite and latest apps open in windows of their own, without its whole screen first
+    // App Mode: its favourite apps open in windows of their own, without its whole screen first
     const q = droid && d.paired && d.conn !== 'AOA' && strip(d.udid, d.serial, 4);
     if (q) row.append(q);
     return row;
@@ -1457,7 +1457,7 @@ host.onCaptureLost(() => input.uncapture());
 host.onPhones((p, keys) => { elsewhere = p; if (!live) refresh(); else powerPeers(keys); });
 let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
-host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify([s.appFav, s.appRecent]) !== JSON.stringify([set.appFav, set.appRecent]); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
+host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify(s.appFav) !== JSON.stringify(set.appFav); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
 elsewhere = await host.phones();
