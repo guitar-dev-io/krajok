@@ -26,8 +26,8 @@ const gpu = () => { try { const l = [...execFileSync('ioreg', ['-r', '-d', '1', 
     env: { ...process.env, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + iport, ANDROID_ADB_SERVER_PORT: aport, KRAJOK_BT_LOG: tmp + '/bt.log', KRAJOK_CORE: CORE } });
   const a = await app.firstWindow(); await a.waitForSelector('.dev'); out.startMs = Date.now() - t0; // with the driver's own time, so only roughly
   const root = app.process().pid;
-  const mine = () => { const all = ps(), ids = new Set([root]); for (let n = 0; n !== ids.size;) { n = ids.size; for (const p of all) if (ids.has(p.ppid)) ids.add(p.pid); } return all.filter(p => ids.has(p.pid) || (tauri && web(p) && !old.has(p.pid))); };
-  const HOOK = () => { const s = krajok.screen, m = window.__m = { came: new Map(), lat: [], gaps: [], pushed: 0, last: 0, sound: krajok.sound.played, holes: krajok.sound.gaps, t: performance.now() }, p = s.push;
+  const mine = () => { const all = ps(), ids = new Set([root]); for (let n = 0; n !== ids.size;) { n = ids.size; for (const p of all) if (ids.has(p.ppid)) ids.add(p.pid); } return all.filter(p => !/ffmpeg/.test(p.cmd) /* the fake iPhone's own */ && (ids.has(p.pid) || (tauri && web(p) && !old.has(p.pid)))); };
+  const HOOK = () => { window.__drawAlways = false; const s = krajok.screen, m = window.__m = { came: new Map(), lat: [], gaps: [], pushed: 0, last: 0, sound: krajok.sound.played, holes: krajok.sound.gaps, t: performance.now() }, p = s.push;
     s.push = function (c, k, ts, d) { m.pushed++; m.came.set(ts, performance.now()); return p.call(this, c, k, ts, d); };
     s.onPaint = () => { const n = performance.now(), at = m.came.get(s.shownPts); if (at !== undefined) { m.lat.push(n - at); m.came.delete(s.shownPts); } if (m.last) m.gaps.push(n - m.last); m.last = n; }; };
   const READ = () => { const s = krajok.screen, m = window.__m, dt = (performance.now() - m.t) / 1000, q = (l, p) => { l = [...l].sort((x, y) => x - y); return l.length ? +l[Math.min(l.length - 1, Math.floor(l.length * p))].toFixed(1) : null; }; delete s.push; s.onPaint = null;

@@ -22,11 +22,15 @@
   };
 
   // WebKit gives no animation frames to a window out of sight (covered, minimized, on another Space), also with the
-  // background throttling off. Kajok draws there too: a recording is made of what it draws. A timer stands in.
+  // background throttling off. A timer stands in: at full speed for a recording, which is made of what is drawn, and else a
+  // few times a second. Drawn at full speed with nobody to see it, WebKit's GPU process was seen to grow past 800 MB.
   const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), wants = new Map();
   let last = 0;
+  const recs = new Set(), { recOpen, recClose } = window.host;
+  window.host.recOpen = async ext => { const id = await recOpen(ext); recs.add(id); for (const w of wants.keys()) { clearTimeout(wants.get(w).timer); if (document.hidden) later(w); } return id; };
+  window.host.recClose = id => { recs.delete(id); return recClose(id); };
   const run = id => { const w = wants.get(id); if (!w) return; wants.delete(id); caf(w.raf); clearTimeout(w.timer); w.f(performance.now()); };
-  const later = id => { const w = wants.get(id); w.timer = setTimeout(run, 0, id); };
+  const later = id => { const w = wants.get(id); w.timer = setTimeout(run, recs.size || window.__drawAlways ? 0 : 250, id); };
   window.requestAnimationFrame = f => { const id = ++last, w = { f }; wants.set(id, w); w.raf = raf(() => run(id)); if (document.hidden) later(id); return id; };
   window.cancelAnimationFrame = id => { const w = wants.get(id); if (w) { wants.delete(id); caf(w.raf); clearTimeout(w.timer); } };
   document.addEventListener('visibilitychange', () => { if (document.hidden) for (const id of wants.keys()) later(id); });

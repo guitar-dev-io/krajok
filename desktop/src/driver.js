@@ -9,6 +9,8 @@
   // WebKit does not move transitions on in a window out of sight, which one of a test often is
   addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*, *::before, *::after { transition: none !important }'; const put = () => (document.hidden ? document.head.append(s) : s.remove()); put(); document.addEventListener('visibilitychange', put); });
 
+  window.__drawAlways = true; // the tests count pictures, in sight or not
+
   // a pointer that is not the system's cannot be captured: done here
   let held = null;
   const cap = Element.prototype.setPointerCapture; Element.prototype.setPointerCapture = function (id) { if (id === 1) held = this; else cap.call(this, id); };

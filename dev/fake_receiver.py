@@ -17,6 +17,7 @@ while True:
     elif l[0] == 'play':
         say('Accepted IPv4 client on socket 9, port 7000'); who('Ann'); port = next(x for x in a if 'udpsink' in x).split('port=')[1]
         video = subprocess.Popen(['ffmpeg', '-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=s=498x1080:r=60', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '99999', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', '-bsf:v', 'dump_extra', '-f', 'rtp', f'rtp://127.0.0.1:{port}?pkt_size=1200'])
+        subprocess.Popen(['sh', '-c', f'cat > /dev/null; kill {video.pid} 2> /dev/null'], stdin=subprocess.PIPE)  # the encoder ends with this program, also when that is killed outright
     elif l[0] in ('stop', 'crash'):
         if video: video.kill(); video.wait(); video = None
         if l[0] == 'crash': say('*** ERROR: something broke'); sys.exit(1)
