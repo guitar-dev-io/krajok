@@ -142,7 +142,7 @@ jobs:
           path: out/*.apk
           if-no-files-found: error
 
-  # Kajok on Tauri, for the same systems: Kajok-Tauri-<version>-….zip, beside the Electron ones
+  # Kajok on Tauri, for the same systems: Kajok-Tauri-<version>-….zip and .msi, beside the Electron ones
   tauri:
     uses: ./.github/workflows/tauri.yml
 
@@ -158,4 +158,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.apk --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.msi dist/*.apk --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes

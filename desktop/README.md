@@ -23,7 +23,7 @@
 
 ## ยังไม่ได้ทดสอบ
 
-- Windows: GitHub build ให้ทุกครั้งที่ push branch `tauri` และเปิดทดสอบกับมือถือจำลอง (`.github/workflows/tauri.yml`) ยังไม่เคยลองบนเครื่อง Windows ของผู้ใช้กับมือถือจริง
+- Windows: GitHub build ให้ทุกครั้งที่ push branch `tauri` และเปิดทดสอบกับมือถือจำลอง (`.github/workflows/tauri.yml`) ได้สองแบบ: `…-windows-x64-portable.zip` แตกแล้วเปิดได้เลย และ `….msi` (`kajok.wxs`) ติดตั้งให้ผู้ใช้คนเดียว ไม่ต้องเป็นผู้ดูแลเครื่อง ทั้งสองเก็บการตั้งค่าไว้ที่ `%APPDATA%\Krajok Tauri` ยังไม่เคยลองบนเครื่อง Windows ของผู้ใช้กับมือถือจริง
 - ยืมเมาส์บน Mac (Relative Pointer, UHID): เขียนแล้ว `e2e_uhid.js` และท้าย `e2e_direct.js` ต้องรันตอนไม่มีใครใช้เครื่อง
 - ย่อหน้าต่าง (เทสต์ใช้ซ่อนแทนด้วย `KAJOK_HIDE=1`), ลากไฟล์เข้าออก, เลือกไฟล์, คัดลอกภาพ, กระจกใส และ iPhone จริง: ต้องลองด้วยมือ
 - `AudioDecoder` มีใน Safari 26 ขึ้นไป macOS ที่เก่ากว่านั้นอาจไม่มีเสียง
