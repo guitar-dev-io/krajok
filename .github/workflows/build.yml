@@ -19,7 +19,7 @@ env:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # Apple silicon runners kept the job queued past its limit; Intel builds both arm64 and x64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
