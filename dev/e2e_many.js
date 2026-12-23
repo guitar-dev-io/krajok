@@ -6,6 +6,7 @@ const tmp = fs.mkdtempSync('/tmp/krajokmany-'), wait = ms => new Promise(r => se
 const CORE = path.join(__dirname, '../core/target/fake/release/krajok-core'); // built with: cargo build --release --features fake-bt --target-dir target/fake
 const cores = () => execSync(`pgrep -f ${JSON.stringify(CORE)} || true`).toString().split('\n').filter(Boolean).length; // ours, not those of a Kajok in use
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   const start = (f, l) => { const p = spawn('python3', [__dirname + '/' + f, l], { stdio: ['ignore', 'pipe', 'inherit'] }); return new Promise(r => p.stdout.once('data', d => r([p, String(d).trim()]))); };
   const [ios, iport] = await start('fake_ios16.py', tmp + '/ios.log'), [adb, aport] = await start('fake_adb.py', tmp + '/adb.log'), before = cores();
   await new Promise(r => { const s = net.connect(+aport, '127.0.0.1', () => s.write('000etest:authorize')); s.on('data', () => { s.destroy(); r(); }); });

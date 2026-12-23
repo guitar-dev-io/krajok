@@ -5,6 +5,7 @@ const fs = require('fs'), net = require('net'), path = require('path'), assert =
 const tmp = fs.mkdtempSync('/tmp/krajokfiles-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSON.parse);
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   const fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
@@ -82,7 +83,8 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
       const [b, s, W, H] = await w.evaluate(() => [document.getElementById('bar').getBoundingClientRect().toJSON(), document.getElementById('screen').getBoundingClientRect().toJSON(), innerWidth, innerHeight]);
       const at = { left: b.left <= 1 && s.left >= b.right - 1, right: b.right >= W - 1 && s.right <= b.left + 1, top: b.height <= 120 && b.width > W - 2 && s.top >= b.bottom - 1, bottom: b.height <= 120 && b.bottom >= H - 1 && s.bottom <= b.top + 1 }[side];
       assert(at, side + ' ' + JSON.stringify([b, s, W, H]));
-      assert.equal(await w.evaluate(() => document.elementFromPoint(innerWidth / 2, 10)?.id), 'drag', side + ': the top of the window moves it');
+      if (process.platform === 'darwin') assert.equal(await w.evaluate(() => document.elementFromPoint(innerWidth / 2, 10)?.id), 'drag', // the strip is drawn on a Mac only
+        side + ': the top of the window moves it');
       await w.click('#b-menu'); await wait(200);
       const m = await w.locator('#moreMenu').boundingBox(); assert(m.x >= 0 && m.y >= 0 && m.x + m.width <= W + 1 && m.y + m.height <= H + 1, side + ' menu ' + JSON.stringify(m));
       if (side === 'top') await w.screenshot({ path: tmp + '/top.png' });

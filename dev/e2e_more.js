@@ -9,6 +9,7 @@ let app, fake, quit = async code => { fake?.kill(); await Promise.race([app?.clo
 setTimeout(() => { console.error('FAIL too slow'); quit(1); }, 170000);
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'; // the window's shortcuts are ⌘⇧ on a Mac
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });

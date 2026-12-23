@@ -24,6 +24,7 @@ function play(abs, from = 0) { // -> pointer in px and what happened with the bu
 }
 const near = (p, x, y, tol) => assert(Math.hypot(p[0] - x, p[1] - y) < tol, `${p} is not ${x},${y}`);
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   const fake = spawn('python3', [__dirname + '/fake_ios16.py', tmp + '/ios.log'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
