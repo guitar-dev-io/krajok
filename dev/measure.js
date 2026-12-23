@@ -2,6 +2,7 @@
 //   KAJOK_APP=desktop/target/release/kajok node dev/measure.js        Kajok on Tauri (built with the feature `driver`)
 //   NATIVE=1 with the first: the picture shown by macOS itself (desktop/src/picture.rs); its delay cannot be told from here
 //   ELECTRON_APP=/Applications/Krajok.app node dev/measure.js         a packed Kajok on Electron
+//   REC=1 with any of them: also while the window records
 // The phones are the fake ones: Android 864x1920 H.264 with Opus, and an iPhone 750x1334 H.264 over the cable, both of
 // about 60 pictures a second. So nothing here speaks of a real phone, cable or display. One program at a time, on a computer left alone.
 const { _electron, tauri } = require('./driver');
@@ -47,6 +48,7 @@ const gpu = () => { try { const l = [...execFileSync('ioreg', ['-r', '-d', '1', 
   await take('idle');
   const go = async (w, n) => { await w.click(`.dev:has-text("${n}") .go`); await w.waitForSelector('body.live', { timeout: 20000 }); await w.waitForFunction(() => krajok.screen.first); if (process.env.NATIVE) await w.waitForFunction(() => krajok.screen.sys); };
   await go(a, 'Xiaomi'); await take('one', [a]);
+  if (process.env.REC) { await a.click('#b-rec'); await take('recording', [a]); await a.click('#b-rec'); await wait(2500); }
   const opened = app.waitForEvent('window'); await a.evaluate(() => host.newWindow()); const b = await opened; await b.waitForSelector('.dev:has-text("iPhone 8")'); await go(b, 'iPhone 8'); await take('two', [a, b]);
   await b.close(); await wait(4000); await take('oneAgain', [a]);
   await a.click('#b-out'); await a.waitForSelector('body.home', { timeout: 8000 }).catch(async e => { throw new Error(e.message + await a.evaluate(() => JSON.stringify([document.body.className, !!krajok.live, krajok.screen.first, document.activeElement.id, document.visibilityState, [...document.querySelectorAll('dialog[open], :popover-open')].map(d => d.id)]))); }); await take('idleAgain');

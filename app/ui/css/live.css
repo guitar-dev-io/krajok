@@ -62,6 +62,15 @@ html.native, .native body, .native #live, .native #stageBox { background: transp
 }
 #ai button { padding: 3px 12px; color: var(--ink) }
 
+/* several phones do the same (group.js) */
+#group {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 10px; align-items: center; max-width: calc(100% - 16px);
+  background: var(--act); color: var(--on); border-radius: 9px; padding: 4px 4px 4px 12px; font-size: 13px; white-space: nowrap; pointer-events: none;
+}
+#ai:not([hidden]) ~ #group { bottom: 56px }
+#group span { overflow: hidden; text-overflow: ellipsis }
+#group button { padding: 2px 10px; color: var(--ink); pointer-events: auto }
+
 /* the picture goes from one way to another: what is done now, or what to choose */
 #move {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; align-items: center;

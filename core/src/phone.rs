@@ -21,6 +21,7 @@ impl Phone {
     pub async fn apps(&self) -> Result<Value> { match self { Ios(s) => s.apps().await, Android(d) => d.apps().await, Aoa(_) | Phone::Air(_) => Err(unsupported("รายการแอป")) } }
     pub async fn icons(&self) -> Result<Value> { match self { Android(d) => d.icons().await, Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("ไอคอนแอป")) } }
     pub async fn push(&self, file: &str, dir: &str) -> Result<String> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("ส่งไฟล์")), Android(d) => d.push(file, dir).await } }
+    pub async fn shell(&self, cmd: &str) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("คำสั่ง ADB")), Android(d) => d.shell(cmd).await } }
     pub async fn notifications(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("การแจ้งเตือน")), Android(d) => d.notifications().await } }
     pub async fn ui(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("อ่านรายการบนหน้าจอ")), Android(d) => d.ui().await } }
     pub async fn app(&self, action: &str, id: &str) -> Result<()> { match self { Ios(s) => s.app(action, id).await, Android(d) => d.app(action, id).await, Aoa(_) | Phone::Air(_) => Err(unsupported("จัดการแอป")) } }

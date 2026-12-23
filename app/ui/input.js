@@ -57,11 +57,27 @@ export class Input {
 
   touch(list) { // [id, x, y, down]
     if (!list.length) return;
+    this.opt.relay?.({ touch: list });
     this.send({ op: 'touch', c: list.map(([id, x, y, down]) => {
       down ? this.f.set(id, [x, y]) : this.f.delete(id);
       const [px, py] = this.out(clamp(x), clamp(y));
       return { id, x: px, y: py, down };
     }) });
+  }
+
+  press(u, d) { this.send({ op: 'key', u, d }); this.opt.relay?.({ key: [u, d] }); }
+
+  /** The same as was done in the window that leads (group.js), for this phone: nothing of it is passed on. */
+  echo(m) {
+    if (!this.on || this.editing || this.opt.relative()) return;
+    if (m.touch && this.opt.can('touch')) this.touch(m.touch);
+    else if (m.key && this.opt.can('keys')) { const [u, d] = m.key; d ? this.keys.add(u) : this.keys.delete(u); this.press(u, d); }
+    else if (m.hover && this.opt.pointer()) { const [x, y] = this.out(...m.hover); this.send({ op: 'hover', x, y }); }
+    else if (m.wheel && this.opt.can('touch')) {
+      const [x, y, n] = m.wheel, r = this.cv.getBoundingClientRect();
+      this.wheel({ preventDefault() {}, deltaX: 0, deltaY: -n * 24 / this.opt.speed(), deltaMode: 0, clientX: r.x + x * r.width, clientY: r.y + y * r.height });
+    } else if (m.button) this.opt.button(m.button);
+    else if (m.text) this.opt.text(m.text);
   }
 
   down(e) {
@@ -97,7 +113,7 @@ export class Input {
     if (this.locked) return this.look(e.movementX, e.movementY);
     if (!this.drag) {
       const at = this.opt.pointer() && !this.editing && !this.pick && document.hasFocus() && this.at(e); // not on the way to another window
-      if (at) { const [px, py] = this.out(...at); this.send({ op: 'hover', x: px, y: py }); }
+      if (at) { const [px, py] = this.out(...at); this.send({ op: 'hover', x: px, y: py }); this.opt.relay?.({ hover: at }); }
       return;
     }
     const [x, y] = this.at(e, true);
@@ -145,7 +161,7 @@ export class Input {
     if (at && this.opt.pointer() && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { // a mouse of its own has a wheel
       this.spin = (this.spin || 0) - e.deltaY * unit / 24;
       const n = Math.trunc(this.spin), [x, y] = this.out(...at);
-      if (n) { this.spin -= n; this.send({ op: 'wheel', x, y, n }); }
+      if (n) { this.spin -= n; this.send({ op: 'wheel', x, y, n }); this.opt.relay?.({ wheel: [...at, n] }); }
       return;
     }
     const dx = -e.deltaX * unit / r.width, dy = -e.deltaY * unit / r.height;
@@ -181,7 +197,7 @@ export class Input {
     if (this.opt.relative()) {
       const how = this.capture.key(e.code, down, e.repeat);
       if (how === 'host') { e.preventDefault(); if (this.opt.mac && !down && e.code.startsWith('Meta')) this.releaseKeys(); return; } // macOS hides the key-ups under Command
-      if (how === 'ctrl' && K[e.code] && e.code !== 'KeyV' && !this.keys.has(0xe3)) { this.keys.add(0xe3); this.send({ op: 'key', u: 0xe3, d: true }); }
+      if (how === 'ctrl' && K[e.code] && e.code !== 'KeyV' && !this.keys.has(0xe3)) { this.keys.add(0xe3); this.press(0xe3, true); }
     }
     if (this.game && !cmd) {
       if (e.code === 'Backquote') { e.preventDefault(); if (down && !e.repeat) this.locked ? document.exitPointerLock() : this.cv.requestPointerLock(); return; }
@@ -195,11 +211,11 @@ export class Input {
     let u = K[e.code];
     if (!u) return;
     if (!this.opt.can('keys')) { if (down && u < 0xe0) this.opt.unsupported('คีย์บอร์ด'); return; }
-    if (uhid.keyboard && this.opt.mac && u === 0x39) { this.send({ op: 'key', u, d: true }); this.send({ op: 'key', u, d: false }); return; } // a Mac says down for on and up for off
+    if (uhid.keyboard && this.opt.mac && u === 0x39) { this.press(u, true); this.press(u, false); return; } // a Mac says down for on and up for off
     if (!this.opt.mac && (u === 0xe0 || u === 0xe4)) u += 3; // Ctrl on Windows does what Command does
     if (down ? this.keys.has(u) && !e.repeat : !this.keys.has(u)) return;
     down ? this.keys.add(u) : this.keys.delete(u);
-    this.send({ op: 'key', u, d: down });
+    this.press(u, down);
     if (this.opt.mac && !down && (u === 0xe3 || u === 0xe7)) this.releaseKeys(); // macOS hides the key-ups under Command
   }
 
@@ -271,7 +287,7 @@ export class Input {
     this.touch([[s.id, s.x, s.y, false]]);
   }
 
-  releaseKeys() { for (const u of this.keys) this.send({ op: 'key', u, d: false }); this.keys.clear(); }
+  releaseKeys() { for (const u of this.keys) this.press(u, false); this.keys.clear(); }
 
   // Nothing may stay pressed on the phone when the window stops listening.
   // `all`: also what a led pointer was still to do. Without it a tap that is on its way goes on.

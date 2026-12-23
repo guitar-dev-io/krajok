@@ -10,9 +10,11 @@ mod device;
 mod handoff;
 mod hub;
 mod mcp;
+mod mp4;
 mod phone;
 mod pointer;
 mod receiver;
+mod record;
 mod rtp;
 mod session;
 mod uhid;
@@ -285,6 +287,8 @@ impl App {
             "icons" => h.session()?.icons().await?,
             "notifications" => h.session()?.notifications().await?,
             "push" => h.session()?.push(&q.text, &q.to).await?.into(),
+            // a command that the user typed; not among the tools of an AI (mcp.rs)
+            "shell" => h.session()?.shell(&q.text).await?,
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
             "power" => h.session()?.power(&q.name, q.on).await?,
             "resize" => { h.session()?.resize(q.x as u32, q.y as u32)?; Value::Null }
@@ -451,6 +455,7 @@ async fn run() -> std::io::Result<()> {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    if std::env::args().nth(1).as_deref() == Some("record") { std::process::exit(record::main(&std::env::args().skip(2).collect::<Vec<_>>()).await) }
     let token = Arc::new(uuid::Uuid::new_v4().simple().to_string() + &uuid::Uuid::new_v4().simple().to_string());
     let l = TcpListener::bind("127.0.0.1:0").await?;
     println!("{}", json!({ "port": l.local_addr()?.port(), "token": *token }));

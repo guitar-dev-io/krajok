@@ -47,6 +47,7 @@
     <div id="hw" hidden></div>
     <div id="shots" aria-live="polite"></div>
     <div id="ai" hidden role="status"><span>AI กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
+    <div id="group" hidden role="status"><span id="groupSays"></span><button id="groupOff">หยุด</button></div>
     <p id="wait">กำลังรอภาพ</p>
     <div id="move" hidden role="status"></div>
   </div>
@@ -356,6 +357,16 @@
   <img id="viewImg" alt="ภาพที่จับไว้">
   <p>ลากภาพไปวางในแอปอื่นได้เลย</p>
   <menu><button type="button" id="viewTrash" class="quiet">ลบ</button><button type="button" id="viewShow" class="quiet">เปิดโฟลเดอร์</button><button type="button" id="viewCopy">คัดลอก</button><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="shell"><form method="dialog">
+  <h2>คำสั่ง ADB</h2>
+  <p class="note">รันบน <b id="shOn"></b> แบบเดียวกับ adb shell และมีผลกับมือถือจริง</p>
+  <div class="line"><input type="text" id="shCmd" aria-label="คำสั่ง ADB" placeholder="wm size" maxlength="4000" spellcheck="false" autocomplete="off" autocapitalize="off"><button type="button" id="shRun" class="main">รัน</button></div>
+  <div id="shSaved"></div>
+  <textarea id="shOut" rows="12" readonly aria-label="ผลลัพธ์" spellcheck="false"></textarea>
+  <p id="shEnd" class="note" role="status"></p>
+  <menu><button type="button" id="shSave" class="quiet">บันทึกคำสั่งนี้</button><button type="button" id="shCopy">คัดลอกผลลัพธ์</button><button value="ok">ปิด</button></menu>
 </form></dialog>
 
 <dialog id="typing"><form method="dialog">

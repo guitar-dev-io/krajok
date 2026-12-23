@@ -41,6 +41,21 @@ const until = async (f, what, ms = 9000) => { for (const t = Date.now(); Date.no
   await w.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await until(() => log().slice(n).some(l => l[0].startsWith('touch')), 'a touch again');
   ok('in control again: a click touches the phone');
 
+  // at its real size, in the middle of windows of any size, each pixel of the phone is one of the screen
+  const off = await w.evaluate(async () => {
+    const d = devicePixelRatio, box = document.getElementById('stageBox'), c = document.getElementById('screen'), sel = document.getElementById('vFit'), out = [];
+    sel.value = 'orig'; sel.dispatchEvent(new Event('change'));
+    for (const by of [0, 1, .5, 1.5, 2.25]) {
+      box.style.marginLeft = box.style.marginTop = by + 'px'; await new Promise(r => setTimeout(r, 150));
+      const r = c.getBoundingClientRect(), far = v => Math.abs(v * d - Math.round(v * d)), now = [far(r.x), far(r.y)]; const l = c.style.left, t = c.style.top;
+      c.style.left = c.style.top = ''; const q = c.getBoundingClientRect(); out.push({ now: Math.max(...now), without: Math.max(far(q.x), far(q.y)), size: [r.width * d, r.height * d] }); c.style.left = l; c.style.top = t;
+    }
+    box.style.marginLeft = box.style.marginTop = ''; sel.value = ''; sel.dispatchEvent(new Event('change')); return { out, w: krajok.screen.w, h: krajok.screen.h };
+  });
+  if (process.env.V) console.log(JSON.stringify(off));
+  assert(off.out.every(o => o.now < .02 && Math.abs(o.size[0] - off.w) < .1 && Math.abs(o.size[1] - off.h) < .1), JSON.stringify(off)); assert(off.out.some(o => o.without > .2), 'the test shows nothing: ' + JSON.stringify(off));
+  ok('real size: every edge of the picture is on a whole pixel of the screen');
+
   assert.deepEqual(errs, []); ok('no errors in the window');
   await app.close(); fake.kill(); console.log(tmp);
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

@@ -111,6 +111,7 @@ host.onAi(async (id, tool, args) => {
   try {
     if (!Object.hasOwn(aiTools, tool)) throw new Error('unknown tool');
     if (!['list_phones', 'connect_phone'].includes(tool) && (!ctx.live || ctx.connecting)) throw new Error('No phone is open here');
+    if (['tap', 'swipe', 'type_text', 'press_button', 'open_app', 'connect_phone'].includes(tool)) ctx.lead(false); // AI acts on one phone, never on a group
     if (tool !== 'list_phones') { $('ai').hidden = false; clearTimeout(aiT); }
     r = await aiTools[tool](args);
   } catch (e) { r = { error: e.message }; }

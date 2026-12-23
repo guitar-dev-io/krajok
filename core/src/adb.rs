@@ -3,7 +3,7 @@
 
 use crate::hub::{Result, err, problem};
 use std::{path::PathBuf, process::Stdio, time::Duration};
-use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream, process::Command, time::timeout};
+use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWriteExt}, net::TcpStream, process::Command, time::timeout};
 
 fn port() -> u16 {
     std::env::var("ANDROID_ADB_SERVER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5037)
@@ -102,12 +102,34 @@ pub async fn open(serial: &str, service: &str) -> Result<TcpStream> {
 }
 
 /// Runs a command to its end, with `input` as its standard input.
-pub async fn run(serial: &str, cmd: &str, input: &[u8]) -> Result<String> {
+pub async fn run(serial: &str, cmd: &str, input: &[u8]) -> Result<String> { run_from(serial, cmd, input, |_| {}).await }
+
+/// The same with an input that is read as it goes, a piece at a time.
+pub async fn run_from(serial: &str, cmd: &str, mut from: impl AsyncRead + Unpin, mut told: impl FnMut(u64)) -> Result<String> {
     let mut s = open(serial, &format!("exec:{cmd} 2>&1")).await?;
-    s.write_all(input).await?;
-    let mut b = Vec::new();
-    s.read_to_end(&mut b).await?;
-    Ok(String::from_utf8_lossy(&b).into())
+    let (mut b, mut sent) = (vec![0; 64 * 1024], 0);
+    let went: std::io::Result<()> = async {
+        loop {
+            let n = from.read(&mut b).await?;
+            if n == 0 { return Ok(()) }
+            s.write_all(&b[..n]).await?;
+            sent += n as u64;
+            told(sent);
+        }
+    }.await;
+    // a command that ended before it read all has said why
+    let mut out = Vec::new();
+    let read = s.read_to_end(&mut out).await;
+    if out.is_empty() { went?; read?; }
+    Ok(String::from_utf8_lossy(&out).into())
+}
+
+/// What a command says until it ends, up to `max` bytes and `secs`; the word tells why it was cut off.
+pub async fn hear(serial: &str, cmd: &str, max: u64, secs: u64) -> Result<(String, Option<&'static str>)> {
+    let s = open(serial, &format!("exec:{cmd}")).await?;
+    let (mut s, mut out) = (s.take(max), Vec::new());
+    let cut = match timeout(Duration::from_secs(secs), s.read_to_end(&mut out)).await { Err(_) => Some("time"), Ok(r) => { r?; (s.limit() == 0).then_some("size") } };
+    Ok((String::from_utf8_lossy(&out).into(), cut))
 }
 
 /// Runs a short command that has to answer in time.
@@ -115,20 +137,35 @@ pub async fn quick(serial: &str, cmd: &str, secs: u64) -> Result<String> {
     timeout(Duration::from_secs(secs), run(serial, cmd, &[])).await.map_err(|_| silent())?
 }
 
-/// Writes a file on the phone.
-pub async fn push(serial: &str, path: &str, data: &[u8]) -> Result<()> {
+/// Writes a small file on the phone.
+pub async fn push(serial: &str, path: &str, data: &[u8]) -> Result<()> { send_file(serial, path, data, 1_700_000_000, |_| {}).await }
+
+/// Writes a file on the phone as it is read, a piece at a time. `time`: when it was changed last, in seconds; `told` hears how much went.
+pub async fn send_file(serial: &str, path: &str, mut from: impl AsyncRead + Unpin, time: u32, mut told: impl FnMut(u64)) -> Result<()> {
     let mut s = open(serial, "sync:").await?;
-    let head = |id: &[u8; 4], n: usize| [&id[..], &(n as u32).to_le_bytes()].concat();
+    let head = |id: &[u8; 4], n: u32| [&id[..], &n.to_le_bytes()].concat();
     let to = format!("{path},33188"); // -rw-r--r--
-    s.write_all(&[head(b"SEND", to.len()), to.into_bytes()].concat()).await?;
-    for c in data.chunks(64 * 1024) {
-        s.write_all(&head(b"DATA", c.len())).await?;
-        s.write_all(c).await?;
-    }
-    s.write_all(&head(b"DONE", 1_700_000_000)).await?;
+    s.write_all(&[head(b"SEND", to.len() as u32), to.into_bytes()].concat()).await?;
+    let (mut b, mut sent) = (vec![0; 8 + 64 * 1024], 0);
+    b[..4].copy_from_slice(b"DATA");
+    let went: std::io::Result<()> = async {
+        loop {
+            let n = from.read(&mut b[8..]).await?;
+            if n == 0 { break }
+            b[4..8].copy_from_slice(&(n as u32).to_le_bytes());
+            s.write_all(&b[..8 + n]).await?;
+            sent += n as u64;
+            told(sent);
+        }
+        s.write_all(&head(b"DONE", time)).await
+    }.await;
+    // a phone that refuses says why and closes, maybe in the middle of the file
     let mut r = [0; 8];
-    s.read_exact(&mut r).await?;
-    if &r[..4] == b"OKAY" { Ok(()) } else { Err(err("คัดลอกไฟล์ไปที่ Android ไม่ได้")) }
+    if let Err(e) = s.read_exact(&mut r).await { return Err(went.err().unwrap_or(e).into()) }
+    if &r[..4] == b"OKAY" { return Ok(went?) }
+    let mut why = vec![0; u32::from_le_bytes([r[4], r[5], r[6], r[7]]).min(500) as usize];
+    let _ = s.read_exact(&mut why).await;
+    Err(err(format!("คัดลอกไฟล์ไปที่ Android ไม่ได้ {}", String::from_utf8_lossy(&why).trim_matches('\0').trim()).trim_end().to_owned()))
 }
 
 /// (serial, state) of every phone that the server knows.
