@@ -195,6 +195,10 @@ impl Session {
         if let Some(u) = &self.usb { u.keyframe() }
     }
 
+    pub async fn tap(&self, hub: &Arc<Hub>, on: bool) -> Result<()> {
+        match &self.usb { Some(u) => u.tap(hub, on).await, None => Ok(()) }
+    }
+
     pub fn volume(&self, v: f64) {
         if let Some(u) = &self.usb { u.volume(v) }
     }

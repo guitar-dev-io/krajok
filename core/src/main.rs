@@ -279,6 +279,7 @@ impl App {
             // only where the session has it: the window shows these by the capabilities
             "pad" => { h.session()?.pad(q.n as u8, q.on, q.u as u32, &q.axes)?; Value::Null }
             "clip" => { h.session()?.copy(&q.text)?; Value::Null }
+            "tap" => { h.session()?.tap(&h, q.on).await?; Value::Null }
             "volume" => { h.session()?.volume(q.x); Value::Null }
             "apps" => h.session()?.apps().await?,
             "icons" => h.session()?.icons().await?,

@@ -48,6 +48,8 @@ impl Phone {
     pub fn copy(&self, t: &str) -> Result<()> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("ซิงก์คลิปบอร์ด")), Android(d) => d.copy(t, false) } }
     /// For sound that the core plays itself; the window plays the rest.
     pub fn volume(&self, v: f64) { if let Ios(s) = self { s.volume(v) } }
+    /// That sound to the window as well, while it records.
+    pub async fn tap(&self, hub: &Arc<crate::hub::Hub>, on: bool) -> Result<()> { match self { Ios(s) => s.tap(hub, on).await, _ => Ok(()) } }
     /// Input goes in without Bluetooth.
     pub fn direct(&self) -> bool { match self { Ios(s) => s.caps.touch, Phone::Air(_) => false, Android(_) | Aoa(_) => true } }
     /// The picture is a stream, not a row of screenshots.

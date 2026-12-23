@@ -25,6 +25,7 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["ที่อยู่โปรแกรม UxPlay","Location of UxPlay"],
 ["ตั้งค่าการแตะผ่าน Bluetooth","Set up tapping over Bluetooth"],
 ["เปิดสิทธิ์กล้อง","Allow camera access"],
+["macOS ยังไม่อนุญาตไมโครโฟนให้ Kajok วิดีโอนี้จึงไม่มีเสียง เปิดได้ที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → ไมโครโฟน","macOS does not let Kajok use the microphone, so this video has no sound. Allow it in System Settings → Privacy & Security → Microphone"],
 ["อัตโนมัติ","Automatic"],
 ["เริ่มด้วยการแตะโดยตรง แล้วเปลี่ยนเป็น UHID เองถ้ามือถือไม่ยอมรับ","Starts with direct touch, then switches to UHID by itself if the phone refuses it"],
 ["แตะโดยตรง","Direct touch"],

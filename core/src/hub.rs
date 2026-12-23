@@ -149,9 +149,11 @@ impl Hub {
     }
 
     /// A packet of sound. One that finds no room is dropped: late sound is worse than a gap.
-    pub fn sound(&self, ts: u32, data: Vec<u8>) {
+    pub fn sound(&self, ts: u32, data: Vec<u8>) { self.heard(rtp::OPUS, ts, data) }
+    pub fn pcm(&self, ts: u32, data: Vec<u8>) { self.heard(rtp::PCM, ts, data) }
+    fn heard(&self, codec: u8, ts: u32, data: Vec<u8>) {
         if let Some(c) = self.client() {
-            let _ = c.sound.try_send(pack(&Frame { codec: rtp::OPUS, key: true, ts, data }));
+            let _ = c.sound.try_send(pack(&Frame { codec, key: true, ts, data }));
         }
     }
 

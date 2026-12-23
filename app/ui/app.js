@@ -66,7 +66,7 @@ async function open() {
       const b = new Uint8Array(m.data);
       if (!live) return;
       const ts = (b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]) >>> 0, data = b.subarray(6);
-      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (resting()) screen.waitKey = true; else if (!data.length) native.head(b[0], ts); else screen.push(b[0], b[1] === 1, ts, data);
+      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (b[0] === 6) sound.pcm(ts, data); else if (resting()) screen.waitKey = true; else if (!data.length) native.head(b[0], ts); else screen.push(b[0], b[1] === 1, ts, data);
       return;
     }
     const d = JSON.parse(m.data);
@@ -1095,16 +1095,18 @@ function view(f, small, picture, gone) {
   d.onclose = () => { URL.revokeObjectURL(url); img.removeAttribute('src'); if (live) $('screen').focus(); };
   d.showModal();
 }
+function untap() { sound.close(); if (live) call('tap', { on: false }).catch(() => {}); }
 async function startRec() {
   if (rec || starting || !screen.first) return;
   starting = true;
-  try { await native.take(); } catch (e) { toast(e.message); return; } finally { starting = false; }
+  const own = !!live?.sound; let tap = false; // what comes over the cable is played by the core: the recording asks for it too
+  try { if (own) tap = await call('tap', { on: true }).then(() => true, e => { toast(e.message, null, 9000); return false; }); if (tap && live) { sound.start(true); await Promise.race([sound.ctx.resume(), new Promise(r => setTimeout(r, 1500))]); } await native.take(); } catch (e) { if (tap) untap(); toast(e.message); return; } finally { starting = false; }
   if (!live) return native.give(true); // left meanwhile
-  const track = live.stream?.audio ? sound.track() : null;
+  const track = tap || live.stream?.audio ? sound.track() : null;
   const type = [...(track ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : []), 'video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.42E033', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
   const comp = composer(true); // in a frame: each shown picture is drawn again, from the one decoder
   if (comp) { comp.draw($('screen')); screen.onPaint = () => comp.draw($('screen')); }
-  const r = rec = { chain: Promise.resolve(), src: comp?.canvas ?? $('screen') };
+  const r = rec = { tap, chain: Promise.resolve(), src: comp?.canvas ?? $('screen') };
   r.stream = r.src.captureStream(60);
   if (track) r.stream.addTrack(track);
   try {
@@ -1114,7 +1116,7 @@ async function startRec() {
     r.mr.start(1000); screen.repaint();
     r.still = setInterval(() => screen.repaint(), 200); // a phone whose picture stands still sends none, and the recorder would have nothing
     r.t0 = Date.now(); press('rec', true);
-  } catch (e) { clearInterval(r.still); rec = null; screen.onPaint = null; sound.untrack(); if (r.id) host.recClose(r.id); native.give(); toast('อัดหน้าจอไม่ได้: ' + e.message); }
+  } catch (e) { clearInterval(r.still); rec = null; screen.onPaint = null; sound.untrack(); if (tap) untap(); if (r.id) host.recClose(r.id); native.give(); toast('อัดหน้าจอไม่ได้: ' + e.message); }
 }
 async function stopRec() {
   const r = rec;
@@ -1129,7 +1131,7 @@ async function stopRec() {
   clearInterval(r.still); if (!rec) screen.onPaint = null;
   native.give();
   await r.chain;
-  r.stream.getTracks().forEach(t => t.stop()); sound.untrack();
+  r.stream.getTracks().forEach(t => t.stop()); sound.untrack(); if (r.tap && !rec) untap();
   const f = await host.recClose(r.id);
   if (r.small) card(f, r.small);
   toast('บันทึกวิดีโอแล้ว', ['เปิดโฟลเดอร์', () => host.reveal(f)]);

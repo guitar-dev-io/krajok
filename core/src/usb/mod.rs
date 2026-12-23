@@ -59,6 +59,9 @@ impl Usb {
         self.capture.keyframe();
     }
 
+    /// The phone's sound to the window too, for a recording; it is played here all the same.
+    pub async fn tap(&self, hub: &Arc<Hub>, on: bool) -> Result<()> { self.capture.tap(hub, on).await }
+
     pub fn volume(&self, v: f64) {
         if v.is_finite() { self.capture.volume(v.clamp(0.0, 1.0) as f32) }
     }

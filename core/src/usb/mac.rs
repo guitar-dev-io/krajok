@@ -7,7 +7,7 @@ use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, rc::Retained, runtime::{AnyObject, Bool, ProtocolObject}};
 use objc2_av_foundation::*;
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
-use objc2_core_media::{CMSampleBuffer, CMVideoFormatDescriptionGetH264ParameterSetAtIndex, kCMTimeInvalid};
+use objc2_core_media::{CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetH264ParameterSetAtIndex, kCMTimeInvalid};
 use objc2_core_media_io::{CMIOObjectPropertyAddress, CMIOObjectSetPropertyData};
 use objc2_core_video::{CVPixelBufferGetHeight, CVPixelBufferGetWidth};
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSOperatingSystemVersion, NSProcessInfo, NSString};
@@ -73,8 +73,13 @@ unsafe extern "C-unwind" fn encoded(out: *mut c_void, _: *mut c_void, status: i3
             }
         }
         let (data, key) = annexb(&v, &params);
-        let _ = out.send(Frame { codec: rtp::H264, key, ts: 0, data });
+        let _ = out.send(Frame { codec: rtp::H264, key, ts: micros(b.presentation_time_stamp()), data });
     }
+}
+
+/// The session's time for a picture or a piece of sound: both are of one clock. It wraps, as the window expects.
+fn micros(t: CMTime) -> u32 {
+    if t.timescale <= 0 { 0 } else { (i128::from(t.value) * 1_000_000 / i128::from(t.timescale)) as u32 }
 }
 
 struct Ivars {
@@ -113,13 +118,38 @@ define_class!(
     }
 );
 
+struct Ears { hub: Arc<Hub>, on: Arc<AtomicBool> }
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements, and this has no Drop.
+    #[unsafe(super(NSObject))]
+    #[name = "KrajokSound"]
+    #[ivars = Ears]
+    struct Listener;
+
+    unsafe impl NSObjectProtocol for Listener {}
+
+    unsafe impl AVCaptureAudioDataOutputSampleBufferDelegate for Listener {
+        #[unsafe(method(captureOutput:didOutputSampleBuffer:fromConnection:))]
+        fn heard(&self, _: &AVCaptureOutput, b: &CMSampleBuffer, _: &AVCaptureConnection) {
+            if !self.ivars().on.load(SeqCst) { return }
+            let Some(data) = (unsafe { b.data_buffer() }) else { return };
+            let mut v = vec![0u8; unsafe { data.data_length() }];
+            let Some(p) = NonNull::new(v.as_mut_ptr()).filter(|_| !v.is_empty()) else { return };
+            if unsafe { data.copy_data_bytes(0, v.len(), p.cast()) } == 0 { self.ivars().hub.pcm(micros(unsafe { b.presentation_time_stamp() }), v) }
+        }
+    }
+);
+
 /// What the session is made of. It is used from one queue, except for questions that AVFoundation allows anywhere.
 struct Parts {
     session: Retained<AVCaptureSession>,
     output: Retained<AVCaptureVideoDataOutput>,
     device: Retained<AVCaptureDevice>,
     sound: Retained<AVCaptureAudioPreviewOutput>,
+    copy: Retained<AVCaptureAudioDataOutput>, // for recordings
     _taker: Retained<Taker>,
+    _listener: Retained<Listener>,
 }
 unsafe impl Send for Parts {}
 unsafe impl Sync for Parts {}
@@ -129,6 +159,17 @@ pub struct Capture {
     queue: DispatchRetained<DispatchQueue>, // sessions start and stop here: both wait
     stopped: Mutex<bool>,
     key: Arc<AtomicBool>,
+    tap: Arc<AtomicBool>,
+}
+
+async fn ask(media: &AVMediaType) -> bool {
+    let (tx, rx) = oneshot::channel();
+    {
+        let tx = Mutex::new(Some(tx));
+        let done = RcBlock::new(move |ok: Bool| { if let Some(t) = tx.lock().unwrap().take() { let _ = t.send(ok.as_bool()); } });
+        unsafe { AVCaptureDevice::requestAccessForMediaType_completionHandler(media, &done) };
+    }
+    matches!(timeout(Duration::from_secs(60), rx).await, Ok(Ok(true)))
 }
 
 async fn permission(hub: &Hub) -> Result<()> {
@@ -138,14 +179,19 @@ async fn permission(hub: &Hub) -> Result<()> {
         AVAuthorizationStatus::Authorized => Ok(()),
         AVAuthorizationStatus::NotDetermined => {
             hub.stage("กดอนุญาตกล้องบน Mac เพื่อรับภาพสดจาก iPhone");
-            let (tx, rx) = oneshot::channel();
-            {
-                let tx = Mutex::new(Some(tx));
-                let done = RcBlock::new(move |ok: Bool| { if let Some(t) = tx.lock().unwrap().take() { let _ = t.send(ok.as_bool()); } });
-                unsafe { AVCaptureDevice::requestAccessForMediaType_completionHandler(media, &done) };
-            }
-            match timeout(Duration::from_secs(60), rx).await { Ok(Ok(true)) => Ok(()), _ => Err(no()) }
+            if ask(media).await { Ok(()) } else { Err(no()) }
         }
+        _ => Err(no()),
+    }
+}
+
+/// macOS counts the phone's sound as a microphone's, and gives silence without the permission.
+async fn microphone() -> Result<()> {
+    let media = unsafe { AVMediaTypeAudio }.ok_or_else(|| err("AVFoundation"))?;
+    let no = || problem("mic", "macOS ยังไม่อนุญาตไมโครโฟนให้ Kajok วิดีโอนี้จึงไม่มีเสียง เปิดได้ที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → ไมโครโฟน");
+    match unsafe { AVCaptureDevice::authorizationStatusForMediaType(media) } {
+        AVAuthorizationStatus::Authorized => Ok(()),
+        AVAuthorizationStatus::NotDetermined => if ask(media).await { Ok(()) } else { Err(no()) },
         _ => Err(no()),
     }
 }
@@ -189,10 +235,11 @@ impl Capture {
         let device = find(hub, udid, alone).await?.0;
         let key = Arc::new(AtomicBool::new(false));
         let queue = DispatchQueue::new("com.krajok.session", None);
-        let parts = Arc::new(build(device, rate, out, key.clone())?);
+        let tap = Arc::new(AtomicBool::new(false));
+        let parts = Arc::new(build(device, rate, out, key.clone(), Ears { hub: hub.clone(), on: tap.clone() })?);
         let p = parts.clone();
         queue.exec_async(move || unsafe { p.session.startRunning() });
-        Ok(Self { parts, queue, stopped: Mutex::new(false), key })
+        Ok(Self { parts, queue, stopped: Mutex::new(false), key, tap })
     }
 
     pub fn stop(&self) {
@@ -201,11 +248,18 @@ impl Capture {
         self.queue.exec_async(move || unsafe {
             p.session.stopRunning();
             p.output.setSampleBufferDelegate_queue(None, None);
+            p.copy.setSampleBufferDelegate_queue(None, None);
         });
     }
 
     pub fn keyframe(&self) {
         self.key.store(true, SeqCst);
+    }
+
+    pub async fn tap(&self, _: &Arc<Hub>, on: bool) -> Result<()> {
+        if on { microphone().await? }
+        self.tap.store(on, SeqCst);
+        Ok(())
     }
 
     pub fn volume(&self, v: f32) {
@@ -218,7 +272,7 @@ impl Capture {
     }
 }
 
-fn build(device: Retained<AVCaptureDevice>, rate: i32, out: UnboundedSender<Frame>, key: Arc<AtomicBool>) -> Result<Parts> {
+fn build(device: Retained<AVCaptureDevice>, rate: i32, out: UnboundedSender<Frame>, key: Arc<AtomicBool>, ears: Ears) -> Result<Parts> {
     unsafe {
         let input = AVCaptureDeviceInput::deviceInputWithDevice_error(&device).map_err(|e| err(format!("เปิดภาพสดไม่ได้: {}", e.localizedDescription())))?;
         let output = AVCaptureVideoDataOutput::new();
@@ -239,7 +293,16 @@ fn build(device: Retained<AVCaptureDevice>, rate: i32, out: UnboundedSender<Fram
         let sound = AVCaptureAudioPreviewOutput::new();
         sound.setVolume(1.0);
         if ok && session.canAddOutput(&sound) { session.addOutput(&sound) }
+        let copy = AVCaptureAudioDataOutput::new();
+        let set = |k: &str, v: u32| -> (Retained<NSString>, Retained<AnyObject>) { (NSString::from_str(k), NSNumber::new_u32(v).into_super().into_super().into_super()) };
+        let (names, values): (Vec<_>, Vec<_>) = [set("AVFormatIDKey", four(b"lpcm")), set("AVSampleRateKey", 48000), set("AVNumberOfChannelsKey", 2), set("AVLinearPCMBitDepthKey", 16),
+            set("AVLinearPCMIsFloatKey", 0), set("AVLinearPCMIsBigEndianKey", 0), set("AVLinearPCMIsNonInterleaved", 0)].into_iter().unzip();
+        copy.setAudioSettings(Some(&NSDictionary::from_retained_objects(&names.iter().map(|n| &**n).collect::<Vec<_>>(), &values)));
+        let this = Listener::alloc().set_ivars(ears);
+        let listener: Retained<Listener> = msg_send![super(this), init];
+        copy.setSampleBufferDelegate_queue(Some(ProtocolObject::from_ref(&*listener)), Some(&DispatchQueue::new("com.krajok.sound", None)));
+        if ok && session.canAddOutput(&copy) { session.addOutput(&copy) }
         session.commitConfiguration();
-        if ok { Ok(Parts { session, output, device, sound, _taker: taker }) } else { Err(err("เปิดภาพสดผ่านสายไม่ได้")) }
+        if ok { Ok(Parts { session, output, device, sound, copy, _taker: taker, _listener: listener }) } else { Err(err("เปิดภาพสดผ่านสายไม่ได้")) }
     }
 }
