@@ -24,9 +24,9 @@ let n0 = 0;
 
   // from the list of apps, LINE in a window of its own; with a chosen quality, for which Kajok waits until it sees a picture
   await a.evaluate(() => host.set('quality', { profile: 'high' })); await wait(300);
-  await a.click('#b-list'); await a.waitForSelector('.app');
+  await a.click('#b-list'); await a.waitForSelector('#appRows .tile');
   const opened = app.waitForEvent('window');
-  await a.click(`.app:has-text("LINE") button:has-text("หน้าต่างใหม่")`);
+  await a.click('#appRows .tile:has-text("LINE")'); await a.click('#appOne .window');
   const b = watch(await opened); await b.waitForSelector('body.live', { timeout: 20000 }); await wait(2000);
   const own = servers().at(-1);
   assert.notEqual(own[1], mirror[1]); assert.deepEqual(own.slice(2), [true, true, false]);
@@ -86,8 +86,8 @@ let n0 = 0;
   ok('minimized, the app\'s window decodes nothing; back, it asks for a key frame and goes on');
 
   // the same app again: that window comes forward, no second one
-  await a.click('#b-list'); await a.waitForSelector('.app');
-  const had = servers().length; await a.click(`.app:has-text("LINE") button:has-text("หน้าต่างใหม่")`); await wait(800);
+  await a.click('#b-list'); await a.waitForSelector('#appRows .tile');
+  const had = servers().length; await a.click('#appRows .tile:has-text("LINE")'); await a.click('#appOne .window'); await wait(800);
   assert.equal(app.windows().length, 2); assert.equal(servers().length, had, 'no new stream'); assert(!await a.evaluate(() => document.getElementById('apps').open), 'the list closes');
   assert.deepEqual((await a.evaluate(() => host.phones())).sort(), [`adb:SER1#${LINE}`]);
   ok('the same app again brings its window forward; the phone and its app are two windows apart');

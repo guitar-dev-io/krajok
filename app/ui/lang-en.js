@@ -124,6 +124,13 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["โหมดควบคุม Android","Android control mode"],
 ["ตัวอย่างกรอบ","Frame preview"],
 ["ค้นหาแอป","Search apps"],
+["ติดตั้งแอป","Install app"],
+["เปิดแอป","Open app"],
+["ข้อมูลแอป","App info"],
+["ลบแอป","Delete app"],
+["เวอร์ชัน {0}","Version {0}"],
+["กำลังทำงาน","Running"],
+
 ["ส่วนเชื่อมต่อกำลังเริ่มทำงาน ลองอีกครั้ง","The connection service is starting, try again"],
 ["เริ่มส่วนเชื่อมต่อไม่ได้:","Could not start the connection service:"],
 ["ส่วนเชื่อมต่อหยุดทำงาน","The connection service stopped"],

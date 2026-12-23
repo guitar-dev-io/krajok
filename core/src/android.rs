@@ -1051,6 +1051,8 @@ impl Droid {
             "launch" => {
                 self.send(launch(package(id)?))
             }
+            // the phone's own page about the app: permissions, storage
+            "info" => adb::run(&self.serial, &format!("am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{}", package(id)?), &[]).await.map(|_| ()),
             "stop" => adb::run(&self.serial, &format!("am force-stop {}", package(id)?), &[]).await.map(|_| ()),
             "uninstall" => done(adb::run(&self.serial, &format!("pm uninstall {}", package(id)?), &[]).await?),
             "install" => {

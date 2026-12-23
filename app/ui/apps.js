@@ -1,7 +1,8 @@
 import { $, el, toast, ctx } from './base.js';
-import { strip, isFav, toggleFav, open, keyOf } from './launcher.js';
+import { quick, isFav, toggleFav, open, keyOf } from './launcher.js';
 
-// The phone's apps: listed, opened, closed, removed, and installed from a file.
+// The phone's apps, as icons like on its home screen: a click chooses one, and what can be done with it is under them.
+// A double click or Enter opens it.
 
 let appsAll = [];
 const icons = new Map(); // of an Android: package to its icon, or to nothing where the phone has none; this window shows one phone
@@ -14,7 +15,7 @@ async function readIcons() {
   try {
     const r = await ctx.call('icons'); if (!ctx.live || mine() !== me) return;
     for (const a of appsAll) icons.set(a.id, r[a.id] ? 'data:image/png;base64,' + r[a.id] : '');
-    for (const i of $('appRows').querySelectorAll('.ico')) i.replaceWith(icon(i.dataset.id, i.dataset.name));
+    for (const i of $('apps').querySelectorAll('.ico')) i.replaceWith(icon(i.dataset.id, i.dataset.name));
   } catch { /* the letters stay */ }
 }
 function icon(id, name) {
@@ -22,37 +23,81 @@ function icon(id, name) {
   Object.assign(i.dataset, { id, name }); return i;
 }
 export async function appList() {
-  $('appsTitle').textContent = ctx.isDroid() ? 'แอปใน Android' : 'แอปใน iPhone'; $('appInstall').textContent = ctx.isDroid() ? 'ติดตั้งไฟล์ .apk' : 'ติดตั้งไฟล์ .ipa';
-  $('appFind').value = ''; $('appRows').replaceChildren(el('p', { textContent: 'กำลังอ่านรายการแอป' }));
-  if (!$('apps').open) { ctx.input.uncapture(); $('apps').onclose = () => $('screen').focus(); $('apps').showModal(); }
-  try { appsAll = await ctx.call('apps'); drawApps(); readIcons(); } catch (e) { $('appRows').replaceChildren(el('p', { textContent: e.message })); }
+  $('appsTitle').textContent = ctx.isDroid() ? 'แอปใน Android' : 'แอปใน iPhone'; $('appInstall').title = ctx.isDroid() ? 'ติดตั้งไฟล์ .apk' : 'ติดตั้งไฟล์ .ipa';
+  $('appFind').value = ''; $('appOne').hidden = true; $('appRows').replaceChildren(el('p', { textContent: 'กำลังอ่านรายการแอป' }));
+  if (!$('apps').open) { ctx.input.uncapture(); $('apps').onclose = () => $('screen').focus(); chosen = ''; $('apps').showModal(); }
+  await read();
+}
+async function read() {
+  try { appsAll = order(await ctx.call('apps')); drawApps(); readIcons(); } catch (e) { $('appRows').replaceChildren(el('p', { textContent: e.message })); }
 }
 const mine = () => keyOf(ctx.live.udid, ctx.live.serial);
-function drawQuick() { const s = ctx.live?.caps.window && strip(ctx.live.udid, ctx.live.serial, 8, () => $('apps').close()); $('appQuick').replaceChildren(...(s ? [s] : [])); }
-function drawApps() {
-  drawQuick();
-  const q = $('appFind').value.trim().toLowerCase(), rows = appsAll.filter(a => (a.name + ' ' + a.id).toLowerCase().includes(q));
-  $('appRows').replaceChildren(...(rows.length ? rows.map(a => {
-    const row = el('div', { className: 'app' }), does = el('div', { className: 'does' }), act = (label, name, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick: async e => {
-      if (name === 'uninstall' && !e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'ลบแอปและข้อมูล?'; return; }
-      row.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      try { await ctx.call('app', { name, text: a.id }); if (name === 'launch') $('apps').close(); else setTimeout(appList, 600); } catch (x) { toast(x.message); drawApps(); }
-    } });
-    if (ctx.isDroid()) row.append(icon(a.id, a.name));
-    row.append(el('span', {}, el('b', { textContent: a.name }), el('small', { textContent: `${a.version} ${a.id}` })));
-    if (ctx.live?.caps.launch) does.append(act('เปิด', 'launch'), ...(a.running ? [act('ปิดแอป', 'stop', 'quiet')] : []));
-    // App Mode: on a display of its own, in a window of its own; the phone's screen stays as it is
-    if (ctx.live?.caps.window) {
-      const star = el('button', { type: 'button', className: 'quiet star', textContent: isFav(mine(), a.id) ? '★' : '☆', title: 'แอปโปรด: เปิดได้จากหน้าแรกและรายการนี้', ariaLabel: 'แอปโปรด',
-        onclick: () => { star.textContent = toggleFav(mine(), ctx.live.udid, a.id, a.name) ? '★' : '☆'; drawQuick(); } });
-      row.prepend(star);
-      does.append(el('button', { type: 'button', textContent: 'หน้าต่างใหม่', className: 'quiet', title: 'เปิดแอปนี้ในหน้าต่างแยก (ทดลอง)', onclick: () => { $('apps').close(); open(ctx.live.udid, { pkg: a.id, name: a.name }, mine()); } }));
-    }
-    if (!a.system) does.append(act('ลบ', 'uninstall', 'quiet'));
-    row.append(does);
-    return row;
-  }) : [el('p', { textContent: 'ไม่พบแอป' })]));
+const windows = () => !!ctx.live?.caps.window; // App Mode: an app on a display of its own, in a window of its own; the phone's screen stays as it is
+const opens = () => !!ctx.live?.caps.launch;
+/** The favourites first, then those opened lately. */
+function order(list) {
+  if (!windows()) return list;
+  const first = quick(mine(), 8).map(f => list.find(a => a.id === f.pkg)).filter(Boolean);
+  return [...first, ...list.filter(a => !first.includes(a))];
 }
+const SHAPES = {
+  open: '<circle cx="12" cy="12" r="9"/><path d="M10 8.500 15.500 12 10 15.500z"/>', window: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.800v.1"/>', stop: '<rect x="5" y="5" width="14" height="14" rx="3"/>',
+  bin: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5"/>', star: '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1.100 5.900-5.300-2.900-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8z"/>',
+};
+const shape = k => { const s = el('i', { className: 'shape', ariaHidden: 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24">${SHAPES[k]}</svg>`; return s; };
+
+async function act(name, a) {
+  $('appOne').querySelectorAll('button').forEach(b => { b.disabled = true; });
+  if (name === 'launch') $('apps').close();
+  try { await ctx.call('app', { name, text: a.id }); if (name === 'info') $('apps').close(); else if (name !== 'launch') setTimeout(() => { if ($('apps').open) read(); }, 600); } catch (e) { toast(e.message); drawOne(); }
+}
+function inWindow(a) { $('apps').close(); open(ctx.live.udid, { pkg: a.id, name: a.name }, mine()); }
+
+let found = [], chosen = '';
+const tileOf = id => [...$('appRows').children].find(t => t.dataset.id === id);
+function choose(id) {
+  chosen = id;
+  for (const t of $('appRows').querySelectorAll('.tile')) t.setAttribute('aria-pressed', t.dataset.id === id);
+  drawOne();
+}
+/** The chosen app, and what can be done with it. */
+function drawOne() {
+  const a = found.find(a => a.id === chosen), box = $('appOne'); box.hidden = !a;
+  if (!a) return;
+  const button = (k, label, onclick, cls = '') => el('button', { type: 'button', className: cls, onclick }, shape(k), el('span', { textContent: label }));
+  const fav = isFav(mine(), a.id), bin = button('bin', 'ลบแอป', () => { if (bin.dataset.sure) return act('uninstall', a); bin.dataset.sure = 1; bin.lastChild.textContent = 'ลบแอปและข้อมูล?'; }, 'quiet risk');
+  const star = el('button', { type: 'button', className: 'quiet star', title: 'แอปโปรด: เปิดได้จากหน้าแรกและรายการนี้', ariaLabel: 'แอปโปรด', ariaPressed: fav, onclick: () => { toggleFav(mine(), ctx.live.udid, a.id, a.name); drawApps(); } }, shape('star'));
+  box.replaceChildren(el('div', { className: 'about' }, icon(a.id, a.name), el('div', {}, el('b', { textContent: a.name }), el('small', { textContent: a.id }), ...(a.version ? [el('small', { textContent: `เวอร์ชัน ${a.version}` })] : [])), ...(windows() ? [star] : [])),
+    el('div', { className: 'ways' }, ...(opens() ? [button('open', 'เปิดแอป', () => act('launch', a), 'main open')] : []), ...(windows() ? [button('window', 'หน้าต่างใหม่', () => inWindow(a), 'window')] : [])),
+    el('div', { className: 'does' }, ...(ctx.isDroid() && opens() ? [button('info', 'ข้อมูลแอป', () => act('info', a), 'quiet info')] : []), ...(opens() && a.running ? [button('stop', 'ปิดแอป', () => act('stop', a), 'quiet stop')] : []), ...(a.system ? [] : [bin])));
+}
+const go = a => (opens() ? act('launch', a) : windows() ? inWindow(a) : null);
+function tile(a) {
+  const t = el('button', { type: 'button', className: 'tile', title: a.name, onclick: () => choose(a.id), ondblclick: () => go(a), onkeydown: e => { if (e.key === 'Enter' && chosen === a.id) { e.preventDefault(); go(a); } } }, icon(a.id, a.name), el('span', { textContent: a.name }));
+  t.dataset.id = a.id;
+  if (a.running) t.append(el('em', { title: 'กำลังทำงาน' }));
+  if (windows() && isFav(mine(), a.id)) t.append(el('i', { className: 'fav', textContent: '★', ariaHidden: 'true' }));
+  return t;
+}
+function drawApps() {
+  if (!ctx.live) return;
+  const q = $('appFind').value.trim().toLowerCase(); found = appsAll.filter(a => (a.name + ' ' + a.id).toLowerCase().includes(q));
+  $('appRows').replaceChildren(...(found.length ? found.map(tile) : [el('p', { textContent: 'ไม่พบแอป' })]));
+  choose(found.some(a => a.id === chosen) ? chosen : found[0]?.id || '');
+}
+$('appFind').onkeydown = e => {
+  if (e.isComposing) return;
+  if (e.key === 'Enter') { e.preventDefault(); const a = found.find(a => a.id === chosen); if (a && $('appFind').value.trim()) go(a); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); tileOf(chosen)?.focus(); }
+};
+// the arrows go from icon to icon
+$('appRows').onkeydown = e => {
+  const all = [...$('appRows').querySelectorAll('.tile')], i = all.indexOf(e.target); if (i < 0) return;
+  const wide = all.filter(t => t.offsetTop === all[0].offsetTop).length, to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + wide, ArrowUp: i - wide }[e.key];
+  if (to === undefined) return;
+  e.preventDefault(); if (all[to]) { all[to].focus(); choose(all[to].dataset.id); } else if (to < 0) $('appFind').focus();
+};
 $('appFind').oninput = drawApps;
 $('appInstall').onclick = async () => {
   const f = await host.pick(ctx.isDroid() ? 'ไฟล์แอป Android' : 'ไฟล์แอปที่เซ็นแล้ว', [ctx.isDroid() ? 'apk' : 'ipa']);
