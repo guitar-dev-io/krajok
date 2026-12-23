@@ -1,5 +1,5 @@
 // The whole app against the fake iOS 16 phone, and the input paths of iOS 27 as the window sends them.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajok2-'), logf = tmp + '/ios.log', wait = ms => new Promise(r => setTimeout(r, ms));

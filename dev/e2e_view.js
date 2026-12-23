@@ -1,6 +1,6 @@
 // The picture as scrcpy 5.2's options make it, against the fake phone: the sound on the phone too, the orientation kept,
 // and view only, where nothing the mouse or the keys do reaches the phone.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokview-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

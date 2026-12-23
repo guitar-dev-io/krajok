@@ -1,6 +1,6 @@
 // Direct Pointer over UHID in the whole app, against the fake Android phone. It shows where Krajok sends a click, and
 // that the computer's mouse stays free. Whether a real phone takes the touch screen only that phone can show.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokdirect-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

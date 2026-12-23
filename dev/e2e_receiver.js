@@ -1,6 +1,6 @@
 // Connect iPhone / iPad: AirPlay alone, over the network and peer-to-peer, against a stand-in for UxPlay: the PIN, phones
 // that are known, the picture in the window, what is said of the way it comes, and a receiver that ends. No iPhone here.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { execSync } = require('child_process'), fs = require('fs'), path = require('path'), assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const tmp = fs.mkdtempSync('/tmp/krajokair-'), lsof = tmp + '/lsof', uxplay = path.join(__dirname, 'fake_receiver.py');

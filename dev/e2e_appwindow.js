@@ -1,6 +1,6 @@
 // App Mode against the fake Android phone: an app in a window of its own, on a display of its own, beside the phone's own window.
 // The fake phone cannot show that a real Android puts the app on that display; it shows what Kajok asks of the server.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokappwin-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -76,7 +76,7 @@ let n0 = 0;
   // out of sight, its picture is not decoded; seen again, it starts from a key frame
   const W = `BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('LINE · '))`;
   await b.evaluate(() => { const p = krajok.screen.push.bind(krajok.screen); window.__pushed = 0; krajok.screen.push = (...x) => { window.__pushed++; return p(...x); }; });
-  const [away, seen] = process.platform === 'linux' ? ['hide', 'show'] : ['minimize', 'restore']; // xvfb has no window manager to minimize with
+  const [away, seen] = process.platform === 'linux' || process.env.KAJOK_HIDE ? ['hide', 'show'] : ['minimize', 'restore']; // xvfb has no window manager to minimize with; nor does a Mac always do it to a program that is not in front
   await app.evaluate(({ BrowserWindow }, [w, f]) => eval(w)[f](), [W, away]); await wait(1500); // the system's animation first
   await b.evaluate(() => { window.__pushed = 0; }); await wait(1000);
   const hiddenN = await b.evaluate(() => window.__pushed); n0 = log().length;

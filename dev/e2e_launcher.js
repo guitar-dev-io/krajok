@@ -1,6 +1,6 @@
 // App Mode's launcher against the fake Android phone: favourites and recent apps in the list of apps and on the home screen,
 // and an app opened from the command line, as a shortcut on the desktop would.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajoklaunch-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

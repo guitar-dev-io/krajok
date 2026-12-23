@@ -1,5 +1,5 @@
 // Several phones at once, a window each: the fake iPhone with its live picture and Bluetooth, and the fake Android phone.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokmany-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

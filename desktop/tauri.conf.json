@@ -1,0 +1,8 @@
+{
+  "productName": "Kajok",
+  "version": "1.5.0",
+  "identifier": "com.krajok.tauri",
+  "build": { "frontendDist": "../app/ui" },
+  "app": { "windows": [], "macOSPrivateApi": true, "security": { "csp": null } },
+  "bundle": { "active": false, "icon": ["../dev/icon.png", "../dev/icon.icns", "../dev/icon.ico"] }
+}

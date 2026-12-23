@@ -1,5 +1,5 @@
 // AI control and the settings: the real `krajok-core mcp` against the whole app and the fake Android phone.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert'), rl = require('readline');
 const tmp = fs.mkdtempSync('/tmp/krajokmcp-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t), core = path.join(__dirname, '../core/target/release/krajok-core');

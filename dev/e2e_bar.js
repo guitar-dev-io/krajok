@@ -1,5 +1,5 @@
 // The toolbar and the settings, against the fake Android phone: what comes into the bar where there is room, the menu's switches, and the kinds of settings.
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn } = require('child_process');
 const assert = require('assert'), fs = require('fs'), net = require('net'), path = require('path');
 const tmp = fs.mkdtempSync('/tmp/krajokbar-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);

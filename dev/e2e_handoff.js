@@ -1,7 +1,7 @@
 // One Android phone by cable and by Wi-Fi: its window goes from one to the other and back, asked for or because the way in
 // use broke, with what was set, held and recorded; and it does not go where it should not. Against the fake adb server.
 // usage: node e2e_handoff.js [a|b|c] ; a: what works, b: what must not happen, and two phones, c: UHID, sound, and what needs a yes; all when left out
-const { _electron } = require('playwright-core');
+const { _electron } = require('./driver');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
