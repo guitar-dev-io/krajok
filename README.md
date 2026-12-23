@@ -159,7 +159,7 @@ AI ดูจอ แตะ ปัด พิมพ์ กดปุ่ม และ
 
 ## ติดตั้ง
 
-**Mac:** ย้าย Krajok.app (ตัวโปรแกรม Kajok) ไป Applications โปรแกรมไม่ได้เซ็นกับ Apple ถ้าคุณยอมรับ ให้ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → เปิดต่อไป
+**Mac:** ย้าย Krajok.app (ตัวโปรแกรม Kajok) ไป Applications โปรแกรมไม่ได้เซ็นกับ Apple ถ้าคุณยอมรับ ให้ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → เปิดต่อไป ถ้าขึ้นว่า “Krajok is damaged” (รุ่น 1.5.0 และไฟล์จาก Actions ก่อนหน้านั้น) ให้รัน `xattr -dr com.apple.quarantine /Applications/Krajok.app` ใน Terminal แล้วเปิดใหม่
 **Windows:** ติดตั้ง Apple Devices จาก Microsoft Store แล้วเปิดหนึ่งครั้ง จากนั้นเปิด Krajok.exe
 
 ## เชื่อมต่อครั้งแรก

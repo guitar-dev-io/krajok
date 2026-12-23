@@ -47,11 +47,12 @@ if [ $dry = 1 ]; then echo "(-n: ยังไม่ได้ทำอะไร)"
 if [ "$version" != "$current" ]; then
   node -e '
     const fs = require("fs"), [from, to] = process.argv.slice(1)
-    const edit = (f, re, s) => { const t = fs.readFileSync(f, "utf8"), n = t.replace(re, s); if (n === t) throw Error("ไม่พบเวอร์ชันใน " + f); fs.writeFileSync(f, n) }
+    // every edit is checked before any file is written, so a miss leaves nothing half changed
+    const files = {}, edit = (f, re, s) => { const t = files[f] ?? fs.readFileSync(f, "utf8"), n = t.replace(re, s); if (n === t) throw Error("ไม่พบเวอร์ชันใน " + f); files[f] = n }
     edit("app/package.json", /("version": ")[^"]+"/, `$1${to}"`)
     edit("core/Cargo.toml", /^(version = ")[^"]+"/m, `$1${to}"`)
     edit("README.md", /^# Kajok .+$/m, `# Kajok ${to}`)
-    edit("README.md", new RegExp(`v${from.replace(/\./g, "\\.")}`, "g"), `v${to}`)
+    for (const f in files) fs.writeFileSync(f, files[f])
   ' "$current" "$version"
   (cd core && cargo update -q -w --offline 2>/dev/null || cargo update -q -w)
   git add app/package.json core/Cargo.toml core/Cargo.lock README.md
