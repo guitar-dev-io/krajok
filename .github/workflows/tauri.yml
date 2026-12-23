@@ -1,22 +1,60 @@
-# Kajok on Tauri (desktop/) for Windows x64: builds it, starts it on the runner against a fake phone, and keeps the zip with the run.
+# Kajok on Tauri (desktop/) for macOS (Apple silicon and Intel) and Windows x64. The Windows one is also started on the
+# runner against a fake phone. The zips are kept with the run; build.yml calls this too, and puts them in a release.
 name: tauri
 
 on:
   push:
     branches: [tauri]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: -C target-feature=+crt-static # nothing of Visual C++ to install
 
 jobs:
+  mac:
+    runs-on: macos-15-intel # as in build.yml: builds both
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+            desktop/target
+          key: mac-tauri-${{ hashFiles('core/Cargo.lock', 'desktop/Cargo.lock') }}
+          restore-keys: mac-tauri-
+      - name: Rust
+        run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: adb from scrcpy
+        run: |
+          v=$(sed -n 's/^pub const VERSION: &str = "\([^"]*\)".*/\1/p' core/src/android.rs)
+          for a in aarch64:arm64 x86_64:x64; do
+            mkdir -p dev/mac-${a#*:}
+            curl -fsSL "https://github.com/Genymobile/scrcpy/releases/download/v$v/scrcpy-macos-${a%%:*}-v$v.tar.gz" | tar -xz -C dev/mac-${a#*:} --strip-components=1
+          done
+          cmp core/assets/scrcpy-server dev/mac-arm64/scrcpy-server
+      - name: Unit tests
+        working-directory: desktop
+        run: cargo test
+      - name: Kajok
+        run: desktop/build.sh --zip arm64 && desktop/build.sh --zip x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-mac
+          path: desktop/out/*.zip
+          if-no-files-found: error
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static # nothing of Visual C++ to install
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
