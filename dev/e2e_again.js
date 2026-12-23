@@ -1,7 +1,7 @@
 // Leaving a phone and coming back at once, while something asked before is still on its way (another quality, a screenshot, a recording),
 // against the fake Android phone: the old answer must not end the new connection, and nothing may hold the window on the way home.
 const { _electron } = require('./driver');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokagain-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 (async () => {
@@ -19,6 +19,13 @@ const tmp = fs.mkdtempSync('/tmp/krajokagain-'), wait = ms => new Promise(r => s
   await on(); await w.waitForFunction(() => krajok.screen.first); await w.click('#b-shot'); await out(); await on(); await w.waitForFunction(() => krajok.screen.first); ok('left in the middle of a screenshot');
   await w.click('#b-rec'); await w.waitForFunction(() => krajok.rec?.mr); await wait(1200); await out(); assert.equal(fs.readdirSync(tmp + '/m').length, 1); ok('left while recording: the file is there');
   await on(); await w.waitForFunction(() => krajok.screen.first); await w.click('#b-rec'); await w.waitForFunction(() => krajok.rec?.mr); await wait(600); await w.evaluate(() => krajok.rec.mr.stop()); await wait(300); await out(); ok('also when the recorder had ended by itself');
-  await on(); await w.waitForFunction(() => krajok.screen.first); await wait(500); assert.equal(await w.evaluate(() => document.body.className), 'live'); assert.deepEqual(errs, []); ok('and it still connects; no page errors');
+  await on(); await w.waitForFunction(() => krajok.screen.first); await wait(500);
+  for (let i = 0; i < 8; i++) { // stopped just as the recorder hands over its second part: WebKit threw that one away
+    for (const f of fs.readdirSync(tmp + '/m')) fs.rmSync(tmp + '/m/' + f);
+    await w.click('#b-rec'); await w.waitForFunction(() => krajok.rec?.mr);
+    const wall = await w.evaluate(d => new Promise(ok => { const t = performance.now(); let n = 0; krajok.rec.mr.addEventListener('dataavailable', () => { if (++n === 1) setTimeout(() => { ok((performance.now() - t) / 1000); document.getElementById('b-rec').click(); }, d); }); }), 960 + i * 12);
+    await wait(1100); const [f] = fs.readdirSync(tmp + '/m'), end = parseFloat(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', tmp + '/m/' + f]).toString().trim().split('\n').at(-1)); assert(end > wall - .3, `${end} s of ${wall}`);
+  } ok('a recording has its last second, whenever it is stopped');
+  assert.equal(await w.evaluate(() => document.body.className), 'live'); assert.deepEqual(errs, []); ok('and it still connects; no page errors');
   await app.close(); fs.rmSync(tmp, { recursive: true, force: true }); process.exit();
 })().catch(e => { console.log('FAIL', e, tmp); process.exit(1); });

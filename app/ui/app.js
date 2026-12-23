@@ -1108,6 +1108,11 @@ async function stopRec() {
   const r = rec;
   if (!r?.mr) return;
   rec = null; press('rec', false); r.small = thumb(r.src); screen.onPaint = null; native.give();
+  // WebKit throws away the last second when it is stopped while it hands over a part: that part is waited for, and the stop comes in the quiet after it
+  if (r.mr.state === 'recording') {
+    let at = 0; r.mr.addEventListener('dataavailable', () => { at = performance.now(); }); r.mr.requestData();
+    for (let i = 0; i < 60 && r.mr.state === 'recording' && !(at && performance.now() - at > 120); i++) await new Promise(ok => setTimeout(ok, 25));
+  }
   if (r.mr.state !== 'inactive') await new Promise(ok => { r.mr.onstop = ok; setTimeout(ok, 5000); r.mr.stop(); }); // it ends by itself when its picture does, and then says nothing more
   await r.chain;
   r.stream.getTracks().forEach(t => t.stop()); sound.untrack();

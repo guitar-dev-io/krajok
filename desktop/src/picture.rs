@@ -6,13 +6,15 @@ use crate::{text, windows::{self, View}};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
 use objc2_app_kit::{NSAutoresizingMaskOptions, NSView, NSWindowOrderingMode};
 use objc2_av_foundation::{AVLayerVideoGravityResize, AVQueuedSampleBufferRenderingStatus, AVSampleBufferDisplayLayer};
-use objc2_core_foundation::{CFMutableDictionary, CFRetained, CGAffineTransform, CGPoint, CGRect, CGSize, kCFBooleanTrue};
-use objc2_core_media::{CMBlockBuffer, CMFormatDescription, CMSampleBuffer, CMVideoFormatDescriptionCreateFromH264ParameterSets,
+use objc2_core_foundation::{CFMutableDictionary, CFRetained, CFString, CGAffineTransform, CGPoint, CGRect, CGSize, kCFBooleanTrue};
+use objc2_core_media::{CMBlockBuffer, CMFormatDescription, CMSampleBuffer, CMVideoFormatDescriptionCreate, kCMFormatDescriptionExtension_TransferFunction,
+    kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG, kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ, kCMFormatDescriptionTransferFunction_sRGB, CMVideoFormatDescriptionCreateFromH264ParameterSets,
     CMVideoFormatDescriptionCreateFromHEVCParameterSets, CMVideoFormatDescriptionGetDimensions, kCMBlockBufferAssureMemoryNowFlag, kCMSampleAttachmentKey_DisplayImmediately};
 use objc2_quartz_core::{CALayer, CATransaction};
 use serde_json::{Value, json};
 use std::io::{self, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
+use std::ffi::c_void;
 use std::ptr::{NonNull, null, null_mut};
 use std::sync::{Arc, Mutex, Weak, atomic::{AtomicU64, Ordering::SeqCst}};
 
@@ -192,7 +194,27 @@ fn format(codec: u8, sets: Vec<Vec<u8>>) -> Result<Format, String> {
     let e = unsafe { if codec == HEVC { CMVideoFormatDescriptionCreateFromHEVCParameterSets(None, at.len(), p, n, 4, None, o) } else { CMVideoFormatDescriptionCreateFromH264ParameterSets(None, at.len(), p, n, 4, o) } };
     let is = NonNull::new(out.cast_mut()).filter(|_| e == 0).map(|p| unsafe { CFRetained::from_raw(p) }).ok_or(format!("format {e}"))?;
     let d = unsafe { CMVideoFormatDescriptionGetDimensions(&is) };
+    let is = as_screen(&is, d.width, d.height).unwrap_or(is);
     Ok(Format { sets, is, size: (d.width, d.height) })
+}
+/// The same format with the brightness curve of a screen, sRGB. The phones say it is that of a film, or nothing, and macOS then shows
+/// the middle tones lighter than the phone does. A stream in HDR keeps what it says.
+fn as_screen(f: &CMFormatDescription, w: i32, h: i32) -> Option<CFRetained<CMFormatDescription>> {
+    let raw = |s: &'static CFString| (s as *const CFString).cast::<c_void>();
+    // SAFETY: keys and values are the system's own constant strings, and the dictionary is a copy that is owned here
+    unsafe {
+        let old = f.extensions();
+        let key = raw(kCMFormatDescriptionExtension_TransferFunction);
+        if let Some(o) = &old {
+            let was = o.value(key).cast::<CFString>();
+            if !was.is_null() && [kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ, kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG].iter().any(|k| **k == *was) { return None }
+        }
+        let new = CFMutableDictionary::new_copy(None, 0, old.as_deref())?;
+        CFMutableDictionary::set_value(Some(&new), key, raw(kCMFormatDescriptionTransferFunction_sRGB));
+        let mut out: *const CMFormatDescription = null();
+        let e = CMVideoFormatDescriptionCreate(None, f.media_sub_type(), w, h, Some(&new), NonNull::from(&mut out));
+        NonNull::new(out.cast_mut()).filter(|_| e == 0).map(|p| CFRetained::from_raw(p))
+    }
 }
 /// One picture, as the system takes it: each NAL unit after its length, shown as soon as it is decoded.
 fn sample(units: &[&[u8]], f: &CMFormatDescription, b: &mut Vec<u8>) -> Result<CFRetained<CMSampleBuffer>, String> {
