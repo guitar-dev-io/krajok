@@ -11,4 +11,11 @@
     <string name="control">Allow control from the computer</string>
     <string name="control_note">Lets the computer tap, type and press buttons while you share. Off: the computer only sees the screen. Screens that apps protect stay black.</string>
     <string name="channel">Screen sharing</string>
+    <string name="wireless_title">Wireless (scan a QR)</string>
+    <string name="wireless_too_old">Wireless pairing needs Android 11 or later. On this phone, use the cable.</string>
+    <string name="wireless_no_developer">Developer options are off. Open About phone, tap Build number 7 times, then come back here.</string>
+    <string name="wireless_off">In Kajok on the computer, press Android wireless. Here, open Developer options → Wireless debugging, turn it on and choose Pair device with QR code, then scan the code on the computer. The phone and the computer have to be on the same Wi-Fi.</string>
+    <string name="wireless_on">Wireless debugging is on. Choose Pair device with QR code in it and scan the code that Kajok shows after Android wireless. A phone paired once comes back on Kajok\'s home by itself.</string>
+    <string name="wireless_open">Open Wireless debugging settings</string>
+    <string name="wireless_open_about">Open About phone</string>
 </resources>

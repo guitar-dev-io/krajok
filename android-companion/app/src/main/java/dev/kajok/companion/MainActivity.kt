@@ -9,6 +9,7 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -17,13 +18,15 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 
-/** One page: what the cable is doing, Start and Stop, and whether the computer may control. */
+/** One page: what the cable is doing, Start and Stop, whether the computer may control, and the way to Android's own QR pairing. */
 class MainActivity : Activity() {
     private lateinit var usb: UsbAccessoryManager
     private lateinit var permission: AccessoryPermissionManager
     private lateinit var status: TextView
     private lateinit var start: Button
     private lateinit var stop: Button
+    private lateinit var wireless: TextView
+    private lateinit var wirelessOpen: Button
     private var refused = false
 
     override fun onCreate(saved: Bundle?) {
@@ -46,7 +49,10 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> SessionManager.control = on }
         }
         val note = TextView(this).apply { setText(R.string.control_note); alpha = 0.7f }
-        for (v in listOf<View>(status, start, stop, control, note)) {
+        val wirelessTitle = TextView(this).apply { setText(R.string.wireless_title); textSize = 18f; setPadding(0, pad, 0, 0) }
+        wireless = TextView(this).apply { alpha = 0.7f }
+        wirelessOpen = Button(this).apply { setOnClickListener { openWireless() } }
+        for (v in listOf<View>(status, start, stop, control, note, wirelessTitle, wireless, wirelessOpen)) {
             page.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = pad / 2 })
         }
         setContentView(ScrollView(this).apply { isFillViewport = true; fitsSystemWindows = true; addView(page) })
@@ -56,6 +62,7 @@ class MainActivity : Activity() {
         super.onStart()
         SessionManager.changed = ::show
         look()
+        showWireless()
     }
 
     override fun onStop() {
@@ -94,6 +101,37 @@ class MainActivity : Activity() {
         })
         start.visibility = if (phase == SessionManager.Phase.ASKED) View.VISIBLE else View.GONE
         stop.visibility = if (phase == SessionManager.Phase.SHARING) View.VISIBLE else View.GONE
+    }
+
+    /** Kajok on the computer shows the QR; the scanner is Android's own, in Wireless debugging (Android 11 and later). */
+    private enum class Wireless { TOO_OLD, NO_DEVELOPER, OFF, ON }
+
+    private fun wirelessState(): Wireless {
+        if (Build.VERSION.SDK_INT < 30) return Wireless.TOO_OLD
+        val global = { key: String -> try { Settings.Global.getInt(contentResolver, key, 0) } catch (_: Exception) { -1 } }
+        if (global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED) == 0) return Wireless.NO_DEVELOPER
+        // "adb_wifi_enabled" is not a public key; where Android does not tell, the steps for off are right anyway
+        return if (global("adb_wifi_enabled") == 1) Wireless.ON else Wireless.OFF
+    }
+
+    private fun showWireless() {
+        val state = wirelessState()
+        wireless.setText(when (state) {
+            Wireless.TOO_OLD -> R.string.wireless_too_old
+            Wireless.NO_DEVELOPER -> R.string.wireless_no_developer
+            Wireless.OFF -> R.string.wireless_off
+            Wireless.ON -> R.string.wireless_on
+        })
+        wirelessOpen.setText(if (state == Wireless.NO_DEVELOPER) R.string.wireless_open_about else R.string.wireless_open)
+        wirelessOpen.visibility = if (state == Wireless.TOO_OLD) View.GONE else View.VISIBLE
+    }
+
+    /** Developer options, where Wireless debugging is; About phone while those are hidden (tap Build number 7 times). */
+    private fun openWireless() {
+        val action = if (wirelessState() == Wireless.NO_DEVELOPER) Settings.ACTION_DEVICE_INFO_SETTINGS else Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+        for (a in listOf(action, Settings.ACTION_SETTINGS)) {
+            try { return startActivity(Intent(a)) } catch (_: Exception) {}
+        }
     }
 
     /** The notification and, where the computer wants the sound, recording; then the capture itself. */
