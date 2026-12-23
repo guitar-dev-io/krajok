@@ -8,6 +8,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
 const LINE = 'jp.naver.line.android';
 let n0 = 0;
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   const fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
@@ -75,10 +76,11 @@ let n0 = 0;
   // out of sight, its picture is not decoded; seen again, it starts from a key frame
   const W = `BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('LINE · '))`;
   await b.evaluate(() => { const p = krajok.screen.push.bind(krajok.screen); window.__pushed = 0; krajok.screen.push = (...x) => { window.__pushed++; return p(...x); }; });
-  await app.evaluate(({ BrowserWindow }, w) => eval(w).minimize(), W); await wait(1500); // the system's animation first
+  const [away, seen] = process.platform === 'linux' ? ['hide', 'show'] : ['minimize', 'restore']; // xvfb has no window manager to minimize with
+  await app.evaluate(({ BrowserWindow }, [w, f]) => eval(w)[f](), [W, away]); await wait(1500); // the system's animation first
   await b.evaluate(() => { window.__pushed = 0; }); await wait(1000);
   const hiddenN = await b.evaluate(() => window.__pushed); n0 = log().length;
-  await app.evaluate(({ BrowserWindow }, w) => eval(w).restore(), W); await wait(1500);
+  await app.evaluate(({ BrowserWindow }, [w, f]) => eval(w)[f](), [W, seen]); await wait(1500);
   assert.equal(hiddenN, 0, 'nothing decoded while it is minimized'); assert(await b.evaluate(() => window.__pushed) > 20, 'decoding again');
   assert(log().slice(n0).some(l => l[0] === 'reset'), 'a key frame asked for');
   ok('minimized, the app\'s window decodes nothing; back, it asks for a key frame and goes on');

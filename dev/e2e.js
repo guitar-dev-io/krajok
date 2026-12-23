@@ -11,7 +11,7 @@ const CORE = process.env.CORE || path.join(__dirname, '../core/target/fake/relea
 (async () => {
   const fake = spawn('python3', [__dirname + '/fake_ios16.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => fake.kill()); // also when a step fails
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
-  fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ uxplay: __dirname + '/fake_uxplay.sh' }));
+  fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ lang: 'th', uxplay: __dirname + '/fake_uxplay.sh' }));
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
     env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_USB: 'no', KRAJOK_CORE: CORE } });
   const w = await app.firstWindow(), errs = [];
@@ -58,7 +58,7 @@ const CORE = process.env.CORE || path.join(__dirname, '../core/target/fake/relea
   assert.deepEqual(sent, [[1, true], [1, true], [2, true], [2, false], [1, false], [5, true], [5, false]]); ok('game controls, two fingers at once, and keys');
   await w.click('#b-out'); await wait(700); assert.equal(await w.getAttribute('body', 'class'), 'home'); await w.waitForSelector('.dev .go'); await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); ok('disconnect and connect again');
   fake.kill(); await w.waitForSelector('body.home', { timeout: 25000 }); ok('a phone that goes away ends the session');
-  await app.close(); await wait(5000); assert.equal(execSync(`pgrep -f ${JSON.stringify(CORE)} || true`).toString().trim(), ''); // the core this test started, not a Kajok in use
+  await app.close(); await wait(5000); assert.equal(execSync(`pgrep -f ${JSON.stringify(CORE.replace(/.$/, '[$&]'))} || true`).toString().trim(), ''); // the core this test started, not a Kajok in use; [e]: not the shell that asks
   assert.deepEqual(errs, []); ok('no page errors');
   console.log(execSync(`find ${tmp} -name 'iPhone*' -print0 | xargs -0 -n1 ffprobe -v error -show_entries stream=codec_name,width,height -of csv`).toString().trim()); console.log(tmp);
 })().catch(e => { console.error('FAIL', e); console.log(tmp); process.exit(1); });

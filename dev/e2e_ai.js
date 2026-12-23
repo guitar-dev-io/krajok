@@ -8,7 +8,7 @@ const log = () => fs.readFileSync(tmp + '/adb.log', 'utf8').split('\n').slice(0,
   const start = (f, l) => { const p = spawn('python3', [__dirname + '/' + f, l], { stdio: ['ignore', 'pipe', 'inherit'] }); return new Promise(r => p.stdout.once('data', d => r([p, String(d).trim()]))); };
   const [adb, port] = await start('fake_adb.py', tmp + '/adb.log'), [ios, iport] = await start('fake_ios16.py', tmp + '/ios.log');
   await new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write('000etest:authorize')); s.on('data', () => { s.destroy(); r(); }); });
-  fs.mkdirSync(tmp + '/.codex'); fs.writeFileSync(tmp + '/.claude.json', '{"keep":1}');
+  fs.mkdirSync(tmp + '/.codex'); fs.mkdirSync(tmp + '/data'); fs.writeFileSync(tmp + '/data/settings.json', '{"lang":"th"}'); fs.writeFileSync(tmp + '/.claude.json', '{"keep":1}');
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
     env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, CODEX_HOME: '', KRAJOK_USERDATA: tmp + '/data', USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + iport, ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: core } });
   const w = await app.firstWindow(), errs = []; for (const x of [w]) { x.on('pageerror', e => errs.push(e.message)); x.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); }

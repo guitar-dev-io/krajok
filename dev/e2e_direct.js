@@ -30,13 +30,13 @@ let front;
   /** The reports of the touch screen: how many fingers, and the first of them. */
   const fingers = () => hid(TOUCH).map(r => ({ n: r[30], tip: r[0], id: r[1], x: (r[2] | r[3] << 8) / 32767, y: (r[4] | r[5] << 8) / 32767, tip2: r[6], id2: r[7] }));
   const close = (f, x, y, t = .006) => assert(Math.hypot(f.x - x, f.y - y) < t, `${f.x},${f.y} is not ${x},${y}`);
-  const direct = () => fs.writeFileSync(tmp + '/settings.json', '{"input":"uhid","pointer":"direct"}');
+  const direct = () => fs.writeFileSync(tmp + '/settings.json', '{"lang":"th","input":"uhid","pointer":"direct"}');
   await tell('test:authorize'); await tell('test:may inject 0');
 
   let app, w, at, state, free;
   if (part !== 'led') {
   // ---- the touch screen, on a phone that refuses injected events
-  fs.writeFileSync(tmp + '/settings.json', '{"input":"sdk"}');
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th","input":"sdk"}');
   ({ app, w, at, state, free } = await start('--mouse=uhid', '--keyboard=uhid', '--pointer-mode=direct'));
   assert.deepEqual(since('uhid+').map(l => l[1]), [KB, TOUCH, BTN]); await until(async () => await state() === 'uhid-touch direct active', 'the touch screen'); assert.deepEqual(JSON.parse(fs.readFileSync(tmp + '/settings.json')).pointer, undefined); ok('--pointer-mode=direct: a touch screen instead of the mouse, once Android says that it took it');
   const taps = async (map = (x, y) => [x, y]) => { for (const [x, y] of [[.5, .5], [.004, .004], [.996, .004], [.004, .996], [.996, .996], [.25, .8]]) { mark(); await w.mouse.click(...await at(x, y)); await until(() => fingers().length >= 2, 'tap'); await wait(40); const f = fingers(); assert.deepEqual(f.map(v => v.tip), [1, 0]); close(f[0], ...map(x, y)); assert.equal(since('touch', 'key').length, 0); } };

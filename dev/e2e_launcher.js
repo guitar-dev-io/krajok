@@ -7,6 +7,7 @@ const tmp = fs.mkdtempSync('/tmp/krajoklaunch-'), logf = tmp + '/adb.log', wait 
 const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSON.parse);
 const LINE = 'jp.naver.line.android', SET = 'com.android.settings';
 (async () => {
+  fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   const fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
