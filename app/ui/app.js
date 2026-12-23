@@ -180,16 +180,16 @@ function drawDevices(list, err) {
   if (!list.length) return box.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'เสียบ iPhone หรือ Android เข้ากับคอมพิวเตอร์' }),
     el('p', { textContent: 'ครั้งแรกต้องใช้สาย iPhone ให้แตะ “เชื่อถือ” ส่วน Android ให้เปิดการแก้ไขจุดบกพร่อง USB ในตัวเลือกสำหรับนักพัฒนาก่อน' })));
   box.replaceChildren(...list.map(d => {
-    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { aoa: 'USB Companion ไม่ใช้ adb (ทดลอง)', view: mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
+    const droid = d.os === 'android', open = [d.udid, ...(d.also || [])].find(u => elsewhere.includes(u)), how = { aoa: 'USB Companion (ทดลอง)', old: 'เวอร์ชันนี้เก่าเกินไป' }[d.mode];
     const row = el('div', { className: 'dev' + (open ? ' open' : '') }, el('div', { className: 'stand' }, drawPhone({ platform: droid ? 'android' : 'ios', model: d.model, name: d.name, maker: d.maker }, d.paired && d.mode !== 'old')),
-      el('div', { className: 'who' }, el('b', { textContent: d.name }), el('small', { textContent: d.paired ? d.conn === 'AOA' ? `Android · สาย USB · ${how}` : `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'}${how ? ' · ' + how : ''}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
+      el('div', { className: 'who' }, el('b', { textContent: d.name, title: d.name }), el('small', { title: d.mode === 'view' ? mac ? 'ภาพสดผ่านสาย แตะผ่าน Bluetooth' : 'ดูภาพและจัดการแอป' : '', textContent: d.paired ? d.conn === 'AOA' ? `Android · สาย USB · ${how}` : `${droid ? 'Android' : 'iOS'} ${d.version} · ${d.conn === 'Network' ? 'WiFi' : d.wifi ? 'สาย USB และ WiFi' : 'สาย USB'}${how ? ' · ' + how : ''}` : droid ? 'ปลดล็อกมือถือ แล้วแตะอนุญาตการแก้ไขจุดบกพร่อง USB' : 'ยังไม่ได้จับคู่ กดเชื่อมต่อแล้วแตะ “เชื่อถือ” บน iPhone' })),
       open ? el('button', { className: 'go', textContent: 'ไปที่หน้าต่าง', onclick: () => host.showPhone(open) })
         : el('button', { className: 'main go', textContent: 'เชื่อมต่อ', disabled: d.mode === 'old' || (droid && !d.paired), onclick: () => connect(preferred() === 'wifi' && onWifi(d) ? { udid: onWifi(d), wireless: true } : { udid: d.udid }, d.name) }));
     if (!open && onWifi(d)) { // both ways are there: the other one is a click away
       const usb = preferred() === 'wifi';
       row.append(el('button', { className: 'quiet via', textContent: `เชื่อมต่อผ่าน ${usb ? 'USB' : 'WiFi'}`, onclick: () => connect(usb ? { udid: d.udid } : { udid: onWifi(d), wireless: true }, d.name) }));
     }
-    if (d.paired && d.conn !== 'Network') {
+    if (d.paired && !['Network', 'AOA'].includes(d.conn)) {
       const c = el('input', { type: 'checkbox', checked: !!set.wifi?.[d.udid] });
       c.onchange = async () => {
         try {
