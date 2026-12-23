@@ -1185,7 +1185,7 @@ function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run()
 // those of ROOM, the first ones first: in the bar while the window has the room, and at the top of the menu when it has not.
 const MAIN = ['back', 'home', 'apps', 'lock', 0, 'room', 'list', 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
 const ROOM = [['up', 'down'], ['turn'], ['full']];
-const MENU = [ROOM.flat(), ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air', 'swap', 'cmd'], ['group', 'more', 'gear']];
+const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air', 'swap', 'cmd'], ['more', 'gear']];
 const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air', 'group'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
@@ -1194,7 +1194,9 @@ for (const id of MAIN) {
   if (!id) { $('bar').append(el('hr')); continue; }
   if (id === 'room') { $('bar').append(el('hr', { id: 'roomEnd', hidden: true })); continue; }
   if (id === 'menu') {
-    const x = el('button', { id: 'b-menu', title: 'เพิ่มเติม', onclick: () => $('moreMenu').togglePopover() });
+    // the press itself closes an open menu, before the click comes: that click must not open it again
+    let was = false;
+    const x = el('button', { id: 'b-menu', title: 'เพิ่มเติม', onpointerdown: () => { was = $('moreMenu').matches(':popover-open'); }, onclick: () => { $('moreMenu').togglePopover(!was && !$('moreMenu').matches(':popover-open')); was = false; } });
     x.setAttribute('aria-label', 'เพิ่มเติม'); x.setAttribute('aria-haspopup', 'menu'); x.innerHTML = svg('menu');
     $('bar').append(x); continue;
   }
@@ -1223,12 +1225,12 @@ function roomBar() {
   const put = (ids, up) => { for (const id of ids) {
     const x = $('b-' + id), b = bar.find(y => y?.id === id);
     if (up) { end.before(x); x.title = b.label + (b.code ? ` (${keyOf(b)})` : ''); x.setAttribute('aria-label', b.label); x.removeAttribute('role'); }
-    else { x.removeAttribute('title'); x.removeAttribute('aria-label'); x.setAttribute('role', 'menuitem'); }
+    else { x.removeAttribute('title'); x.removeAttribute('aria-label'); x.setAttribute('role', SWITCHES.includes(id) ? 'menuitemcheckbox' : 'menuitem'); }
   } end.hidden = !end.previousElementSibling.matches('button'); };
-  const had = document.activeElement, all = ROOM.flat();
+  const had = document.activeElement, all = ['group', ...ROOM.flat()], rooms = elsewhere.length && !live?.app ? [['group'], ...ROOM] : ROOM; // with another phone open, controlling both is at hand
   home.append(...all.map(id => $('b-' + id))); put(all, false);
   const base = box.offsetHeight; box.style.paddingBottom = row ? '' : '26px'; // the time of a recording comes under the FPS
-  for (const ids of ROOM) {
+  for (const ids of rooms) {
     put(ids, true);
     if (row ? box.offsetHeight <= base : box.scrollHeight <= box.clientHeight) continue;
     home.prepend(...ids.map(id => $('b-' + id))); put(ids, false); break;
@@ -1364,6 +1366,13 @@ function ask(id, ok) {
   d.returnValue = ''; d.onclose = () => { if (d.returnValue === 'ok') ok(); if (live) $('screen').focus(); };
   d.showModal();
 }
+// What a button of the bar opens is closed by a press beside it too, as the menu is. Not where something is under way: pairing, an address.
+for (const id of ['view', 'apps', 'shell', 'typing', 'picture', 'diag']) {
+  const d = $(id), beside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  let began = false; // not when text was being marked and the mouse was let go outside
+  d.addEventListener('pointerdown', e => { began = beside(e); });
+  d.addEventListener('click', e => { if (began && beside(e)) d.close(); began = false; });
+}
 $('cancel').onclick = () => call('disconnect').catch(() => {});
 $('byAddress').onclick = () => { $('addr').value = set.addr || ''; ask('address', () => { const a = $('addr').value.trim(); if (!a) return; set.addr = a; host.set('addr', a); connect({ addr: a }); }); };
 for (const id of ['address']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $(id).close('ok'); } });
@@ -1463,7 +1472,7 @@ $('sCam').onclick = () => host.link('camera');
 
 host.onCoreRestart(open);
 host.onCaptureLost(() => input.uncapture());
-host.onPhones((p, keys) => { elsewhere = p; if (!live) refresh(); else powerPeers(keys); });
+host.onPhones((p, keys) => { elsewhere = p; roomBar(); if (!live) refresh(); else powerPeers(keys); });
 let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
 host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify(s.appFav) !== JSON.stringify(set.appFav); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
