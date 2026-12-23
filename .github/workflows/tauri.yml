@@ -1,0 +1,63 @@
+# Kajok on Tauri (desktop/) for Windows x64: builds it, starts it on the runner against a fake phone, and keeps the zip with the run.
+name: tauri
+
+on:
+  push:
+    branches: [tauri]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -C target-feature=+crt-static # nothing of Visual C++ to install
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+            desktop/target
+          key: win-tauri-${{ hashFiles('core/Cargo.lock', 'desktop/Cargo.lock') }}
+          restore-keys: win-tauri-
+      - name: Rust
+        run: rustup update stable; rustup default stable
+      - name: Core
+        working-directory: core
+        run: cargo build --release
+      - name: Unit tests
+        working-directory: desktop
+        run: cargo test
+      - name: Kajok
+        working-directory: desktop
+        shell: bash
+        run: |
+          cargo build --release
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p "out/Kajok Tauri"
+          cp target/release/kajok.exe ../core/target/release/krajok-core.exe ../THIRD_PARTY.txt "out/Kajok Tauri/"
+          (cd out && 7z a -tzip "Kajok-Tauri-$v-windows-x64.zip" "Kajok Tauri" > /dev/null && ls -l *.zip "Kajok Tauri")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-windows
+          path: desktop/out/*.zip
+          if-no-files-found: error
+      # after the zip is kept: also when this fails, there is something to try
+      - name: Start it
+        shell: bash
+        run: |
+          choco install ffmpeg -y --no-progress > /dev/null
+          (cd desktop && cargo build --release --features driver)
+          KAJOK_APP=desktop/target/release/kajok.exe node dev/smoke.js
