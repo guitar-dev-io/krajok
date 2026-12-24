@@ -190,4 +190,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.msi dist/*.apk --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes
+        # the name without a version is where the QR code in Kajok points, at the latest release
+        run: |
+          cp dist/Kajok-Companion-*.apk dist/Kajok-Companion.apk
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.msi dist/*.apk --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes

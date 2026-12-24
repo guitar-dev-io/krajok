@@ -249,7 +249,7 @@ hv('pick', async (v, title, ext) => {
 });
 const links = {
   airplay: 'x-apple.systempreferences:com.apple.AirDrop-Handoff-Settings.extension',
-  apk: 'https://github.com/guitar-dev-io/krajok/releases/latest',
+  apk: 'https://github.com/guitar-dev-io/krajok/releases/latest/download/Kajok-Companion.apk',
   itunes: 'https://apps.microsoft.com/detail/9np83lwlpz9k',
   uxplay: 'https://github.com/FDH2/UxPlay#building-uxplay-on-macos',
   camera: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',

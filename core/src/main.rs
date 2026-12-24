@@ -272,7 +272,7 @@ impl App {
                 *self.pairing.lock().unwrap() = Some(wait);
                 code
             }
-            "apkqr" => wireless::squares("https://github.com/guitar-dev-io/krajok/releases/latest")?,
+            "apkqr" => wireless::squares("https://github.com/guitar-dev-io/krajok/releases/latest/download/Kajok-Companion.apk")?,
             "forget" => {
                 let addr = q.udid.strip_prefix(android::PREFIX).unwrap_or(&q.udid);
                 if addr.parse::<std::net::SocketAddr>().is_ok() { let _ = adb::ask(&format!("host:disconnect:{addr}")).await; }

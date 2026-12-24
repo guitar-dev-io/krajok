@@ -57,6 +57,7 @@ header p { margin: 8px 0 0; color: var(--soft) }
 #help ol { margin: 8px 0 14px; padding-left: 22px }
 #help li { margin: 4px 0; max-width: 66ch }
 #help code { font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--glass); border-radius: 4px; padding: 2px 5px; user-select: all; overflow-wrap: anywhere }
+.apkqr canvas { display: block; width: 180px; height: 180px; border-radius: 8px; margin: 4px 0 14px }
 #help .acts { display: flex; gap: 8px; flex-wrap: wrap }
 
 /* always in reach: the phones scroll, and this stays at the bottom */

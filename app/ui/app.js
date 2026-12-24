@@ -222,8 +222,8 @@ const guides = {
   aoabusy: { t: 'โปรแกรมอื่นกำลังใช้มือถืออยู่', s: ['ปิดโปรแกรมที่ใช้มือถือผ่าน USB เช่นโปรแกรมโอนไฟล์', 'กดลองอีกครั้ง หรือกด “สลับเลย” ซึ่งจะตัดการทำงานของโปรแกรมนั้น'], force: true },
   noaoa: { t: 'อุปกรณ์นี้ใช้ USB Companion ไม่ได้', s: ['ตรวจว่าเป็นมือถือ Android และสายส่งข้อมูลได้', 'ปลดล็อกมือถือ แล้วถอดสายเสียบใหม่'] },
   aoagone: { t: 'ไม่พบมือถือบนสาย USB', s: ['ถอดสายแล้วเสียบใหม่', 'กดลองอีกครั้ง'] },
-  aoacompanion: { t: 'รอ Kajok Companion บนมือถือ', s: ['ติดตั้ง Kajok Companion บนมือถือ (ดาวน์โหลดได้ใน ตั้งค่า → การเชื่อมต่อ Android)', 'เปิดแอป อนุญาตอุปกรณ์เสริม USB แล้วแตะ “เริ่มแชร์หน้าจอ”', 'กดลองอีกครั้ง'] },
-  aoadriver: { t: 'USB Companion บน Windows ยังไม่รองรับ', s: ['ใช้ USB Debugging แทน Kajok ไม่เปลี่ยนไดรเวอร์ USB ของเครื่องให้เอง'] },
+  aoacompanion: { t: 'รอ Kajok Companion บนมือถือ', s: ['ติดตั้ง Kajok Companion บนมือถือ โดยสแกนรหัสด้านล่างด้วยกล้องของมือถือ', 'เปิดแอป อนุญาตอุปกรณ์เสริม USB แล้วแตะ “เริ่มแชร์หน้าจอ”', 'กดลองอีกครั้ง'], qr: true },
+  aoadriver: { t: 'USB Companion บน Windows ยังไม่รองรับ', s: ['ใช้ USB Debugging แทน ไม่ต้องติดตั้งแอปบนมือถือ', 'บนมือถือ เปิดตัวเลือกสำหรับนักพัฒนา (การตั้งค่า → เกี่ยวกับโทรศัพท์ → แตะหมายเลขบิวด์ 7 ครั้ง) แล้วเปิดการแก้ไขจุดบกพร่อง USB', 'เสียบสายใหม่ แล้วแตะอนุญาตบนมือถือ'], n: 'Kajok ไม่เปลี่ยนไดรเวอร์ USB ของเครื่องให้เอง' },
   locked: { t: 'iPhone ล็อกอยู่', s: ['ปลดล็อก iPhone แล้วเปิดจอค้างไว้', 'กดลองอีกครั้ง'] },
 };
 function guide(e) {
@@ -232,6 +232,7 @@ function guide(e) {
   if (!g.s.length) box.append(el('p', { textContent: e.message }));
   else box.append(el('ol', {}, ...g.s.map(s => el('li', { textContent: s }))));
   if (g.n) box.append(el('p', { textContent: g.n }));
+  if (g.qr) { const at = el('div', { className: 'apkqr' }); box.append(at); apkQr(at).then(() => box.scrollIntoView({ block: 'nearest' })); }
   acts.append(el('button', { className: 'main', textContent: 'ลองอีกครั้ง', onclick: () => connect(lastReq) }));
   if (g.force) acts.append(el('button', { textContent: 'สลับเลย', onclick: () => connect({ ...lastReq, force: true }) }));
   acts.append(el('button', { className: 'quiet', textContent: 'ปิด', onclick: () => { box.hidden = true; } }));
@@ -783,6 +784,10 @@ function qrCanvas(rows, label) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; // scanners want dark on light, also in a dark window
   rows.forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') g.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6); }));
   return c;
+}
+/** Puts the code in `at` that a phone's camera reads to download Kajok Companion. */
+async function apkQr(at) {
+  try { at.replaceChildren(qrCanvas((await call('apkqr')).rows, 'รหัส QR สำหรับดาวน์โหลด Kajok Companion')); } catch (e) { toast(e.message); }
 }
 async function pairQr() {
   $('qr').replaceChildren(); $('qrMsg').textContent = 'กำลังสร้างรหัส';
@@ -1453,10 +1458,10 @@ for (const x of document.querySelectorAll('[name=mode]')) x.onchange = () => {
   put('input', x.value); launch = launch.pointer ? { pointer: launch.pointer } : {}; modeNote();
   if (live && isDroid()) setInput(inputWanted());
 };
-const connSays = () => { $('aoaHelp').hidden = connMode() !== 'aoa'; };
+const connSays = () => { const aoa = connMode() === 'aoa', win = host.platform === 'win32'; $('aoaHelp').hidden = !aoa || win; $('aoaWin').hidden = !aoa || !win; };
 for (const x of document.querySelectorAll('[name=conn]')) x.onchange = () => { put('conn', x.value); connSays(); shownDevices = ''; if (!live) refresh(); };
 $('apkGet').onclick = () => host.link('apk');
-$('apkQr').onclick = async () => { try { const c = qrCanvas((await call('apkqr')).rows, 'รหัส QR สำหรับดาวน์โหลด Kajok Companion'); $('apkCode').replaceChildren(c); } catch (e) { toast(e.message); } };
+$('apkQr').onclick = () => apkQr($('apkCode'));
 for (const x of document.querySelectorAll('[name=pointer]')) x.onchange = () => { setPointer(x.value); modeNote(); };
 /** What the mouse does on the phone that is open. SDK, CoreDevice and Bluetooth go to places in either mode. */
 function pointerSays(now) {
@@ -1503,4 +1508,4 @@ glassy = await host.glassy(); $('glassRow').hidden = !glassy; $('nativeRow').hid
 $('againStop').onclick = stopAgain;
 hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
 open();
-globalThis.krajok = { moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, connect, readNotes, screen, native, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests
+globalThis.krajok = { guide, moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, connect, readNotes, screen, native, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests
