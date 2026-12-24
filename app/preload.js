@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('host', {
   copyImage: call('copy-image'), openFile: call('open-file'), trash: call('trash'), drag: (f, picture) => i.send('drag', f, picture),
   aiStatus: call('ai-status'), aiInstall: call('ai-install'), aiRemove: call('ai-remove'), about: call('about'), dirs: call('dirs'), airDir: call('air-dir'), pickDir: call('pick-dir'), lang: call('lang'), update: call('update'), getUpdate: call('get-update'), developer: call('developer'), ready: call('ready'), aiReply: call('ai-reply'),
   onAi: f => i.on('ai', (_e, ...a) => f(...a)), onOpenSettings: f => i.on('open-settings', () => f()),
-  number: call('number'), newWindow: call('new-window'), phone: call('phone'), phones: call('phones'), showPhone: call('show-phone'), openApp: call('open-app'), bluetooth: call('bluetooth'),
+  number: call('number'), newWindow: call('new-window'), openTerm: call('open-term'), phone: call('phone'), phones: call('phones'), showPhone: call('show-phone'), openApp: call('open-app'), bluetooth: call('bluetooth'),
   copy: call('copy'), mini: call('mini'), tile: call('tile'), minimize: call('minimize'), close: call('close'), bare: call('bare'), glassy: call('glassy'), inset: call('inset'),
   onPhones: f => i.on('phones', (_e, d, keys) => f(d, keys)), onSettings: f => i.on('settings', (_e, d) => f(d)), onBluetoothTaken: f => i.on('bluetooth-taken', () => f()),
   launch: call('launch'), capture: call('capture'), onCaptureLost: f => i.on('capture-lost', () => f()),

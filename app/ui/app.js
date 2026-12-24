@@ -16,6 +16,7 @@ import { appList } from './apps.js';
 import { sendFile, sentSays, draggedOut } from './drop.js';
 import { lead, relay, groupAgain } from './group.js';
 import { shellOpen } from './shell.js';
+import { paneToggle, paneSays, paneHeight } from './termpane.js';
 import { startNotes, stopNotes, notifyOn, readNotes } from './notes.js';
 import { appStart, appPicture, appAsked, appState } from './appwin.js';
 import { strip } from './launcher.js';
@@ -29,7 +30,7 @@ let openedApp = false, lastName = '', set = {}, launch = {}, ws, seq = 0, live =
 const calls = new Map();
 // what the parts in other files read and call, always as they are now
 for (const [k, get] of Object.entries({ live: () => live, name: () => lastName, lead: () => lead, set: () => set, connecting: () => connecting, call: () => call, send: () => send, put: () => put, isDroid: () => isDroid,
-  can: () => can, uhid: () => uhid, phoneKey: () => phoneKey, connect: () => connect, press: () => press, openSettings: () => openSettings, screen: () => screen, native: () => native, input: () => input, restream: () => restream, switching: () => () => !!switching, ready: () => () => ws?.readyState === 1, recording: () => () => !!rec, moveTo: () => moveTo, pairOpen: () => pairOpen, number: () => number })) Object.defineProperty(ctx, k, { get });
+  can: () => can, uhid: () => uhid, phoneKey: () => phoneKey, connect: () => connect, press: () => press, openSettings: () => openSettings, screen: () => screen, native: () => native, input: () => input, restream: () => restream, refit: () => refit, switching: () => () => !!switching, ready: () => () => ws?.readyState === 1, recording: () => () => !!rec, moveTo: () => moveTo, pairOpen: () => pairOpen, number: () => number })) Object.defineProperty(ctx, k, { get });
 
 // ---- the core ----
 
@@ -297,8 +298,8 @@ const isDroid = () => live?.os === 'android', osName = () => (isDroid() ? 'Andro
 const barSide = () => (['left', 'top', 'bottom'].includes(set.barSide) ? set.barSide : 'right');
 const sideOf = () => {
   const hidden = root.contains('nobar') || root.contains('mini');
-  if (['top', 'bottom'].includes(barSide())) return [0, hidden ? 0 : Math.max(54, $('bar').offsetHeight)]; // a narrow window: two rows
-  return [(hidden ? 0 : 54) + ($('bt').hidden ? 0 : 300), 0];
+  if (['top', 'bottom'].includes(barSide())) return [0, (hidden ? 0 : Math.max(54, $('bar').offsetHeight)) + paneHeight()]; // a narrow window: two rows
+  return [(hidden ? 0 : 54) + ($('bt').hidden ? 0 : 300), paneHeight()];
 };
 // a row that wraps in a narrow window takes more height: the window makes room for it, and what floats goes below it
 let barRows = 0;
@@ -355,7 +356,7 @@ async function handoff(was, gone) {
 let afterFirst = null;
 
 function enter() {
-  document.body.className = 'live';
+  document.body.className = 'live'; paneSays();
   $('wait').hidden = screen.first;
   input.on = true; host.live(true);
   // the first picture came before the answer, when the window was not known to be an app's: what it measures, it measures once fitted
@@ -467,7 +468,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     takeInput(l.input);
     lastReq = { ...lastReq, addr: undefined, udid: live.udid, wireless: live.way === 'wifi' };
     titled(live.udid + (live.app ? '#' + live.app : ''), lastName, windowKey()); keepDroid(lastName);
-    showCaps(); layoutView(); powerAgain(); cardGone(); works(live.way);
+    showCaps(); layoutView(); powerAgain(); cardGone(); works(live.way); paneSays();
     // the next picture is on the screen: only then it is known how long it stood still
     const n = screen.at; for (let i = 0; i < 40 && screen.at === n; i++) await new Promise(r => setTimeout(r, 25));
     me.cut = Math.round(screen.gap); lastMove = { ...me, to: live.way, rolled: l.rolled };
@@ -570,7 +571,7 @@ const viewMode = () => (root.contains('mini') ? 'fit' : set.view || (set.quality
 // the frame shows when the whole picture is in the window: not when it is zoomed, at its real size, or floating
 const framing = () => frameSet().mode !== 'none' && !!screen.w && zoom === 1 && viewMode() !== 'orig' && !root.contains('mini');
 const shownLayout = () => (live && framing() ? layoutFor(frameSet()) : null);
-const roomNow = () => roomOf(shownLayout());
+const roomNow = () => ({ ax: 0, ay: 0, m: 0, ...roomOf(shownLayout()), low: paneHeight() ? 520 : 0 }); // a terminal needs its columns
 function layoutView() {
   const c = $('screen'), box = $('stageBox'), { w, h } = screen, mode = viewMode(), L = shownLayout(), f = frameSet();
   let k = 0, r = null;
@@ -1172,7 +1173,7 @@ const I = {
   shot: '<path d="M2.5 7.500A1.5 1.5 0 0 1 4 6h2l1.5-2h5L14 6h2a1.5 1.5 0 0 1 1.5 1.500v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.500z"/><circle cx="10" cy="10.8" r="2.8"/>',
   rec: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/>', game: '<path d="M6 6h8a4.5 4.5 0 0 1 4.4 5.300l-.4 2.200a2 2 0 0 1-3.5.9L13 12.500H7l-1.5 1.900a2 2 0 0 1-3.5-.9l-.4-2.200A4.5 4.5 0 0 1 6 6zM6.5 8v3M5 9.500h3M13.5 9.500h.01"/>',
   edit: '<path d="m4 16 .8-3.500L13 4.300a1.6 1.6 0 0 1 2.3 0l.4.4a1.6 1.6 0 0 1 0 2.300L7.5 15.200z"/>', air: '<path d="M5 14.500H4A1.5 1.5 0 0 1 2.5 13V5.500A1.5 1.5 0 0 1 4 4h12a1.5 1.5 0 0 1 1.5 1.500V13a1.5 1.5 0 0 1-1.5 1.500h-1M10 11.500l4 5H6z"/>',
-  group: '<rect x="2.500" y="5" width="6" height="10" rx="1.300"/><rect x="11.500" y="5" width="6" height="10" rx="1.300"/><path d="M8.500 10h3"/>', cmd: '<rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="m5.500 8 2.500 2-2.500 2M10 12.500h4"/>',
+  group: '<rect x="2.500" y="5" width="6" height="10" rx="1.300"/><rect x="11.500" y="5" width="6" height="10" rx="1.300"/><path d="M8.500 10h3"/>', term: '<path d="m4 5 5 5-5 5M10.500 15.500H16"/>', cmd: '<rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="m5.500 8 2.500 2-2.500 2M10 12.500h4"/>',
   gear: '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.500v2.200M10 15.300v2.200M2.500 10h2.200M15.300 10h2.200M4.700 4.700l1.550 1.550M13.750 13.750l1.550 1.550M15.300 4.700l-1.550 1.550M6.250 13.750 4.700 15.300"/><circle cx="10" cy="10" r="5.2"/>',
   swap: '<path d="M3 7h12M12 4l3 3-3 3M17 13H5M8 10l-3 3 3 3"/>',
   menu: '<circle cx="4.500" cy="10" r="1.300" fill="currentColor"/><circle cx="10" cy="10" r="1.300" fill="currentColor"/><circle cx="15.500" cy="10" r="1.300" fill="currentColor"/>',
@@ -1186,7 +1187,7 @@ const bar = [
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec().then(() => { if (set.muted && live?.stream?.audio && !rec) soundBack(); }) : startRec()), 'KeyR'], 0,
   ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
-  ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'],
+  ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'], ['term', 'เทอร์มินัล', () => paneToggle()],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], ['swap', 'สลับการเชื่อมต่อ', () => moveTo(otherWay(live.way)), null, 'swap'], 0,
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
 ].map(b => b && ({ id: b[0], label: b[1], run: b[2], code: b[3], need: b[4] }));
@@ -1195,8 +1196,8 @@ function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run()
 // those of ROOM, the first ones first: in the bar while the window has the room, and at the top of the menu when it has not.
 const MAIN = ['back', 'home', 'apps', 'lock', 0, 'room', 'list', 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
 const ROOM = [['up', 'down'], ['turn'], ['full']];
-const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air', 'swap', 'cmd'], ['more', 'gear']];
-const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air', 'group'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
+const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air', 'swap', 'cmd', 'term'], ['more', 'gear']];
+const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air', 'group', 'term'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
 const after = () => { if (!document.querySelector('dialog[open]')) $('screen').focus(); };
@@ -1492,7 +1493,7 @@ host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (
 const number = await host.number();
 if (number === 1) setTimeout(() => aiLost().catch(() => {}), 1500);
 elsewhere = await host.phones();
-$('newWindow').onclick = () => host.newWindow();
+$('newWindow').onclick = () => host.newWindow(); $('openTerm').onclick = () => host.openTerm('', '');
 set = { ...await host.settings() }; launch = await host.launch() || {};
 layout = set.layout || [];
 if (launch.bad?.some(b => b.startsWith('--start-app'))) toast('--start-app ต้องเป็นชื่อแพ็กเกจ เช่น --start-app=com.android.settings', null, 9000);

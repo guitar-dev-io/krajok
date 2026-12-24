@@ -37,6 +37,9 @@ export const langOf = () => now;
 /** Text for code that does not go through the page, such as a system notification. */
 export const tr = t => (now === 'en' ? english(t) : t);
 
+/** What programs print in a terminal is theirs. */
+const raw = n => !!(n.nodeType === 1 ? n : n.parentElement)?.closest('.xterm');
+
 function text(n) {
   if (!THAI.test(n.data)) return;
   const e = english(n.data);
@@ -79,6 +82,7 @@ export function setLang(lang) {
   if (THAI.test(document.title)) { title = document.title; document.title = english(title); }
   watch = new MutationObserver(list => {
     for (const m of list) {
+      if (raw(m.target)) continue;
       if (m.type === 'characterData') text(m.target);
       else if (m.type === 'attributes') attrs(m.target);
       else for (const n of m.addedNodes) walk(n);

@@ -10,7 +10,7 @@ fn port() -> u16 {
 }
 
 /// The user's own adb goes first: two versions would keep ending each other's server.
-fn find() -> Option<PathBuf> {
+pub fn find() -> Option<PathBuf> {
     let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
     let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
     if let Some(p) = var("KRAJOK_ADB").filter(|p| p.is_file()) { return Some(p) } // chosen in the settings

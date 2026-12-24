@@ -60,10 +60,10 @@ function startCore(v) {
 }
 
 function createWindow(given = launch) {
-  let n = 1;
+  let n = given.term ? 1000 : 1; // the low numbers are for windows of phones
   while ([...views].some(v => v.n === n)) n++;
   const last = BrowserWindow.getFocusedWindow()?.getBounds();
-  const bare = !!settings.borderless, inset = mac && !bare && glassOn(); // glass reaches the top of the window, under the window's buttons
+  const bare = !!settings.borderless && !given.term, inset = mac && !bare && glassOn(); // glass reaches the top of the window, under the window's buttons
   const win = new BrowserWindow({
     width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Kajok',
     ...(last ? { x: last.x + 40, y: last.y + 40 } : {}),
@@ -75,7 +75,7 @@ function createWindow(given = launch) {
   views.add(v);
   startCore(v);
   win.setAlwaysOnTop(!!settings.pinned);
-  win.loadFile(path.join(__dirname, 'ui', 'index.html'));
+  win.loadFile(path.join(__dirname, 'ui', given.term ? 'term.html' : 'index.html'));
   win.once('ready-to-show', () => win.show());
   // out of sight or not: the page is not told itself, as it is not throttled in the background (backgroundThrottling)
   // what it is, not what the event says: macOS tells of a hide also when a window only changes its level (the floating window)
@@ -108,7 +108,8 @@ function remember(v) {
   v.t = setTimeout(() => {
     const { win } = v;
     if (win.isDestroyed() || !v.live || v.mini || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return;
-    const b = win.getBounds();
+    const b = win.getBounds(), was = settings.places?.[place(v)];
+    if (v.low) { if (!was) return; b.width = was.width + v.side[0]; b.height = was.height + v.side[1]; } // the terminal's room is not the phone's
     settings.places = { ...settings.places, [place(v)]: { ...b, width: b.width - v.side[0], height: b.height - v.side[1] } }; // the toolbar's size and side can change
     save();
   }, 400);
@@ -119,7 +120,11 @@ function placed(v) {
   if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
   const a = screen.getDisplayMatching(b).workArea;
   const seen = Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) > 80 && b.y >= a.y - 20 && b.y < a.y + a.height - 60;
-  return seen ? { ...b, width: b.width + v.side[0], height: b.height + v.side[1] } : null;
+  if (!seen) return null;
+  const n = { ...b, width: Math.max(v.low || 0, b.width + v.side[0]), height: b.height + v.side[1] }, low = a.y + a.height;
+  // a terminal under the phone: what was in sight stays in sight
+  if (v.side[1] && b.y + b.height <= low && n.y + n.height > low) { n.height = Math.min(n.height, a.height); n.y = low - n.height; }
+  return n;
 }
 const tell = (name, data, but) => { for (const v of views) if (v !== but) v.win.webContents.send(name, data); };
 // A window that lent the computer's mouse to its phone takes it back.
@@ -133,7 +138,7 @@ const T = (th, en) => (langNow() === 'en' ? en : th);
 function menu() {
   if (!mac) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Kajok', submenu: [{ role: 'about', label: T('เกี่ยวกับ Kajok', 'About Kajok') }, { type: 'separator' }, { label: T('ตั้งค่า…', 'Settings…'), accelerator: 'Cmd+,', click: () => { const v = [...views].find(o => o.win.isFocused()) || [...views][0]; v?.win.webContents.send('open-settings'); } }, { type: 'separator' }, { role: 'hide', label: T('ซ่อน Kajok', 'Hide Kajok') }, { role: 'quit', label: T('ออกจาก Kajok', 'Quit Kajok') }] },
+    { label: 'Kajok', submenu: [{ role: 'about', label: T('เกี่ยวกับ Kajok', 'About Kajok') }, { type: 'separator' }, { label: T('ตั้งค่า…', 'Settings…'), accelerator: 'Cmd+,', click: () => { const l = [...views].filter(o => !o.launch.term), v = l.find(o => o.win.isFocused()) || l[0] || createWindow(); v.ready.then(() => v.win.webContents.send('open-settings')); } }, { type: 'separator' }, { role: 'hide', label: T('ซ่อน Kajok', 'Hide Kajok') }, { role: 'quit', label: T('ออกจาก Kajok', 'Quit Kajok') }] },
     { label: T('หน้าต่าง', 'Window'), submenu: [{ label: T('เปิดอีกเครื่อง', 'Open another phone'), accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() }, { label: T('จัดเรียงทุกเครื่อง', 'Arrange all phones'), click: () => tile() }, { type: 'separator' }, { role: 'minimize', label: T('ย่อ', 'Minimize') }, { role: 'togglefullscreen', label: T('เต็มจอ', 'Full screen') }] },
   ]));
 }
@@ -167,6 +172,8 @@ const hv = (name, f) => ipcMain.handle(name, (e, ...a) => { const v = [...views]
 hv('endpoint', v => v.endpoint);
 hv('number', v => v.n);
 h('new-window', () => { createWindow(); });
+// a terminal of the computer, whose adb goes to this phone
+h('open-term', (serial, name) => { createWindow({ term: { serial: String(serial || ''), name: String(name || '') } }); });
 hv('phone', (v, id, name, key) => { clearTimeout(v.t); if (!(v.live && id && v.place === (key || id))) v.shape = ''; v.phone = id || null; v.place = key || id || null; v.name = name; v.win.setTitle(name ? name + ' · Kajok' : 'Kajok'); phones(); });
 const showPhone = id => { const v = [...views].find(o => o.phone === id); if (!v) return false; if (v.win.isMinimized()) v.win.restore(); v.win.focus(); return true; };
 h('show-phone', showPhone);
@@ -255,6 +262,7 @@ hv('live', (v, on) => { v.live = !!on; awake(); });
 // The place that this phone's window had before goes first, unless `anew` asks for the picture's own size.
 hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the picture takes, see frame.js
   const { win } = v;
+  v.low = room?.low || 0; // a terminal under the phone: the window is not narrower than this
   v.side = Array.isArray(side) ? side : [side || 0, 0]; const [sw, sh] = v.side; v.shape = w && h ? (w > h ? 'wide' : 'tall') : '';
   if (v.mini) return w && h && small(v, w, h);
   if (win.isFullScreen() || win.isMaximized()) return;
@@ -267,9 +275,9 @@ hv('fit', (v, w, h, side, anew, room) => { // room: what a frame around the pict
   let cw = 820, ch = 640;
   if (w && h) {
     const f = win.getContentBounds(), dw = b.width - f.width, dh = b.height - f.height + (v.inset ? TOP : 0);
-    const maxW = area.width * .92 - dw - sw, maxH = area.height * .9 - dh - sh;
+    const maxW = area.width * .92 - dw - sw, maxH = area.height * (v.low ? .98 : .9) - dh - sh;
     const r = room || { ax: 0, ay: 0, m: 0 }, k = Math.min((maxW - 2 * r.m) / (w * (1 + r.ax)), (maxH - 2 * r.m) / (h + r.ay * w), 1);
-    cw = Math.round(w * k * (1 + r.ax) + 2 * r.m) + sw + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + sh + dh;
+    cw = Math.max(v.low, Math.round(w * k * (1 + r.ax) + 2 * r.m) + sw) + dw; ch = Math.round((h + r.ay * w) * k + 2 * r.m) + sh + dh;
   }
   const x = Math.round(b.x + (b.width - cw) / 2), y = Math.round(b.y + (b.height - ch) / 2);
   put(v, {
@@ -295,7 +303,7 @@ const inWindow = async (v, tool, args) => {
 hv('ai-reply', (_v, id, r) => waiting.get(id)?.(r));
 hv('ready', v => v.isReady());
 async function aiRun(tool, a) {
-  const all = [...views], id = typeof a.phone === 'string' ? a.phone : '';
+  const all = [...views].filter(v => !v.launch.term), id = typeof a.phone === 'string' ? a.phone : '';
   if (!all.length) return { error: 'Kajok has no open window' };
   if (tool === 'list_phones') return inWindow(all[0], tool, { open: all.filter(v => v.phone).map(v => v.phone) });
   let v = id && all.find(o => o.phone === id);

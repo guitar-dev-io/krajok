@@ -27,7 +27,7 @@ pub struct Mini { back: Rect, set: bool }
 #[derive(Default)]
 pub struct Now {
     pub phone: Option<String>, pub place: Option<String>, pub name: String, pub live: bool, pub launch: Value, pub bt: bool, pub mouse: bool,
-    shape: &'static str, side: (f64, f64), ours: Option<(Instant, Rect)>, moved: Option<Instant>, mini: Option<Mini>, pub seen: bool,
+    shape: &'static str, side: (f64, f64), low: f64, ours: Option<(Instant, Rect)>, moved: Option<Instant>, mini: Option<Mini>, pub seen: bool,
     pub ready: bool, endpoint: Option<Result<Value, String>>, core: Option<Child>,
 }
 pub struct View { pub n: usize, pub bare: bool, pub inset: bool, win: OnceLock<WebviewWindow>, pub s: Mutex<Now>, #[cfg(target_os = "macos")] pub picture: crate::picture::Slot }
@@ -69,6 +69,8 @@ impl View {
 }
 
 pub fn all() -> Vec<Arc<View>> { k().views.lock().unwrap().clone() }
+/// Without the terminals.
+pub fn mirrors() -> Vec<Arc<View>> { let mut l = all(); l.retain(|v| v.now().launch["term"].is_null()); l }
 pub fn by_label(l: &str) -> Option<Arc<View>> { all().into_iter().find(|v| v.win.get().is_some_and(|w| w.label() == l)) }
 pub fn tell(name: &str, args: &[Value], but: Option<&View>) { for v in all() { if !but.is_some_and(|b| std::ptr::eq(b, &*v)) { v.send(name, args) } } }
 
@@ -125,13 +127,14 @@ pub fn create(launch: Value) -> Result<Arc<View>, String> {
     let mut id = LAST.lock().unwrap();
     *id += 1;
     let (kk, others) = (k(), all());
-    let n = (1..).find(|n| !others.iter().any(|v| v.n == *n)).unwrap();
+    let term = !launch["term"].is_null();
+    let n = (if term { 1000 } else { 1 }..).find(|n| !others.iter().any(|v| v.n == *n)).unwrap();
     let beside = others.iter().find(|v| v.win().is_focused().unwrap_or(false)).map(|v| v.bounds());
-    let (bare, glassy) = (kk.is("borderless"), glass_on(kk));
+    let (bare, glassy) = (kk.is("borderless") && !term, glass_on(kk));
     let inset = cfg!(target_os = "macos") && !bare && glassy; // glass reaches the top of the window, under the window's buttons
     let v = Arc::new(View { n, bare, inset, win: OnceLock::new(), s: Mutex::new(Now { launch, seen: true, ..Default::default() }), #[cfg(target_os = "macos")] picture: Default::default() });
     start_core(&v);
-    let mut b = WebviewWindowBuilder::new(&kk.app, format!("w{id}"), WebviewUrl::App("index.html".into()))
+    let mut b = WebviewWindowBuilder::new(&kk.app, format!("w{id}"), WebviewUrl::App(if term { "term.html" } else { "index.html" }.into()))
         .title("Kajok").inner_size(820., 640.).min_inner_size(300., 320.).decorations(!bare).always_on_top(kk.is("pinned"))
         .transparent(cfg!(target_os = "macos")).background_color(if glassy { Color(0, 0, 0, 0) } else { SOLID })
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
@@ -229,8 +232,13 @@ fn remember(v: &View) {
     let s = v.now();
     if s.ours.is_some_and(|(_, o)| b.near(o)) { return }
     let Some(key) = s.place.as_ref().map(|p| format!("{p}|{}", s.shape)) else { return };
-    let kept = Rect { w: b.w - s.side.0, h: b.h - s.side.1, ..b }.json(); // the toolbar's size and side can change
+    let (mut kept, low) = (Rect { w: b.w - s.side.0, h: b.h - s.side.1, ..b }, s.low); // the toolbar's size and side can change
     drop(s);
+    if low > 0. { // the terminal's room is not the phone's
+        let Some(was) = k().settings.lock().unwrap().get("places").and_then(|p| Rect::of(p.get(&key)?)) else { return };
+        (kept.w, kept.h) = (was.w, was.h);
+    }
+    let kept = kept.json();
     k().change(|m| { let p = m.entry("places").or_insert_with(|| json!({})); if !p.is_object() { *p = json!({}) } p[key] = kept; });
 }
 /// The remembered place, unless its display is gone.
@@ -238,14 +246,18 @@ fn placed(v: &View) -> Option<Rect> {
     let (keys, side) = { let s = v.now(); ([s.place.clone(), s.phone.clone()].map(|p| p.map(|p| format!("{p}|{}", s.shape))), s.side) };
     let b = { let s = k().settings.lock().unwrap(); keys.iter().flatten().find_map(|key| Rect::of(s.get("places")?.get(key)?)) }?; // the second: as it was kept before
     let a = v.area(b);
-    ((b.x + b.w).min(a.x + a.w) - b.x.max(a.x) > 80. && b.y >= a.y - 20. && b.y < a.y + a.h - 60.).then_some(Rect { w: b.w + side.0, h: b.h + side.1, ..b })
+    if !((b.x + b.w).min(a.x + a.w) - b.x.max(a.x) > 80. && b.y >= a.y - 20. && b.y < a.y + a.h - 60.) { return None }
+    let (mut n, low) = (Rect { w: (b.w + side.0).max(v.now().low), h: b.h + side.1, ..b }, a.y + a.h);
+    // a terminal under the phone: what was in sight stays in sight
+    if side.1 > 0. && b.y + b.h <= low && n.y + n.h > low { n.h = n.h.min(a.h); n.y = low - n.h }
+    Some(n)
 }
 
 /// Fits the window around a w×h picture plus the toolbar; without a picture, the home size.
 /// The place that this phone's window had before goes first, unless `anew` asks for the picture's own size.
 pub fn fit(v: &View, w: f64, h: f64, side: (f64, f64), anew: bool, room: &Value) {
     let shape = if w > 0. && h > 0. { if w > h { "wide" } else { "tall" } } else { "" };
-    let mini = { let mut s = v.now(); s.side = side; s.shape = shape; s.mini.is_some() };
+    let mini = { let mut s = v.now(); s.side = side; s.shape = shape; s.low = room["low"].as_f64().unwrap_or(0.); /* a terminal under the phone: not narrower than this */ s.mini.is_some() };
     if mini { if !shape.is_empty() { small(v, w, h) } return }
     if v.whole() { return }
     if !shape.is_empty() {
@@ -255,6 +267,7 @@ pub fn fit(v: &View, w: f64, h: f64, side: (f64, f64), anew: bool, room: &Value)
         }
         if let Some(b) = placed(v) { return v.place(b) }
     }
+    let low = v.now().low;
     let b = v.bounds();
     let a = v.area(b);
     let (mut cw, mut ch) = (820., 640.);
@@ -262,9 +275,9 @@ pub fn fit(v: &View, w: f64, h: f64, side: (f64, f64), anew: bool, room: &Value)
         let (dw, dh) = v.chrome();
         let dh = dh + if v.inset { TOP } else { 0. };
         let r = |n: &str| room[n].as_f64().unwrap_or(0.); // what a frame around the picture takes, see frame.js
-        let (max_w, max_h) = (a.w * 0.92 - dw - side.0, a.h * 0.9 - dh - side.1);
+        let (max_w, max_h) = (a.w * 0.92 - dw - side.0, a.h * if low > 0. { 0.98 } else { 0.9 } - dh - side.1);
         let f = ((max_w - 2. * r("m")) / (w * (1. + r("ax")))).min((max_h - 2. * r("m")) / (h + r("ay") * w)).min(1.);
-        cw = (w * f * (1. + r("ax")) + 2. * r("m")).round() + side.0 + dw;
+        cw = ((w * f * (1. + r("ax")) + 2. * r("m")).round() + side.0).max(low) + dw;
         ch = ((h + r("ay") * w) * f + 2. * r("m")).round() + side.1 + dh;
     }
     let (x, y) = ((b.x + (b.w - cw) / 2.).round(), (b.y + (b.h - ch) / 2.).round());

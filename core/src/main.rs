@@ -17,6 +17,7 @@ mod receiver;
 mod record;
 mod rtp;
 mod session;
+mod term;
 mod uhid;
 mod usb;
 mod wireless;
@@ -349,16 +350,18 @@ impl App {
 
 async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
     let _ = sock.set_nodelay(true);
-    let mut viewer = false;
+    let (mut viewer, mut terminal) = (false, false);
     #[allow(clippy::result_large_err)]
     let check = |r: &Request, ok: Response| {
         viewer = r.uri().query() == Some(&format!("token={token}&view=1"));
-        if viewer || r.uri().query() == Some(&format!("token={token}")) { return Ok(ok) }
+        terminal = r.uri().query() == Some(&format!("token={token}&term=1"));
+        if viewer || terminal || r.uri().query() == Some(&format!("token={token}")) { return Ok(ok) }
         let mut e = ErrorResponse::new(None);
         *e.status_mut() = StatusCode::FORBIDDEN;
         Err(e)
     };
     let Ok(ws) = tokio_tungstenite::accept_hdr_async(sock, check).await else { return };
+    if terminal { return term::serve(ws).await }
     let (mut out, mut inp) = ws.split();
     if viewer {
         let (to, mut frames) = mpsc::channel::<Vec<u8>>(12);

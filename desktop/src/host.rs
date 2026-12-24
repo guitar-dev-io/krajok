@@ -103,6 +103,8 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
 
         // ---- windows and phones ----
         "newWindow" => { windows::create(k.launch.lock().unwrap().clone())?; Ok(NONE) }
+        // a terminal of the computer, whose adb goes to this phone
+        "openTerm" => { windows::create(json!({ "term": { "serial": maybe(0).unwrap_or_default(), "name": maybe(1).unwrap_or_default() } }))?; Ok(NONE) }
         "phone" => {
             let (id, called, key) = (maybe(0), maybe(1), maybe(2));
             let title = called.as_ref().map_or("Kajok".to_string(), |n| format!("{n} · Kajok"));
@@ -286,7 +288,7 @@ fn in_window(v: &View, tool: &str, args: Value) -> Res {
     rx.recv_timeout(Duration::from_secs(140)).map_err(|_| { if let Some(w) = WAITING.lock().unwrap().as_mut() { w.remove(&id); } "The phone did not answer in time".into() })
 }
 fn ai_run(tool: &str, a: Value) -> Res {
-    let (all, id) = (windows::all(), a["phone"].as_str().unwrap_or("").to_string());
+    let (all, id) = (windows::mirrors(), a["phone"].as_str().unwrap_or("").to_string());
     let Some(first) = all.first() else { return Err("Kajok has no open window".into()) };
     if tool == "list_phones" { return in_window(first, tool, json!({ "open": all.iter().filter_map(|v| v.now().phone.clone()).collect::<Vec<_>>() })) }
     let v = all.iter().find(|v| !id.is_empty() && v.now().phone.as_deref() == Some(&id)).cloned();
