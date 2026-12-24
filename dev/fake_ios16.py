@@ -1,6 +1,6 @@
 """An iOS 16 phone as usbmuxd shows it, for tests only: usbmux, lockdown with TLS, image mounter,
 screenshotr, installation_proxy. usage: fake_ios16.py <log> ; prints the port."""
-import json, plistlib, socket, ssl, struct, subprocess, sys, tempfile, threading, time
+import json, os, plistlib, socket, ssl, struct, subprocess, sys, tempfile, threading, time
 log = open(sys.argv[1], 'w', buffering=1); D = tempfile.mkdtemp(); U = '0123456789abcdef0123456789abcdef01234567'
 subprocess.run(f'openssl req -x509 -newkey rsa:2048 -nodes -keyout {D}/k -out {D}/c -days 9 -subj /CN=x -addext basicConstraints=CA:FALSE', shell=True, check=True, capture_output=True)
 C, K = open(D + '/c', 'rb').read(), open(D + '/k', 'rb').read()
@@ -58,5 +58,9 @@ def mux(s):
                 if port == 62078: return lockdown(s)
                 return {1001: mounter, 1002: shots, 1003: inst}[port](ctx.wrap_socket(s, server_side=True))
     except (EOFError, OSError): pass
+def alone(test=os.getppid()):  # a test that was stopped cannot end this: it ends itself
+    while os.getppid() == test: time.sleep(1)
+    os._exit(0)
+threading.Thread(target=alone, daemon=True).start()
 l = socket.create_server(('127.0.0.1', 0)); print(l.getsockname()[1], flush=True)
 while True: threading.Thread(target=mux, args=(l.accept()[0],), daemon=True).start()

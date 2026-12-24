@@ -9,7 +9,7 @@ const CORE = process.env.KRAJOK_CORE || path.join(__dirname, '../core/target/rel
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
   await tell('test:authorize');
-  const rec = (...a) => { const p = spawn(CORE, ['record', ...a], { env: { ...process.env, ANDROID_ADB_SERVER_PORT: port }, stdio: ['ignore', 'pipe', 'pipe'] }); p.said = ''; p.stderr.on('data', d => { p.said += d; }); p.end = new Promise(r => p.on('exit', (c, s) => r(c ?? s))); return p; };
+  const rec = (...a) => { const p = spawn(CORE, ['record', ...a], { env: { ...process.env, ANDROID_ADB_SERVER_PORT: port, KRAJOK_ADB_START: 'no' }, stdio: ['ignore', 'pipe', 'pipe'] }); p.said = ''; p.stderr.on('data', d => { p.said += d; }); p.end = new Promise(r => p.on('exit', (c, s) => r(c ?? s))); return p; };
   const probe = f => { const j = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', f], { encoding: 'utf8' })), v = j.streams.find(s => s.codec_type === 'video'), a = j.streams.find(s => s.codec_type === 'audio'); return { v, a, frames: +v.nb_read_frames, secs: +j.format.duration }; };
   const errors = f => execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 

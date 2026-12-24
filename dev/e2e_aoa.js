@@ -13,7 +13,7 @@ async function run(flags, test) {
   kids.push(phone);
   await new Promise(r => phone.stdout.once('data', r));
   // adb is left out: nothing of this way may need it
-  const core = spawn(CORE, [], { env: { ...process.env, KRAJOK_AOA_FAKE: `127.0.0.1:${port}`, ANDROID_ADB_SERVER_PORT: '1', KRAJOK_ADB: '/nonexistent' } });
+  const core = spawn(CORE, [], { env: { ...process.env, KRAJOK_AOA_FAKE: `127.0.0.1:${port}`, ANDROID_ADB_SERVER_PORT: '1', KRAJOK_ADB_START: 'no' } });
   kids.push(core);
   const at = JSON.parse(await new Promise(r => core.stdout.once('data', r)));
   const ws = new WebSocket(`ws://127.0.0.1:${at.port}/ws?token=${at.token}`);
