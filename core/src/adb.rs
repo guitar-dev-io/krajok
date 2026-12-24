@@ -19,8 +19,25 @@ pub fn find() -> Option<PathBuf> {
     dirs.extend(var("LOCALAPPDATA").map(|d| d.join(r"Android\Sdk\platform-tools")));
     dirs.extend(std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default());
     dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-    dirs.extend(std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_path_buf())));
-    dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
+    if let Some(p) = dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file()) { return Some(p) }
+    let own = std::env::current_exe().ok()?.with_file_name(exe);
+    if !own.is_file() { return None }
+    #[cfg(windows)]
+    if let Some(p) = var("LOCALAPPDATA").and_then(|d| kept(own.parent()?, &d.join(r"Kajok\adb"))) { return Some(p) }
+    Some(own)
+}
+
+/// Windows lets nobody replace or remove a program that runs, and the server runs on after Kajok: Kajok's own adb runs from a
+/// copy in `to`, so that Kajok can be updated and removed. A copy in use stays as it is.
+#[cfg(any(windows, test))]
+fn kept(from: &std::path::Path, to: &std::path::Path) -> Option<PathBuf> {
+    std::fs::create_dir_all(to).ok()?;
+    for f in ["AdbWinApi.dll", "AdbWinUsbApi.dll", "adb.exe"] {
+        let (a, b) = (from.join(f), to.join(f));
+        let size = |p: &std::path::Path| std::fs::metadata(p).ok().map(|m| m.len());
+        if (!b.is_file() || size(&a) != size(&b)) && std::fs::copy(&a, &b).is_err() && !b.is_file() { return None }
+    }
+    Some(to.join("adb.exe"))
 }
 
 /// Where adb is, and whether its server answers. The server may be another program's.
@@ -194,6 +211,20 @@ fn parse_services(l: &str) -> Vec<(String, String, String)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_adb_runs_from_a_copy() {
+        let d = std::env::temp_dir().join(format!("kajok-adb-{}", std::process::id()));
+        let (from, to) = (d.join("app"), d.join("kept"));
+        std::fs::create_dir_all(&from).unwrap();
+        assert!(super::kept(&from, &to).is_none(), "nothing to copy");
+        for f in ["AdbWinApi.dll", "AdbWinUsbApi.dll", "adb.exe"] { std::fs::write(from.join(f), "one").unwrap() }
+        assert_eq!(super::kept(&from, &to), Some(to.join("adb.exe")));
+        std::fs::write(from.join("adb.exe"), "newer").unwrap();
+        super::kept(&from, &to).unwrap();
+        assert_eq!(std::fs::read(to.join("adb.exe")).unwrap(), b"newer");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
     #[test]
     fn mdns_list() {
         let v = super::parse_services("adb-R5-x1\t_adb-tls-connect._tcp.\t192.168.1.9:37001\nstudio-a\t_adb-tls-pairing._tcp\t192.168.1.9:40001\nbroken\t_adb._tcp\t\n\n");

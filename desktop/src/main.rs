@@ -66,7 +66,7 @@ pub fn menu() {
         use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, PredefinedMenuItem as P, SubmenuBuilder};
         let (a, [about, settings, hide, quit, window, another, arrange, minimize]) = (&k().app, host::menu_words());
         let one = SubmenuBuilder::new(a, "Kajok")
-            .item(&P::about(a, Some(about), Some(AboutMetadata { name: Some("Kajok".into()), version: Some(env!("CARGO_PKG_VERSION").into()), credits: Some("Mirror. Control. Connect.".into()), ..Default::default() }))?).separator()
+            .item(&P::about(a, Some(about), Some(AboutMetadata { name: Some("Kajok - Mirror".into()), version: Some(env!("CARGO_PKG_VERSION").into()), credits: Some("Mirror. Control. Connect.".into()), ..Default::default() }))?).separator()
             .item(&MenuItemBuilder::with_id("settings", settings).accelerator("Cmd+,").build(a)?).separator()
             .item(&P::hide(a, Some(hide))?).item(&P::quit(a, Some(quit))?).build()?;
         let two = SubmenuBuilder::new(a, window)

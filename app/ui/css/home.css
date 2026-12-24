@@ -8,8 +8,11 @@
 #home > * { flex: none }
 #home > #shelf { overflow-anchor: none; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 22px; padding: 6px 4px 20px; margin: 0 -4px }
 #shelf > * { flex: none }
-h1 { margin: 0; width: max-content; line-height: 0 }
+h1 { margin: 0; width: max-content; line-height: 0; display: flex; align-items: center }
 h1 img { width: 126px; height: 36px; margin-left: -8px }
+/* the name of this part of Kajok, on the line of the wordmark's letters */
+h1 span { font-size: 27px; font-weight: 300; letter-spacing: -.01em; color: var(--soft) }
+h1 span::before { content: '-'; margin: 0 9px 0 1px; opacity: .55 }
 header p { margin: 8px 0 0; color: var(--soft) }
 #home:has(.dev) header p { display: none } /* the phones say it themselves */
 
@@ -57,6 +60,7 @@ header p { margin: 8px 0 0; color: var(--soft) }
 #help ol { margin: 8px 0 14px; padding-left: 22px }
 #help li { margin: 4px 0; max-width: 66ch }
 #help code { font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--glass); border-radius: 4px; padding: 2px 5px; user-select: all; overflow-wrap: anywhere }
+.apkqr canvas { display: block; width: 180px; height: 180px; border-radius: 8px; margin: 4px 0 14px }
 #help .acts { display: flex; gap: 8px; flex-wrap: wrap }
 
 /* always in reach: the phones scroll, and this stays at the bottom */

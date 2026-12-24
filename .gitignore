@@ -2,5 +2,6 @@ target/
 node_modules
 __pycache__/
 dev/mac-*/
+dev/win-*/
 .DS_Store
 out/

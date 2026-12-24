@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The installer for Windows (WiX 3; made in .github/workflows/tauri.yml). For the one user, so it asks for no administrator:
-     %LOCALAPPDATA%\Programs\Kajok, and Kajok in the Start menu. A newer one takes the place of the older. Settings are not touched. -->
+     %LOCALAPPDATA%\Programs\Kajok, and "Kajok - Mirror" in the Start menu. A newer one takes the place of the older. Settings are not touched. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <!-- UpgradeCode stays the same for ever: by it a newer one finds the older -->
-  <Product Id="*" Name="Kajok" Language="1033" Version="$(var.Version)" Manufacturer="Kajok" UpgradeCode="5C0E6B0B-0D0A-4B61-9C39-6B1E0F2D7A54">
+  <Product Id="*" Name="Kajok - Mirror" Language="1033" Version="$(var.Version)" Manufacturer="Kajok" UpgradeCode="5C0E6B0B-0D0A-4B61-9C39-6B1E0F2D7A54">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Description="Kajok $(var.Version)" />
     <MajorUpgrade DowngradeErrorMessage="A newer Kajok is already installed." />
     <MediaTemplate EmbedCab="yes" />
@@ -24,13 +24,16 @@
         <RegistryValue Root="HKCU" Key="Software\Kajok" Name="Files" Type="integer" Value="1" KeyPath="yes" />
         <File Id="kajok.exe" Source="$(var.Dir)\kajok.exe" />
         <File Id="core.exe" Source="$(var.Dir)\krajok-core.exe" />
+        <File Id="adb.exe" Source="$(var.Dir)\adb.exe" />
+        <File Id="AdbWinApi.dll" Source="$(var.Dir)\AdbWinApi.dll" />
+        <File Id="AdbWinUsbApi.dll" Source="$(var.Dir)\AdbWinUsbApi.dll" />
         <File Id="THIRD_PARTY.txt" Source="$(var.Dir)\THIRD_PARTY.txt" />
         <RemoveFolder Id="NoInstallDir" On="uninstall" />
         <RemoveFolder Id="NoPrograms" Directory="Programs" On="uninstall" />
       </Component>
       <Component Id="StartMenu" Guid="E7D0D2C4-7F0B-4C07-9C0F-5B7C6F0A3E18">
         <RegistryValue Root="HKCU" Key="Software\Kajok" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
-        <Shortcut Id="Start" Directory="ProgramMenuFolder" Name="Kajok" Target="[INSTALLDIR]kajok.exe" WorkingDirectory="INSTALLDIR" Icon="kajok.ico" />
+        <Shortcut Id="Start" Directory="ProgramMenuFolder" Name="Kajok - Mirror" Target="[INSTALLDIR]kajok.exe" WorkingDirectory="INSTALLDIR" Icon="kajok.ico" />
       </Component>
     </DirectoryRef>
     <Feature Id="Kajok" Level="1">

@@ -33,6 +33,62 @@ export function codecString(codec, data) {
   return null;
 }
 
+/** [width, height] of the pictures, from the stream's own parameter set; null when it cannot be read. */
+export function pictureSize(codec, data) {
+  for (const n of nals(data)) {
+    const h264 = codec === H264;
+    if (h264 ? (n[0] & 0x1f) !== 7 : ((n[0] >> 1) & 0x3f) !== 33) continue;
+    const r = []; // without emulation prevention bytes
+    for (let i = h264 ? 1 : 2; i < n.length; i++) { if (i > 3 && n[i] === 3 && !n[i - 1] && !n[i - 2]) continue; r.push(n[i]); }
+    let at = 0;
+    const bit = () => { if (at >= r.length * 8) throw new Error('short'); const b = r[at >> 3] >> (7 - (at & 7)) & 1; at++; return b; };
+    const bits = c => { let v = 0; while (c--) v = v * 2 + bit(); return v; };
+    const ue = () => { let z = 0; while (!bit()) if (++z > 31) throw new Error('bad'); return 2 ** z - 1 + bits(z); };
+    const se = () => { const v = ue(); return v & 1 ? (v + 1) / 2 : -v / 2; };
+    try {
+      let w, h, chroma = 1, flat = false, unitY = 1, crop = [0, 0, 0, 0];
+      if (h264) {
+        const profile = bits(8); bits(16); ue();
+        if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].includes(profile)) {
+          chroma = ue(); if (chroma === 3) flat = !!bit();
+          ue(); ue(); bit();
+          if (bit()) for (let i = 0; i < (chroma === 3 ? 12 : 8); i++) if (bit()) for (let j = 0, last = 8, next = 8; j < (i < 6 ? 16 : 64); j++) { if (next) next = (last + se() + 256) % 256; last = next || last; }
+        }
+        ue(); const order = ue();
+        if (order === 0) ue(); else if (order === 1) { bit(); se(); se(); for (let c = ue(); c > 0; c--) se(); }
+        ue(); bit();
+        w = (ue() + 1) * 16; const rows = ue() + 1, frames = bit(); h = rows * 16 * (2 - frames); unitY = 2 - frames;
+        if (!frames) bit();
+        bit();
+      } else {
+        bits(4); const layers = bits(3); bit();
+        bits(88); bits(8); // general profile and level
+        const sub = []; for (let i = 0; i < layers; i++) sub.push([bit(), bit()]);
+        if (layers) bits(2 * (8 - layers));
+        for (const [profile, level] of sub) { if (profile) bits(88); if (level) bits(8); }
+        ue(); chroma = ue(); if (chroma === 3) flat = !!bit();
+        w = ue(); h = ue();
+      }
+      if (bit()) crop = [ue(), ue(), ue(), ue()];
+      const x = !flat && (chroma === 1 || chroma === 2) ? 2 : 1, y = (!flat && chroma === 1 ? 2 : 1) * unitY;
+      w -= (crop[0] + crop[1]) * x; h -= (crop[2] + crop[3]) * y;
+      return w > 0 && h > 0 && w <= 16384 && h <= 16384 ? [w, h] : null;
+    } catch { return null; }
+  }
+  return null;
+}
+
+/** What of a w×h picture is the phone's screen. The encoder pads it on the right and below, by less than a block; a picture
+ *  that is larger than that is the screen in another size, and is not to be cut to the screen's own pixels. */
+export function screenPart(w, h, crop) {
+  if (!crop) return [w, h];
+  if (w > h !== crop.w > crop.h && w !== h) crop = { w: crop.h, h: crop.w };
+  const pad = 64;
+  if (Math.abs(w - crop.w) < pad && Math.abs(h - crop.h) < pad) return [Math.min(w, crop.w), Math.min(h, crop.h)];
+  const k = Math.min(w / crop.w, h / crop.h), W = Math.round(crop.w * k), H = Math.round(crop.h * k);
+  return w - W < pad && h - H < pad ? [W, H] : [w, h];
+}
+
 export class Screen {
   constructor(canvas, { needKey, onSize, onError, onFirst }) {
     this.cv = canvas; this.g = canvas.getContext('2d', { alpha: false, desynchronized: true });
@@ -60,7 +116,9 @@ export class Screen {
     if (this.waitKey && !key) return;
     if (key) {
       const s = codecString(codec, data);
-      if (s && (s !== this.str || !this.dec || this.dec.state !== 'configured')) this.configure(codec, s);
+      const size = s && pictureSize(codec, data);
+      // of another size too: a decoder of Windows can go on giving the part that it had before
+      if (s && (s !== this.str || String(size) !== String(this.size) || !this.dec || this.dec.state !== 'configured')) this.configure(codec, s, size);
       this.waitKey = !this.dec;
     }
     if (!this.dec || this.dec.state !== 'configured') return;
@@ -72,15 +130,26 @@ export class Screen {
     try { this.dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: this.t, data })); } catch (e) { this.fail(e); }
   }
 
-  configure(codec, str) {
+  configure(codec, str, size = this.size) {
     try { this.dec?.close(); } catch { /* already closed */ }
-    this.codec = codec; this.str = str;
+    this.codec = codec; this.str = str; this.size = size;
     const dec = new VideoDecoder({
-      output: f => { if (this.dec !== dec) return f.close(); this.fails = 0; this.owed = this.wait = 0; this.next?.close(); this.next = f; this.soon(); },
+      output: f => {
+        if (this.dec !== dec) return f.close();
+        if (size && !this.soft && (f.displayWidth < size[0] - 64 || f.displayHeight < size[1] - 64)) { // only a part of the picture: the software one gives it all
+          f.close(); this.soft = true; this.dec = null; this.waitKey = true; this.needKey();
+          try { dec.close(); } catch { /* already closed */ }
+          return;
+        }
+        this.fails = 0; this.owed = this.wait = 0; this.next?.close(); this.next = f; this.soon();
+      },
       error: e => { if (this.dec === dec) this.fail(e); },
     });
     this.dec = dec;
-    try { dec.configure({ codec: str, optimizeForLatency: true, hardwareAcceleration: this.fails > 1 ? 'prefer-software' : 'no-preference' }); } catch (e) { this.fail(e); }
+    // without the size, Chromium takes 1280×720 for it, and its decoders on Windows may then give only that much of the picture
+    try {
+      dec.configure({ codec: str, ...(size && { codedWidth: size[0], codedHeight: size[1] }), optimizeForLatency: true, hardwareAcceleration: this.soft || this.fails > 1 ? 'prefer-software' : 'no-preference' });
+    } catch (e) { this.fail(e); }
   }
 
   /** A decoder that takes pictures and gives none back, with no error, is started again. */
@@ -135,9 +204,7 @@ export class Screen {
     if (!f && !sys) return;
     if (!sys) this.shownPts = this.pts.get(f.timestamp) ?? null;
     let w = sys?.[0] ?? f.displayWidth ?? f.width, h = sys?.[1] ?? f.displayHeight ?? f.height;
-    if (this.codec !== JPEG && !this.upright && this.crop) { // the encoder pads the picture on the right and below
-      w = Math.min(w, this.crop.w); h = Math.min(h, this.crop.h);
-    }
+    if (this.codec !== JPEG && !this.upright && this.crop) [w, h] = screenPart(w, h, this.crop);
     const r = this.rot, side = r % 180 !== 0, W = side ? h : w, H = side ? w : h, g = this.g;
     if (this.w !== W || this.h !== H) {
       this.w = this.cv.width = W; this.h = this.cv.height = H;

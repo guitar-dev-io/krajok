@@ -107,7 +107,7 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
         "openTerm" => { windows::create(json!({ "term": { "serial": maybe(0).unwrap_or_default(), "name": maybe(1).unwrap_or_default() } }))?; Ok(NONE) }
         "phone" => {
             let (id, called, key) = (maybe(0), maybe(1), maybe(2));
-            let title = called.as_ref().map_or("Kajok".to_string(), |n| format!("{n} · Kajok"));
+            let title = called.as_ref().map_or("Kajok - Mirror".to_string(), |n| format!("{n} · Kajok"));
             { let mut s = v.now(); s.phone = id.clone(); s.place = key.or(id); s.name = called.unwrap_or_default(); }
             let _ = win.set_title(&title);
             windows::phones();
@@ -259,7 +259,7 @@ fn set(v: &Arc<View>, key: &str, val: Value) {
 fn link(key: &str) -> Option<&'static str> {
     Some(match key {
         "airplay" => "x-apple.systempreferences:com.apple.AirDrop-Handoff-Settings.extension",
-        "apk" => "https://github.com/guitar-dev-io/krajok/releases/latest",
+        "apk" => "https://github.com/guitar-dev-io/krajok/releases/latest/download/Kajok-Companion.apk",
         "itunes" => "https://apps.microsoft.com/detail/9np83lwlpz9k",
         "uxplay" => "https://github.com/FDH2/UxPlay#building-uxplay-on-macos",
         "camera" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",

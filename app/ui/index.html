@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src ws://127.0.0.1:*">
-<title>Kajok</title>
+<title>Kajok - Mirror</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/home.css">
 <link rel="stylesheet" href="css/live.css">
@@ -20,7 +20,7 @@
 <div id="edge"></div>
 <main id="home">
   <header>
-    <h1><picture><source srcset="brand/logo-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="brand/logo-on-light.svg" alt="Kajok" width="210" height="60" draggable="false"></picture></h1>
+    <h1><picture><source srcset="brand/logo-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="brand/logo-on-light.svg" alt="Kajok" width="210" height="60" draggable="false"></picture><span>Mirror</span></h1>
     <p>iPhone และ Android ของคุณ บนจอคอมพิวเตอร์</p>
   </header>
   <div id="shelf">
@@ -122,7 +122,15 @@
       </ol>
       <p class="note">ระหว่างใช้ USB Companion การส่งไฟล์ผ่าน USB (MTP) อาจหายไปจนกว่าจะถอดสาย ยังไม่ได้ทดสอบกับมือถือจริง</p>
       <div class="acts"><button type="button" id="apkGet">ดาวน์โหลด Kajok Companion</button><button type="button" id="apkQr">แสดง QR สำหรับมือถือ</button></div>
-      <div id="apkCode"></div>
+      <div id="apkCode" class="apkqr"></div>
+    </div>
+    <div id="aoaWin" hidden>
+      <p class="note">USB Companion บน Windows ยังไม่รองรับ</p>
+      <ol>
+        <li>ใช้ USB Debugging แทน ไม่ต้องติดตั้งแอปบนมือถือ</li>
+        <li>บนมือถือ เปิดตัวเลือกสำหรับนักพัฒนา (การตั้งค่า → เกี่ยวกับโทรศัพท์ → แตะหมายเลขบิวด์ 7 ครั้ง) แล้วเปิดการแก้ไขจุดบกพร่อง USB</li>
+        <li>เสียบสายใหม่ แล้วแตะอนุญาตบนมือถือ</li>
+      </ol>
     </div>
   </section>
   <section id="sIos">
