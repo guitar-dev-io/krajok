@@ -248,7 +248,7 @@ async function connect(req, name, quiet) {
   if (name || req !== lastReq) lastName = name || req.addr || '';
   const id = (req.udid || req.addr) + (req.app ? '#' + req.app : ''); // App Mode: a window of an app is not the phone's own window
   if ((await host.phones())?.includes(id)) { stopAgain(); return quiet ? undefined : host.showPhone(id); }
-  host.phone(id, lastName);
+  titled(id, lastName);
   lastReq = req; connecting = true;
   $('help').hidden = true; $('devices').hidden = true; $('busy').hidden = false; $('stage').textContent = 'กำลังเชื่อมต่อ';
   screen.reset(); screen.crop = null; screen.auto = 0; screen.turn = 0; screen.upright = false; shape = 0;
@@ -266,13 +266,13 @@ async function connect(req, name, quiet) {
     if (req.appName) live.appName = req.appName;
     if (live.name) lastName = req.app ? `${req.appName || req.app} · ${live.name}` : live.name;
     const own = live.udid && live.udid + (live.app ? '#' + live.app : '');
-    if (own && (own !== id || lastName !== name || phoneKey() !== live.udid)) host.phone(own, lastName, windowKey());
+    if (own && (own !== id || lastName !== name || phoneKey() !== live.udid)) titled(own, lastName, windowKey());
     keepDroid(name);
     enter();
   } catch (e) {
     if (stay !== mine) { connecting = false; return; }
     live = null;
-    host.phone(null);
+    titled(null);
     if (quiet && !['trust', 'adbauth', 'devmode', 'canceled'].includes(e.code)) { /* the next try follows */ } else {
       stopAgain();
       if (e.code !== 'canceled') guide(req.wireless && !e.code ? { ...e, code: 'wireless' } : e);
@@ -372,7 +372,7 @@ function enter() {
 }
 function atHome() {
   $('wait').textContent = 'กำลังรอภาพ';
-  document.body.className = 'home'; host.live(false); host.fit(); host.phone(null);
+  document.body.className = 'home'; host.live(false); host.fit(); titled(null);
   shownDevices = '';
 }
 async function leave(why, lost) {
@@ -466,7 +466,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     live = { ...l, serial: l.serial ?? live.serial, input: live.input, model: live.model, maker: live.maker, appName: live.appName, at: Date.now(), power: pw };
     takeInput(l.input);
     lastReq = { ...lastReq, addr: undefined, udid: live.udid, wireless: live.way === 'wifi' };
-    host.phone(live.udid + (live.app ? '#' + live.app : ''), lastName, windowKey()); keepDroid(lastName);
+    titled(live.udid + (live.app ? '#' + live.app : ''), lastName, windowKey()); keepDroid(lastName);
     showCaps(); layoutView(); powerAgain(); cardGone(); works(live.way);
     // the next picture is on the screen: only then it is known how long it stood still
     const n = screen.at; for (let i = 0; i < 40 && screen.at === n; i++) await new Promise(r => setTimeout(r, 25));
@@ -512,7 +512,7 @@ function airEvent(d) {
   lastReq = { udid: d.phone.udid }; lastName = d.phone.name; stopAgain(); $('help').hidden = true;
   screen.reset(); screen.crop = null; screen.auto = screen.turn = 0; screen.upright = true; shape = 0;
   live = { ...d.phone, at: Date.now() };
-  host.phone(live.udid, lastName);
+  titled(live.udid, lastName);
   if ($('ios').open) $('ios').close();
   enter();
 }
@@ -1258,6 +1258,8 @@ $('moreMenu').addEventListener('toggle', e => {
     if (s === 'top') st.top = r.bottom + 6 + 'px'; else st.bottom = innerHeight - r.top + 6 + 'px';
   }
 });
+/** Which phone the window shows: for the other windows and the window's title, and in the strip that a glass window has in its place. */
+function titled(id, name, key) { $('drag').textContent = id && name || ''; host.phone(id, name, key); }
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 for (const id of SWITCHES) press(id, false);
 $('bar').append(el('button', { id: 'b-way', hidden: true, onclick: () => diagnose() }), el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings('control', true) }), el('div', { id: 'fps' }));

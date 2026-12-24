@@ -115,7 +115,10 @@ jobs:
           $k = Start-Process "$dir\kajok.exe" -PassThru; Start-Sleep 15
           if ($k.HasExited) { throw "Kajok ended: $($k.ExitCode)" }
           if (!(Get-Process krajok-core -ErrorAction SilentlyContinue | Where-Object Path -eq "$dir\krajok-core.exe")) { throw 'its core does not run' }
-          taskkill /PID $k.Id /T /F | Out-Null; Start-Sleep 3
+          # taskkill also fails over a child of the WebView that ended by itself meanwhile: what counts is that Kajok is gone
+          taskkill /PID $k.Id /T /F 2>&1 | Out-Null; $global:LASTEXITCODE = 0
+          for ($i = 0; ($left = Get-Process kajok, krajok-core -ErrorAction SilentlyContinue) -and $i -lt 20; $i++) { Start-Sleep 1 }
+          if ($left) { throw "still runs: $($left.Name)" }
           msi '/x'
           foreach ($f in $dir, $menu) { if (Test-Path $f) { throw "still there: $f" } }
           'installed, started, removed'

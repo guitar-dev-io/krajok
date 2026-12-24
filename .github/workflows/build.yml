@@ -18,6 +18,28 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # every test of the core, on Linux, where ffmpeg is a package
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: linux-cargo-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: linux-cargo-
+      - name: Rust
+        run: rustup update stable && rustup default stable
+      - name: ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - name: Test
+        working-directory: core
+        run: cargo test
+
   mac:
     runs-on: macos-15-intel # Apple silicon runners kept the job queued past its limit; Intel builds both arm64 and x64
     steps:
@@ -37,8 +59,8 @@ jobs:
       - name: Test
         working-directory: core
         run: |
-          brew install ffmpeg # the RTP tests encode with it
-          cargo test
+          # The two that encode with ffmpeg run in `test`: Homebrew has none ready for Intel, builds it for over an hour, and ends in an error
+          cargo test -- --skip rtp::tests::h264 --skip rtp::tests::hevc
       - name: Unit tests of the window
         working-directory: dev
         run: node test_input.js && node test_ai.js && node test_frame.js && node test_lang.js
@@ -148,7 +170,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [mac, windows, android, tauri]
+    needs: [test, mac, windows, android, tauri]
     runs-on: ubuntu-latest
     permissions:
       contents: write
