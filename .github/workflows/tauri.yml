@@ -72,6 +72,14 @@ jobs:
           restore-keys: win-tauri-
       - name: Rust
         run: rustup update stable; rustup default stable
+      - name: adb from scrcpy
+        shell: bash
+        run: |
+          v=$(sed -n 's/^pub const VERSION: &str = "\([^"]*\)".*/\1/p' core/src/android.rs)
+          curl -fsSL "https://github.com/Genymobile/scrcpy/releases/download/v$v/scrcpy-win64-v$v.zip" -o "$RUNNER_TEMP/scrcpy.zip"
+          7z e "$RUNNER_TEMP/scrcpy.zip" -odev/win-x64 "scrcpy-win64-v$v/adb.exe" "scrcpy-win64-v$v/AdbWin*.dll" "scrcpy-win64-v$v/scrcpy-server" > /dev/null
+          cmp core/assets/scrcpy-server dev/win-x64/scrcpy-server
+          dev/win-x64/adb.exe version
       - name: Core
         working-directory: core
         run: cargo build --release
@@ -85,7 +93,7 @@ jobs:
           cargo build --release
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           mkdir -p "out/Kajok Tauri"
-          cp target/release/kajok.exe ../core/target/release/krajok-core.exe ../THIRD_PARTY.txt "out/Kajok Tauri/"
+          cp target/release/kajok.exe ../core/target/release/krajok-core.exe ../dev/win-x64/{adb.exe,AdbWinApi.dll,AdbWinUsbApi.dll} ../THIRD_PARTY.txt "out/Kajok Tauri/"
           (cd out && 7z a -tzip "Kajok-Tauri-$v-windows-x64-portable.zip" "Kajok Tauri" > /dev/null && ls -l *.zip "Kajok Tauri")
       - name: Installer
         shell: pwsh
@@ -111,16 +119,21 @@ jobs:
           $msi = (Get-Item desktop/out/*.msi).FullName; $dir = "$env:LOCALAPPDATA\Programs\Kajok"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Kajok.lnk"
           function msi($how) { $p = Start-Process msiexec -ArgumentList $how, "`"$msi`"", '/qn', '/l*v', 'msi.log' -Wait -PassThru; if ($p.ExitCode) { Get-Content msi.log -Tail 60; throw "msiexec $how : $($p.ExitCode)" } }
           msi '/i'
-          foreach ($f in "$dir\kajok.exe", "$dir\krajok-core.exe", $menu) { if (!(Test-Path $f)) { throw "not there: $f" } }
+          foreach ($f in "$dir\kajok.exe", "$dir\krajok-core.exe", "$dir\adb.exe", "$dir\AdbWinApi.dll", "$dir\AdbWinUsbApi.dll", $menu) { if (!(Test-Path $f)) { throw "not there: $f" } }
+          # as on a computer without Android's tools: Kajok's own adb has to start
+          Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force
+          $env:ANDROID_HOME = $env:ANDROID_SDK_ROOT = ''; $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and !(Test-Path (Join-Path $_ adb.exe)) }) -join ';'
           $k = Start-Process "$dir\kajok.exe" -PassThru; Start-Sleep 15
           if ($k.HasExited) { throw "Kajok ended: $($k.ExitCode)" }
           if (!(Get-Process krajok-core -ErrorAction SilentlyContinue | Where-Object Path -eq "$dir\krajok-core.exe")) { throw 'its core does not run' }
+          if (!(Get-Process adb -ErrorAction SilentlyContinue | Where-Object Path -eq "$env:LOCALAPPDATA\Kajok\adb\adb.exe")) { throw 'its adb does not run' }
           # taskkill also fails over a child of the WebView that ended by itself meanwhile: what counts is that Kajok is gone
           taskkill /PID $k.Id /T /F 2>&1 | Out-Null; $global:LASTEXITCODE = 0
           for ($i = 0; ($left = Get-Process kajok, krajok-core -ErrorAction SilentlyContinue) -and $i -lt 20; $i++) { Start-Sleep 1 }
           if ($left) { throw "still runs: $($left.Name)" }
           msi '/x'
           foreach ($f in $dir, $menu) { if (Test-Path $f) { throw "still there: $f" } }
+          Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force
           'installed, started, removed'
       # after the zip is kept: also when this fails, there is something to try
       - name: Start it

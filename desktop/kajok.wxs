@@ -24,6 +24,9 @@
         <RegistryValue Root="HKCU" Key="Software\Kajok" Name="Files" Type="integer" Value="1" KeyPath="yes" />
         <File Id="kajok.exe" Source="$(var.Dir)\kajok.exe" />
         <File Id="core.exe" Source="$(var.Dir)\krajok-core.exe" />
+        <File Id="adb.exe" Source="$(var.Dir)\adb.exe" />
+        <File Id="AdbWinApi.dll" Source="$(var.Dir)\AdbWinApi.dll" />
+        <File Id="AdbWinUsbApi.dll" Source="$(var.Dir)\AdbWinUsbApi.dll" />
         <File Id="THIRD_PARTY.txt" Source="$(var.Dir)\THIRD_PARTY.txt" />
         <RemoveFolder Id="NoInstallDir" On="uninstall" />
         <RemoveFolder Id="NoPrograms" Directory="Programs" On="uninstall" />

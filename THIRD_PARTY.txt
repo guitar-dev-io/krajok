@@ -35,7 +35,7 @@ The report maps of the UHID mouse and keyboard in core/src/uhid.rs are those of 
 The HID descriptor and report of the game controller in core/src/android/pad.rs follow app/src/hid/hid_gamepad.c of the same project.
 
 ==== adb (Apache-2.0) https://android.googlesource.com/platform/packages/modules/adb
-Copyright (C) The Android Open Source Project. Mac builds only, as shipped in scrcpy's release.
+Copyright (C) The Android Open Source Project. As shipped, with AdbWinApi.dll and AdbWinUsbApi.dll on Windows, in scrcpy's release.
 
 
                                  Apache License

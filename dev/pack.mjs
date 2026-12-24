@@ -1,6 +1,7 @@
 // Packs the app with its core. usage, from dev/: node pack.mjs [out dir] [darwin-arm64 darwin-x64 win32-x64 ...]
 // Each core comes from core/target/<rust target>/release; KRAJOK_WIN_TARGET says which Windows one (gnullvm when cross-built here, msvc on GitHub).
-// mac-arm64/adb and mac-x64/adb come from scrcpy's own release archives for macOS (see .github/workflows/build.yml)
+// mac-arm64/adb and mac-x64/adb come from scrcpy's own release archives for macOS (see .github/workflows/build.yml), and so
+// do adb.exe and its two DLLs in win-x64/
 import { packager } from '@electron/packager';
 import { readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'fs';
 import { execFileSync } from 'child_process';
@@ -28,7 +29,7 @@ function slim(dir, platform, arch) {
 }
 for (const [platform, arch, g] of all.filter(([p, a]) => !only.length || only.includes(`${p}-${a}`))) {
   const made = await packager({ dir: '../app', out, name: 'Krajok', platform, arch, overwrite: true, electronVersion: '45.8.2', asar: true, prune: false,
-    icon: 'icon', extraResource: ['../core/target/' + g, '../THIRD_PARTY.txt', ...(platform === 'darwin' ? [`mac-${arch}/adb`] : [])], appBundleId: 'com.krajok.app', appCategoryType: 'public.app-category.utilities', osxSign: false,
+    icon: 'icon', extraResource: ['../core/target/' + g, '../THIRD_PARTY.txt', ...(platform === 'darwin' ? [`mac-${arch}/adb`] : ['adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll'].map(f => 'win-x64/' + f))], appBundleId: 'com.krajok.app', appCategoryType: 'public.app-category.utilities', osxSign: false,
     extendInfo: { NSCameraUsageDescription: 'Kajok รับภาพหน้าจอ iPhone ผ่านสาย USB ซึ่ง macOS นับเป็นกล้อง', NSMicrophoneUsageDescription: 'Kajok เล่นเสียงของ iPhone ที่มาพร้อมภาพผ่านสาย', NSBluetoothAlwaysUsageDescription: 'Kajok ทำตัวเป็นเมาส์และคีย์บอร์ด Bluetooth เพื่อแตะและพิมพ์บน iPhone ของคุณ', NSLocalNetworkUsageDescription: 'ใช้เชื่อมต่อกับ iPhone ผ่าน WiFi', CFBundleDevelopmentRegion: 'th' }, win32metadata: { CompanyName: 'Kajok', FileDescription: 'Kajok', ProductName: 'Kajok' } });
   for (const dir of made) slim(dir, platform, arch);
   // Shown as Kajok. The packager writes the file's name over this key, and takes no other; CFBundleName stays, Electron finds its helpers by it.

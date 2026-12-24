@@ -101,7 +101,7 @@ const pngSize = f => { const b = fs.readFileSync(f); return [b.readUInt32BE(16),
     await w.click('#sAll'); await w.click('#tab-connect'); assert(await w.isVisible('#sIos')); await w.click('#settings menu .main');
     ok('settings: only what is for an Android, the rest on request; always-on-top only in the window\'s settings');
     await w.click('#b-out'); await w.waitForSelector('body.home'); await wait(300);
-    assert.deepEqual(await w.$$eval('footer button', b => b.map(x => x.id)), ['openIos', 'openPair', 'byAddress', 'openSettings', 'openDiag', 'newWindow']);
+    assert.deepEqual(await w.$$eval('footer button', b => b.map(x => x.id)), ['openIos', 'openPair', 'byAddress', 'openSettings', 'openDiag', 'openTerm', 'newWindow']);
     await w.screenshot({ path: tmp + '/4.png' }); ok('the home page: connecting first');
 
     // the cable comes out of a phone that is on Wi-Fi too: it goes on there, in the same window, and keeps recording

@@ -39,6 +39,8 @@ jobs:
       - name: Test
         working-directory: core
         run: cargo test
+      - name: Sizes of the pictures, against streams of ffmpeg
+        run: node dev/test_size.js
 
   mac:
     runs-on: macos-15-intel # Apple silicon runners kept the job queued past its limit; Intel builds both arm64 and x64
@@ -111,6 +113,14 @@ jobs:
           restore-keys: win-cargo-
       - name: Rust
         run: rustup update stable; rustup default stable
+      - name: adb from scrcpy
+        shell: bash
+        run: |
+          v=$(sed -n 's/^pub const VERSION: &str = "\([^"]*\)".*/\1/p' core/src/android.rs)
+          curl -fsSL "https://github.com/Genymobile/scrcpy/releases/download/v$v/scrcpy-win64-v$v.zip" -o "$RUNNER_TEMP/scrcpy.zip"
+          7z e "$RUNNER_TEMP/scrcpy.zip" -odev/win-x64 "scrcpy-win64-v$v/adb.exe" "scrcpy-win64-v$v/AdbWin*.dll" "scrcpy-win64-v$v/scrcpy-server" > /dev/null
+          cmp core/assets/scrcpy-server dev/win-x64/scrcpy-server
+          dev/win-x64/adb.exe version
       - name: Core
         working-directory: core
         run: cargo build --release --target x86_64-pc-windows-msvc
