@@ -116,7 +116,7 @@ jobs:
       - name: Try the installer
         shell: pwsh
         run: |
-          $msi = (Get-Item desktop/out/*.msi).FullName; $dir = "$env:LOCALAPPDATA\Programs\Kajok"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Kajok.lnk"
+          $msi = (Get-Item desktop/out/*.msi).FullName; $dir = "$env:LOCALAPPDATA\Programs\Kajok"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Kajok - Mirror.lnk"
           function msi($how) { $p = Start-Process msiexec -ArgumentList $how, "`"$msi`"", '/qn', '/l*v', 'msi.log' -Wait -PassThru; if ($p.ExitCode) { Get-Content msi.log -Tail 60; throw "msiexec $how : $($p.ExitCode)" } }
           msi '/i'
           foreach ($f in "$dir\kajok.exe", "$dir\krajok-core.exe", "$dir\adb.exe", "$dir\AdbWinApi.dll", "$dir\AdbWinUsbApi.dll", $menu) { if (!(Test-Path $f)) { throw "not there: $f" } }

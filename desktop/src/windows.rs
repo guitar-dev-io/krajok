@@ -135,7 +135,7 @@ pub fn create(launch: Value) -> Result<Arc<View>, String> {
     let v = Arc::new(View { n, bare, inset, win: OnceLock::new(), s: Mutex::new(Now { launch, seen: true, ..Default::default() }), #[cfg(target_os = "macos")] picture: Default::default() });
     start_core(&v);
     let mut b = WebviewWindowBuilder::new(&kk.app, format!("w{id}"), WebviewUrl::App(if term { "term.html" } else { "index.html" }.into()))
-        .title("Kajok").inner_size(820., 640.).min_inner_size(300., 320.).decorations(!bare).always_on_top(kk.is("pinned"))
+        .title("Kajok - Mirror").inner_size(820., 640.).min_inner_size(300., 320.).decorations(!bare).always_on_top(kk.is("pinned"))
         .transparent(cfg!(target_os = "macos")).background_color(if glassy { Color(0, 0, 0, 0) } else { SOLID })
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost"))

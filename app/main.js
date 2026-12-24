@@ -8,7 +8,7 @@ const ai = require('./ai.js'), args = require('./args.js');
 const mac = process.platform === 'darwin', win32 = process.platform === 'win32';
 // The app is shown as Kajok. productName, the bundle id, the file names and the folders keep the old name, Krajok:
 // the settings (userData), the single instance and what other programs point to hang on them.
-app.setAboutPanelOptions({ applicationName: 'Kajok', credits: 'Mirror. Control. Connect.' });
+app.setAboutPanelOptions({ applicationName: 'Kajok - Mirror', credits: 'Mirror. Control. Connect.' });
 // glass: the desktop shows through the window, blurred by the system (vibrancy on a Mac, acrylic on Windows 11)
 const glassy = mac || (win32 && +require('os').release().split('.')[2] >= 22621), glassOn = () => glassy && settings.glass !== false;
 const TOP = 28, SOLID = '#151a1b', glassOf = on => (!on ? {} : mac ? { vibrancy: 'under-window', visualEffectState: 'active' } : { backgroundMaterial: 'acrylic' });
@@ -65,7 +65,7 @@ function createWindow(given = launch) {
   const last = BrowserWindow.getFocusedWindow()?.getBounds();
   const bare = !!settings.borderless && !given.term, inset = mac && !bare && glassOn(); // glass reaches the top of the window, under the window's buttons
   const win = new BrowserWindow({
-    width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Kajok',
+    width: 820, height: 640, minWidth: 300, minHeight: 320, show: false, title: 'Kajok - Mirror',
     ...(last ? { x: last.x + 40, y: last.y + 40 } : {}),
     backgroundColor: glassOn() ? '#00000000' : SOLID, ...glassOf(glassOn()), autoHideMenuBar: true, frame: !bare, ...(inset ? { titleBarStyle: 'hiddenInset' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
@@ -174,7 +174,7 @@ hv('number', v => v.n);
 h('new-window', () => { createWindow(); });
 // a terminal of the computer, whose adb goes to this phone
 h('open-term', (serial, name) => { createWindow({ term: { serial: String(serial || ''), name: String(name || '') } }); });
-hv('phone', (v, id, name, key) => { clearTimeout(v.t); if (!(v.live && id && v.place === (key || id))) v.shape = ''; v.phone = id || null; v.place = key || id || null; v.name = name; v.win.setTitle(name ? name + ' · Kajok' : 'Kajok'); phones(); });
+hv('phone', (v, id, name, key) => { clearTimeout(v.t); if (!(v.live && id && v.place === (key || id))) v.shape = ''; v.phone = id || null; v.place = key || id || null; v.name = name; v.win.setTitle(name ? name + ' · Kajok' : 'Kajok - Mirror'); phones(); });
 const showPhone = id => { const v = [...views].find(o => o.phone === id); if (!v) return false; if (v.win.isMinimized()) v.win.restore(); v.win.focus(); return true; };
 h('show-phone', showPhone);
 // App Mode: one app of an Android phone in a window of its own, on a display of its own; the same app again comes to the front

@@ -1,5 +1,5 @@
 {
-  "productName": "Kajok",
+  "productName": "Kajok - Mirror",
   "version": "1.5.0",
   "identifier": "com.krajok.tauri",
   "build": { "frontendDist": "../app/ui" },
