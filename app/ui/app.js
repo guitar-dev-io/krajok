@@ -410,12 +410,12 @@ let eased = null, noSound = false, switching = null, net = null, slow = 0, hevc 
 /** What to ask the core for. Without a profile it is all zeros, and everything is as it always was. */
 function wanted() {
   const q = set.quality || {}, p = q.profile === 'custom' ? { size: +q.size || 0, fps: +q.fps || 0, mbps: +q.mbps || 0 } : PROFILES[q.profile] || { size: 0, fps: 0, mbps: 0 };
-  return { ...p, ...eased, hevc: !!q.hevc && hevc, audio: !!set.audio && !noSound && Sound.here, clip: !!set.clip, dup: !!set.audioDup, lock: +set.lock || 0 };
+  return { ...p, ...eased, hevc: !!q.hevc && hevc, audio: !!set.audio && !set.muted && !noSound && Sound.here, clip: !!set.clip, dup: !!set.audioDup, lock: +set.lock || 0 };
 }
 /** Takes up a changed choice while the picture stays: the phone's server only reads it at its start.
  *  A choice made while a change is on its way is taken up by that one, and what comes back is when both are in. */
 function restream() {
-  if (!switching && live?.caps.quality) switching = switchStream().finally(() => { switching = null; });
+  if (!switching && live?.caps.quality) switching = switchStream().finally(() => { switching = null; applyVolume(); });
   return switching || Promise.resolve();
 }
 async function switchStream() {
@@ -539,12 +539,22 @@ function applyVolume() {
   const v = set.volume ?? 1;
   sound.set(v, set.muted);
   if (live?.sound) call('volume', { x: set.muted ? 0 : v }).catch(() => {}); // the core plays what comes over the cable
-  press('sound', hasSound() && !set.muted);
+  press('sound', soundOn());
 }
+/** Whether the sound comes here, or will when the change that is under way is through. */
+const soundOn = () => (switching && live?.caps.quality ? wanted().audio : hasSound() && !set.muted);
+/** Here or on the phone: a phone that sends its sound is silent itself, so off has to stop the sending. An iPhone's cable
+ *  cannot do that, and a recording would be cut: then it is only silent here, for the recording until that ends. */
 function toggleSound() {
-  if (hasSound()) host.set('muted', set.muted = !set.muted);
+  const kept = rec && live?.stream?.audio;
+  if (live?.sound || kept || (hasSound() && !live.caps.quality)) { host.set('muted', set.muted = !set.muted); if (kept && set.muted) toast('ปิดเสียงที่คอมพิวเตอร์แล้ว เสียงจะกลับไปที่มือถือเมื่อหยุดอัด'); }
+  else if (soundOn()) soundBack();
   else { noSound = false; host.set('audio', set.audio = true); host.set('muted', set.muted = false); toast('เสียงจะออกที่คอมพิวเตอร์แทนมือถือ'); restream(); }
   applyVolume();
+}
+function soundBack() {
+  host.set('audio', set.audio = false); host.set('muted', set.muted = false);
+  restream().then(() => { if (live && !soundOn()) toast('เสียงกลับไปออกที่มือถือแล้ว'); });
 }
 // Copied on this computer: the phone gets it when the window is used again.
 window.addEventListener('focus', async () => {
@@ -632,7 +642,7 @@ function saveQuality() {
 }
 for (const id of ['vProfile', 'vSize', 'vFps', 'vMbps', 'vHevc']) $(id).onchange = () => { saveQuality(); restream(); };
 $('vAuto').onchange = saveQuality;
-$('vSound').onchange = () => { noSound = false; host.set('audio', set.audio = $('vSound').checked); restream().then(viewOpenAgain); };
+$('vSound').onchange = () => { noSound = false; host.set('audio', set.audio = $('vSound').checked); host.set('muted', set.muted = false); restream().then(viewOpenAgain); };
 $('vClip').onchange = () => { host.set('clip', set.clip = $('vClip').checked); restream(); };
 $('vDup').onchange = () => { host.set('audioDup', set.audioDup = $('vDup').checked); restream(); };
 $('vLock').onchange = () => { host.set('lock', set.lock = +$('vLock').value); restream(); };
@@ -918,7 +928,7 @@ function showCaps() {
   for (const b of bar) if (b?.need && live?.input?.buttons?.[NAMES[b.id]] === 'no') $('b-' + b.id).classList.add('off');
   $('b-mode').hidden = !isDroid(); $('b-mode').textContent = modeName(); $('b-mode').title = 'โหมดควบคุมที่ใช้อยู่: ' + modeSays() + (live ? ' · ' + stateOf(pointerNow()) : '');
   $('b-back').hidden = !isDroid(); $('b-bt').hidden = isDroid(); $('b-notify').hidden = !isDroid() || isAoa(); $('b-air').hidden = isDroid() || !!live?.caps.live || live?.mode === 'air'; badge(); $('b-sound').hidden = !can('audio');
-  press('bt', bt.on); press('sound', hasSound() && !set.muted);
+  press('bt', bt.on); press('sound', soundOn());
   roomBar(); // which buttons this phone has
   if (live && frameSet().keys) layoutView();
 }
@@ -1174,7 +1184,7 @@ const bar = [
   ['back', 'ย้อนกลับ', btn('back'), 'KeyB', 'back'], ['home', 'หน้าโฮม', btn('home'), 'KeyH', 'buttons'], ['apps', 'สลับแอป', btn('switcher'), 'KeyA', 'buttons'], ['lock', 'ล็อกหรือปลุกหน้าจอ', btn('lock'), 'KeyL', 'buttons'], ['dark', 'ปิดหน้าจอมือถือ ยังเห็นภาพ', () => toggleDark(), null, 'power'], ['wake', 'ปลุกหน้าจอมือถือ', () => wake(), null, 'power'],
   ['up', 'เพิ่มเสียง', btn('volumeUp'), null, 'buttons'], ['down', 'ลดเสียง', btn('volumeDown'), null, 'buttons'], ['sound', 'เสียงที่คอมพิวเตอร์', () => toggleSound(), 'KeyX', 'audio'], ['turn', 'หมุนภาพ', () => { input.release(); screen.turn = (screen.turn + 90) % 360; screen.repaint(); }, 'KeyO'], ['view', 'ภาพและหน้าต่าง', () => viewOpen(), 'KeyJ'], 0,
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
-  ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec() : startRec()), 'KeyR'], 0,
+  ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec().then(() => { if (set.muted && live?.stream?.audio && !rec) soundBack(); }) : startRec()), 'KeyR'], 0,
   ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
   ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], ['swap', 'สลับการเชื่อมต่อ', () => moveTo(otherWay(live.way)), null, 'swap'], 0,

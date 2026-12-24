@@ -192,6 +192,8 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["เครือข่ายช้า ลดภาพเป็น {0}p ชั่วคราว","Slow network, picture lowered to {0}p for now"],
 ["เล่นเสียงไม่ได้:","Could not play sound:"],
 ["เสียงจะออกที่คอมพิวเตอร์แทนมือถือ","Sound will play on the computer instead of the phone"],
+  ["เสียงกลับไปออกที่มือถือแล้ว", "The sound is back on the phone"],
+  ["ปิดเสียงที่คอมพิวเตอร์แล้ว เสียงจะกลับไปที่มือถือเมื่อหยุดอัด", "Silent on this computer. The phone gets its sound back when the recording ends"],
 ["หน้าต่างลอย กด {0}M เพื่อกลับ","Floating window, press {0}M to go back"],
 ["ซ่อนแถบแล้ว ชี้ที่ขอบขวาเพื่อเรียกกลับ","Toolbar hidden, point at the right edge to bring it back"],
 ["แสดงแถบ","Show toolbar"],
