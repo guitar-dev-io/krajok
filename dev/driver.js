@@ -4,6 +4,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const net = require('net'), path = require('path');
+process.env.KRAJOK_ADB_START = 'no'; // when the fake server ends first, the core must not start a real one in its place (core/src/adb.rs)
 const exe = process.env.KAJOK_APP && path.resolve(process.env.KAJOK_APP);
 if (!exe) { // ELECTRON_APP=<a packed Kajok, with app/ in its Resources>: where dev/node_modules has no Electron of its own
   const { _electron } = require('playwright-core'), own = process.env.ELECTRON_APP && path.resolve(process.env.ELECTRON_APP, 'Contents/MacOS/Krajok');

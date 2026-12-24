@@ -10,7 +10,7 @@ fn port() -> u16 {
 }
 
 /// The user's own adb goes first: two versions would keep ending each other's server.
-fn find() -> Option<PathBuf> {
+pub fn find() -> Option<PathBuf> {
     let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
     let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
     if let Some(p) = var("KRAJOK_ADB").filter(|p| p.is_file()) { return Some(p) } // chosen in the settings
@@ -33,6 +33,8 @@ pub async fn start() -> bool {
     if TcpStream::connect(("127.0.0.1", port())).await.is_ok() {
         return true;
     }
+    // the tests have a server of their own: a real one in its place would stay for good, and hold the USB of the phones that are here
+    if std::env::var("KRAJOK_ADB_START").as_deref() == Ok("no") { return false }
     let Some(bin) = find() else { return false };
     let mut c = Command::new(bin);
     c.args(["-P", &port().to_string(), "start-server"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

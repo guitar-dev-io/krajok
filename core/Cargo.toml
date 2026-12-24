@@ -14,6 +14,7 @@ idevice = { version = "=0.1.68", default-features = false, features = [
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 plist = "1"
 qrcodegen = "1.8" # the code that Android scans for wireless debugging; no dependencies of its own
+portable-pty = "0.9" # the terminal window: a pty on a Mac, ConPTY on Windows
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "sync", "time", "io-util", "io-std", "fs", "signal"] }

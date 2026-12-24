@@ -12,7 +12,7 @@
   window.host = {
     platform: /Windows/.test(navigator.userAgent) ? 'win32' : 'darwin', pathOf: f => f?.path || '',
     ...Object.fromEntries(['endpoint', 'settings', 'copy', 'paste', 'recClose', 'reveal', 'pick', 'link', 'copyImage', 'openFile', 'trash', 'aiStatus', 'aiInstall', 'aiRemove', 'aiReply', 'about', 'dirs', 'airDir', 'pickDir',
-      'lang', 'update', 'getUpdate', 'developer', 'ready', 'number', 'newWindow', 'phones', 'showPhone', 'openApp', 'bluetooth', 'tile', 'minimize', 'close', 'bare', 'glassy', 'inset', 'launch', 'capture'].map(n => [n, call(n)])),
+      'lang', 'update', 'getUpdate', 'developer', 'ready', 'number', 'newWindow', 'openTerm', 'phones', 'showPhone', 'openApp', 'bluetooth', 'tile', 'minimize', 'close', 'bare', 'glassy', 'inset', 'launch', 'capture'].map(n => [n, call(n)])),
     ...Object.fromEntries(['set', 'phone', 'live', 'fit', 'mini', 'fullscreen'].map(n => [n, turn(n)])),
     settings: turn('settings'), lang: turn('lang'), // after what was set before them
     png: async d => ask('png', [stamp(), await b64(d)]), recOpen: ext => ask('recOpen', [stamp(), ext]), recData: async (id, d) => ask('recData', [id, await b64(d)]),
@@ -64,7 +64,7 @@
 
   // -webkit-app-region is Chromium's: the same places move the window here
   document.addEventListener('mousedown', e => {
-    if (e.button || !e.target.closest?.('.inset #drag, .bare #home header, .bare #bar') || e.target.closest('button, input, select, a')) return;
+    if (e.button || !e.target.closest?.('.inset #drag, .inset #top, .bare #home header, .bare #bar') || e.target.closest('button, input, select, a')) return;
     e.preventDefault(); ask(e.detail === 2 ? 'zoomWindow' : 'dragWindow', []).catch(() => {});
   });
 

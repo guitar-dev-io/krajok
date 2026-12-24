@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="css/glass.css">
 <link rel="stylesheet" href="css/dialogs.css">
 <link rel="stylesheet" href="css/sides.css">
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="css/pane.css">
 </head>
 <body class="home">
 <div id="drag"></div><!-- the top of the window moves it, on the home page and with a phone open -->
@@ -34,6 +36,7 @@
     <span class="grow"></span>
     <button id="openSettings" class="quiet">ตั้งค่า</button>
     <button id="openDiag" class="quiet">ตรวจการเชื่อมต่อ</button>
+    <button id="openTerm" class="quiet">เทอร์มินัล</button>
     <button id="newWindow" class="quiet">เปิดอีกหน้าต่าง</button>
   </footer>
 </main>
@@ -54,6 +57,11 @@
   <section id="bt" hidden aria-live="polite"></section>
   <nav id="bar" aria-label="แถบควบคุม"></nav>
   <div id="moreMenu" popover role="menu" aria-label="เพิ่มเติม"></div>
+  <section id="termPane" hidden aria-label="เทอร์มินัล">
+    <div id="termEdge" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="ปรับความสูงของเทอร์มินัล"></div>
+    <header><span id="termTo"></span><button type="button" id="termMoved" hidden title="มือถือต่ออีกทางแล้ว adb ของเทอร์มินัลนี้ยังไปทางเดิม">เริ่มใหม่ตามการเชื่อมต่อ</button><button type="button" id="termShell">adb shell</button><button type="button" id="termOut">แยกหน้าต่าง</button><button type="button" id="termClose" title="ปิดเทอร์มินัล" aria-label="ปิดเทอร์มินัล">×</button></header>
+    <div id="termBox"></div>
+  </section>
 </div>
 
 <div id="editor" hidden>

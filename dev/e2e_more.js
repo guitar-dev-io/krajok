@@ -43,6 +43,15 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'; // the window's 
   const dir = tmp + '/Movies/Krajok' /* KRAJOK_HOME: the test's own Movies */; const f = await until(() => fs.existsSync(dir) && fs.readdirSync(dir).filter(x => fs.statSync(dir + '/' + x).mtimeMs > Date.now() - 20000).map(x => dir + '/' + x).at(-1), 'a file'); await wait(800);
   const kinds = require('child_process').execSync(`ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "${f}"`).toString().trim().split('\n').sort(); assert.deepEqual(kinds, ['audio', 'video']); fs.unlinkSync(f); ok('mute, and a recording with sound');
 
+  // the sound goes to one place: here, or back to the phone, which is silent for as long as this computer takes its sound
+  const lit = () => w.getAttribute('#b-sound', 'aria-pressed'), press = async () => { await w.click('#b-menu'); await w.click('#b-sound'); }, asked = () => /audio=true/.test(starts().at(-1));
+  await until(() => ev(() => krajok.live?.stream?.audio), 'sound here'); assert.equal(await lit(), 'true'); let k = starts().length;
+  await press(); assert.equal(await lit(), 'false', 'at once'); await until(() => starts().length > k && !asked(), 'the phone gets its sound back'); await until(() => ev(() => krajok.live?.stream && !krajok.live.stream.audio), 'the session without sound'); await wait(400); assert.equal(await lit(), 'false');
+  await press(); assert.equal(await lit(), 'true', 'at once'); await until(asked, 'sound here again'); await until(() => ev(() => krajok.live?.stream?.audio && krajok.sound.gain?.gain.value > 0), 'and heard', 15000); assert.equal(await lit(), 'true');
+  await press(); await press(); await press(); await wait(3500); assert.equal(await lit(), 'false'); assert(!asked(), 'what the button says is what the phone was asked for'); await press(); await until(() => ev(() => krajok.live?.stream?.audio && krajok.sound.gain?.gain.value > 0), 'sound again', 15000);
+  k = starts().length; await w.click('#b-rec'); await wait(2000); await press(); await wait(600); assert.equal(starts().length, k, 'a recording is not cut'); assert(asked()); await w.click('#b-rec'); await until(() => starts().length > k && !asked(), 'the phone has its sound after the recording'); assert.equal(await lit(), 'false');
+  await wait(500); for (const x of fs.readdirSync(dir)) fs.unlinkSync(dir + '/' + x); await press(); await until(() => ev(() => krajok.live?.stream?.audio), 'on again', 15000); await wait(500); ok('sound off gives it back to the phone, at once or after a recording, and the button says what is so');
+
   // clipboard, controller, touch screen
   await w.click('#b-view'); await w.check('#vClip'); await until(() => /clipboard_autosync=true/.test(starts().at(-1)), 'clipboard'); await until(() => ev(() => krajok.live?.stream?.clip), 'clipboard session'); await w.click('#view menu .main'); await wait(300);
   await tell('test:clip:จากมือถือ'); await until(async () => await app.evaluate(({ clipboard }) => clipboard.readText()) === 'จากมือถือ', 'the text here');

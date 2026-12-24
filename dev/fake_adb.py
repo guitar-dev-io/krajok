@@ -1,6 +1,6 @@
 """An adb server with one Android phone behind it, for tests only. usage: fake_adb.py <log> ; prints the port.
 Speaks the smart socket protocol and scrcpy 5.2's sockets: H.264 in its packets, and a log of the control messages."""
-import json, re, shlex, socket, struct, subprocess, sys, threading, time
+import json, os, re, shlex, socket, struct, subprocess, sys, threading, time
 log = open(sys.argv[1], 'w', buffering=1); note = lambda *a: log.write(json.dumps(a) + '\n'); servers = {}; displays = {}; settings = {'stay': '0', 'timeout': '60000', 'touches': '0'}; state = ['unauthorized']; near = []; stuck = threading.Event(); code = ['123456']; may = dict(inject=True, uhid=True, recents=True, touch=True, lit=True)
 phones = {'SER1': 'SER1'}
 ids = {}  # an android_id of its own, by adb's serial
@@ -206,5 +206,9 @@ def serve(s):
                 ok(s); srv['n'] += 1; return (video if srv['n'] == 1 else audio if srv['audio'] and srv['n'] == 2 else control)(s, srv)
             return fail(s, b'unknown ' + q.encode())
     except (EOFError, OSError, ValueError): pass
+def alone(test=os.getppid()):  # a test that was stopped cannot end this: it ends itself
+    while os.getppid() == test: time.sleep(1)
+    os._exit(0)
+threading.Thread(target=alone, daemon=True).start()
 l = socket.create_server(('127.0.0.1', 0)); print(l.getsockname()[1], flush=True)
 while True: threading.Thread(target=serve, args=(l.accept()[0],), daemon=True).start()

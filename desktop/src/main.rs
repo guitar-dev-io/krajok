@@ -78,7 +78,7 @@ pub fn menu() {
 }
 fn chosen(id: String) {
     std::thread::spawn(move || match id.as_str() {
-        "settings" => { let l = windows::all(); if let Some(v) = l.iter().find(|v| v.win().is_focused().unwrap_or(false)).or(l.first()) { v.send("open-settings", &[]) } }
+        "settings" => { let l = windows::mirrors(); if let Some(v) = l.iter().find(|v| v.win().is_focused().unwrap_or(false)).or(l.first()) { v.send("open-settings", &[]) } else { let l = k().launch.lock().unwrap().clone(); let _ = windows::create(l); } }
         "new" => { let l = k().launch.lock().unwrap().clone(); let _ = windows::create(l); }
         "tile" => { windows::tile(); }
         _ => {}

@@ -1,0 +1,10 @@
+/* The terminal window: a strip that says where adb goes, and the terminal under it. */
+
+html, body { background: #14191a; color: #dfe7e6 }
+body { display: flex; flex-direction: column }
+#top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 10px 4px 14px; font-size: 13px; border-bottom: 1px solid #2b3536; -webkit-app-region: drag; user-select: none; -webkit-user-select: none; cursor: default }
+.inset #top { padding-left: 84px } /* the window's own buttons */
+#to { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a9b7b5 }
+#top button { flex: none; padding: 3px 10px; font-size: 13px; border-color: #344041; background: #1e2526; color: inherit; -webkit-app-region: no-drag }
+#top button:hover { border-color: #9dabaa }
+#term { flex: 1; min-height: 0; padding: 8px 4px 8px 12px }
