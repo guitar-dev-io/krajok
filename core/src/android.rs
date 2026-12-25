@@ -334,7 +334,7 @@ pub async fn by_address(addr: &str) -> Result<String> {
 // ---- a connection ----
 
 pub struct Droid {
-    serial: String,
+    pub serial: String,
     about: About,
     want: Want,
     size: Arc<Mutex<(u16, u16)>>,
@@ -832,7 +832,7 @@ impl Droid {
             // the screen and power through scrcpy's server: its options at the start, and SET_DISPLAY_POWER
             "power": true, "resize": own,
             "stream": true, "touch": true, "multi": true, "keys": true, "buttons": !own, "back": true, "clipboard": true, "launch": !own,
-            "quality": true, "audio": self.about.sdk >= 30 && !own, "dup": self.about.sdk >= 33 && !own, "lock": true, "shell": true, "pad": self.about.uhid && !own, "clip": true,
+            "quality": true, "audio": self.about.sdk >= 30 && !own, "dup": self.about.sdk >= 33 && !own, "lock": true, "shell": true, "files": true, "pad": self.about.uhid && !own, "clip": true,
             // App Mode: Android 10 and later make a display for one app (scrcpy's new_display)
             "window": self.about.sdk >= 29 && !own } })
     }

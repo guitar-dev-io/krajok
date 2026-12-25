@@ -11,7 +11,7 @@
   const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
   window.host = {
     platform: /Windows/.test(navigator.userAgent) ? 'win32' : 'darwin', pathOf: f => f?.path || '',
-    ...Object.fromEntries(['endpoint', 'settings', 'copy', 'paste', 'recClose', 'reveal', 'pick', 'link', 'copyImage', 'openFile', 'trash', 'aiStatus', 'aiInstall', 'aiRemove', 'aiReply', 'about', 'dirs', 'airDir', 'pickDir',
+    ...Object.fromEntries(['endpoint', 'settings', 'copy', 'paste', 'recClose', 'reveal', 'pick', 'link', 'copyImage', 'openFile', 'trash', 'outbox', 'aiStatus', 'aiInstall', 'aiRemove', 'aiReply', 'about', 'dirs', 'airDir', 'pickDir',
       'lang', 'update', 'getUpdate', 'developer', 'ready', 'number', 'newWindow', 'openTerm', 'phones', 'showPhone', 'openApp', 'bluetooth', 'tile', 'minimize', 'close', 'bare', 'glassy', 'inset', 'launch', 'capture'].map(n => [n, call(n)])),
     ...Object.fromEntries(['set', 'phone', 'live', 'fit', 'mini', 'fullscreen'].map(n => [n, turn(n)])),
     settings: turn('settings'), lang: turn('lang'), // after what was set before them
@@ -69,7 +69,10 @@
   });
 
   // Files dragged over the window: the system tells Rust, which knows their paths; the page gets the events it knows
+  let over = []; // their names come once, as they enter
   listen('file-drag')((type, x, y, paths) => {
+    if (type === 'dragenter') { over = paths; type = 'dragover'; }
+    if (type === 'dragover') paths = over; else if (type === 'dragleave') over = [];
     const e = new Event(type, { bubbles: true, cancelable: true });
     const files = paths.map(p => ({ path: p, name: p.split(/[\\/]/).pop() }));
     Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files, dropEffect: 'none' } });

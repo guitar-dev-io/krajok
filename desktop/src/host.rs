@@ -20,6 +20,19 @@ const OWNER: &str = "guitar-dev-io";
 struct Rec { view: usize, path: PathBuf, file: std::fs::File }
 static RECS: Mutex<Option<HashMap<u64, Rec>>> = Mutex::new(None);
 static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new()); // only files made here can be dragged, opened or thrown away by the window
+/// What was taken from the phone to be dragged out waits here until Kajok ends; it is ours too.
+static OUTBOX: Mutex<Option<PathBuf>> = Mutex::new(None);
+fn outbox() -> Res {
+    let mut o = OUTBOX.lock().unwrap();
+    let d = o.get_or_insert_with(|| std::env::temp_dir().join(format!("Krajok-files-{}", std::process::id())));
+    std::fs::create_dir_all(&*d).map_err(text)?;
+    Ok(json!(d))
+}
+fn waits(f: &std::path::Path) -> bool {
+    let Some(d) = OUTBOX.lock().unwrap().clone() else { return false };
+    matches!((f.canonicalize(), d.canonicalize()), (Ok(f), Ok(d)) if f.starts_with(&d) && f.is_file())
+}
+pub fn empty_outbox() { if let Some(d) = OUTBOX.lock().unwrap().take() { let _ = std::fs::remove_dir_all(d); } }
 static ID: AtomicU64 = AtomicU64::new(0);
 pub fn end_recordings(view: usize) { if let Some(r) = RECS.lock().unwrap().as_mut() { r.retain(|_, r| r.view != view) } }
 
@@ -88,7 +101,8 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
     let maybe = |i: usize| arg(i).as_str().filter(|s| !s.is_empty()).map(str::to_string);
     let num = |i: usize| arg(i).as_f64().unwrap_or(0.);
     let yes = |i: usize| arg(i).as_bool().unwrap_or(false);
-    let own = |i: usize| { let p = PathBuf::from(word(i)?); if MADE.lock().unwrap().contains(&p) && p.exists() { Ok(p) } else { Err("not a file of Kajok".to_string()) } };
+    let ours = |p: &str| { let p = PathBuf::from(p); if MADE.lock().unwrap().contains(&p) && p.exists() || waits(&p) { Ok(p) } else { Err("not a file of Kajok".to_string()) } };
+    let own = |i: usize| ours(word(i)?);
     let done = |r: tauri::Result<()>| r.map(|()| NONE).map_err(text);
     let (k, win) = (k(), v.win());
     match name {
@@ -188,14 +202,17 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
         "copyImage" => { copy_image(&own(0)?)?; Ok(NONE) }
         "openFile" => { sys::open(&own(0)?.to_string_lossy())?; Ok(NONE) }
         "reveal" => { let f = PathBuf::from(word(0)?); if f.exists() { sys::reveal(&f)? } Ok(NONE) }
+        "outbox" => outbox(),
         "trash" => { let f = own(0)?; trash::delete(&f).map_err(text)?; MADE.lock().unwrap().retain(|m| *m != f); Ok(NONE) }
         // A real file drag: it can be dropped in any program.
         "drag" => {
-            let (f, w) = (own(0)?, win.clone());
+            let f = match arg(0) { Value::Array(l) => l.iter().map(|f| ours(f.as_str().unwrap_or(""))).collect::<Result<Vec<_>, _>>()?, _ => vec![own(0)?] };
+            if f.is_empty() { return Err("no file".into()) }
+            let w = win.clone();
             let icon = STANDARD.decode(word(1)?.split_once(',').ok_or("no picture")?.1).map_err(text)?;
             #[cfg(feature = "driver")] // a test has no hand to let go with: it is only told
             if std::env::var_os("KAJOK_DRIVER").is_some() { crate::driver::drag(&f, &icon); return Ok(NONE) }
-            k.app.run_on_main_thread(move || { let _ = drag::start_drag(&w, drag::DragItem::Files(vec![f]), drag::Image::Raw(icon), |_, _| {}, Default::default()); }).map_err(text)?;
+            k.app.run_on_main_thread(move || { let _ = drag::start_drag(&w, drag::DragItem::Files(f), drag::Image::Raw(icon), |_, _| {}, Default::default()); }).map_err(text)?;
             Ok(NONE)
         }
         "recOpen" => {

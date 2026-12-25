@@ -11,7 +11,7 @@ pub fn say(v: Value) { if let Some(s) = TO.lock().unwrap().as_mut() { let _ = wr
 
 static DRAGS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 /// What would have been dragged out, and how high its icon is (from the PNG's head).
-pub fn drag(f: &std::path::Path, icon: &[u8]) { DRAGS.lock().unwrap().push(json!([f, icon.get(20..24).map(|b| u32::from_be_bytes(b.try_into().unwrap()))])) }
+pub fn drag(f: &[std::path::PathBuf], icon: &[u8]) { DRAGS.lock().unwrap().push(json!([if let [one] = f { json!(one) } else { json!(f) }, icon.get(20..24).map(|b| u32::from_be_bytes(b.try_into().unwrap()))])) }
 
 pub fn start() {
     let Ok(at) = std::env::var("KAJOK_DRIVER") else { return };

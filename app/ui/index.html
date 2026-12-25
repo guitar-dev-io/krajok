@@ -42,7 +42,8 @@
 </main>
 
 <div id="live">
-  <div id="stageBox" data-drop="วางเพื่อส่งไปที่มือถือ">
+  <div id="stageBox">
+    <div id="drops" aria-hidden="true"></div>
     <canvas id="bezel" hidden aria-hidden="true"></canvas>
     <canvas id="screen" tabindex="0" aria-label="หน้าจอมือถือ"></canvas>
     <div id="keymap" hidden></div>
@@ -373,6 +374,21 @@
   <img id="viewImg" alt="ภาพที่จับไว้">
   <p>ลากภาพไปวางในแอปอื่นได้เลย</p>
   <menu><button type="button" id="viewTrash" class="quiet">ลบ</button><button type="button" id="viewShow" class="quiet">เปิดโฟลเดอร์</button><button type="button" id="viewCopy">คัดลอก</button><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="dropAsk"><form method="dialog">
+  <h2 id="dropWhat"></h2>
+  <p>ไฟล์นี้เป็นแอป จะติดตั้งบนมือถือ หรือเก็บเป็นไฟล์ไว้ก่อน</p>
+  <menu><button value="">ยกเลิก</button><button value="keep">เก็บเป็นไฟล์</button><button class="main" value="install">ติดตั้ง</button></menu>
+</form></dialog>
+
+<dialog id="phoneFiles"><form method="dialog">
+  <header><button type="button" id="fUp" class="quiet" title="โฟลเดอร์ก่อนหน้า" aria-label="โฟลเดอร์ก่อนหน้า"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 12l6-6 6 6"/></svg></button><h2>ไฟล์ในมือถือ</h2><button type="button" id="fAgain" class="quiet" title="อ่านใหม่" aria-label="อ่านใหม่"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/></svg></button><button class="quiet" value="cancel" title="ปิด" aria-label="ปิด"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <div id="fPlaces"></div>
+  <div class="line"><code id="fPath"></code><input type="text" id="fFind" placeholder="ค้นหาไฟล์" aria-label="ค้นหาไฟล์" spellcheck="false" autocomplete="off"></div>
+  <div id="fRows" role="listbox" aria-multiselectable="true" aria-label="ไฟล์ในมือถือ"></div>
+  <div id="fSay" role="status"></div>
+  <div class="foot"><small id="fHint"></small><button type="button" id="fSave" class="main" disabled>บันทึกลงคอม</button></div>
 </form></dialog>
 
 <dialog id="shell"><form method="dialog">

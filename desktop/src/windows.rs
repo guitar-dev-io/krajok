@@ -182,7 +182,8 @@ fn dropped(v: &View, d: &tauri::DragDropEvent) {
     use tauri::DragDropEvent::*;
     let at = |p: &tauri::PhysicalPosition<f64>| { let k = v.win().scale_factor().unwrap_or(1.); (json!(p.x / k), json!(p.y / k)) };
     match d {
-        Enter { position, .. } | Over { position } => { let (x, y) = at(position); v.send("file-drag", &[json!("dragover"), x, y, json!([])]) }
+        Enter { paths, position } => { let (x, y) = at(position); v.send("file-drag", &[json!("dragenter"), x, y, json!(paths)]) }
+        Over { position } => { let (x, y) = at(position); v.send("file-drag", &[json!("dragover"), x, y, json!([])]) }
         Drop { paths, position } => { let (x, y) = at(position); v.send("file-drag", &[json!("drop"), x, y, json!(paths)]) }
         _ => v.send("file-drag", &[json!("dragleave"), json!(0), json!(0), json!([])]),
     }
