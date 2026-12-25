@@ -92,16 +92,16 @@ jobs:
         run: |
           cargo build --release
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          mkdir -p "out/Kajok Tauri"
-          cp target/release/kajok.exe ../core/target/release/krajok-core.exe ../dev/win-x64/{adb.exe,AdbWinApi.dll,AdbWinUsbApi.dll} ../THIRD_PARTY.txt "out/Kajok Tauri/"
-          (cd out && 7z a -tzip "Kajok-Tauri-$v-windows-x64-portable.zip" "Kajok Tauri" > /dev/null && ls -l *.zip "Kajok Tauri")
+          mkdir -p "out/Kajok - Mirror"
+          cp target/release/kajok.exe ../core/target/release/krajok-core.exe ../dev/win-x64/{adb.exe,AdbWinApi.dll,AdbWinUsbApi.dll} ../THIRD_PARTY.txt "out/Kajok - Mirror/"
+          (cd out && 7z a -tzip "Kajok-Tauri-$v-windows-x64-portable.zip" "Kajok - Mirror" > /dev/null && ls -l *.zip "Kajok - Mirror")
       - name: Installer
         shell: pwsh
         run: |
           $v = [regex]::Match((Get-Content desktop/Cargo.toml -Raw), '(?m)^version = "(.*)"').Groups[1].Value
           if (!$env:WIX) { choco install wixtoolset -y --no-progress | Out-Null; $env:WIX = (Get-Item "${env:ProgramFiles(x86)}\WiX Toolset v3*").FullName }
           $bin = Join-Path $env:WIX bin
-          & "$bin\candle.exe" -nologo -arch x64 "-dVersion=$v" "-dDir=desktop\out\Kajok Tauri" "-dIcon=dev\icon.ico" -out "$env:RUNNER_TEMP\kajok.wixobj" desktop\kajok.wxs
+          & "$bin\candle.exe" -nologo -arch x64 "-dVersion=$v" "-dDir=desktop\out\Kajok - Mirror" "-dIcon=dev\icon.ico" -out "$env:RUNNER_TEMP\kajok.wixobj" desktop\kajok.wxs
           if ($LASTEXITCODE) { exit 1 }
           & "$bin\light.exe" -nologo -spdb -out "desktop\out\Kajok-Tauri-$v-windows-x64.msi" "$env:RUNNER_TEMP\kajok.wixobj"
           if ($LASTEXITCODE) { exit 1 }

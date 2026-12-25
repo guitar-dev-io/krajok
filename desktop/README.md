@@ -14,7 +14,7 @@
 
 ## Build และทดสอบ
 
-    desktop/build.sh        # Mac: out/Kajok Tauri.app ; ใช้ CORE= และ ADB= ถ้ามีไฟล์อยู่แล้ว ; --zip และ arm64|x64 ทำไฟล์แบบที่ปล่อย
+    desktop/build.sh        # Mac: out/Kajok - Mirror.app ; ใช้ CORE= และ ADB= ถ้ามีไฟล์อยู่แล้ว ; --zip และ arm64|x64 ทำไฟล์แบบที่ปล่อย
     (cd desktop && cargo test && cargo build --release --features driver)
     (cd core && cargo build --release --features fake-bt,fake-aoa)   # มือถือจริงที่เสียบอยู่ไม่เข้ามาในเทสต์
     KAJOK_APP=desktop/target/release/kajok node dev/e2e_android.js   # เทสต์เดิม บน Tauri ; ไม่ใส่ KAJOK_APP = Electron
