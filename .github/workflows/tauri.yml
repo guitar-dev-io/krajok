@@ -123,10 +123,16 @@ jobs:
           # as on a computer without Android's tools: Kajok's own adb has to start
           Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force
           $env:ANDROID_HOME = $env:ANDROID_SDK_ROOT = ''; $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and !(Test-Path (Join-Path $_ adb.exe)) }) -join ';'
-          $k = Start-Process "$dir\kajok.exe" -PassThru; Start-Sleep 15
+          $k = Start-Process "$dir\kajok.exe" -PassThru
+          # the first start of a WebView can take long here: up to a minute for all three
+          function runs($name, $path) { [bool](Get-Process $name -ErrorAction SilentlyContinue | Where-Object Path -eq $path) }
+          $core = "$dir\krajok-core.exe"; $adb = "$env:LOCALAPPDATA\Kajok\adb\adb.exe"
+          for ($i = 0; $i -lt 60 -and !$k.HasExited -and !((runs krajok-core $core) -and (runs adb $adb)); $i++) { Start-Sleep 1 }
+          "waited $i s"; Get-Process kajok, krajok-core, adb -ErrorAction SilentlyContinue | Format-Table Id, Name, StartTime, Path -AutoSize | Out-String -Width 200
+          Start-Sleep 5 # and it stays
           if ($k.HasExited) { throw "Kajok ended: $($k.ExitCode)" }
-          if (!(Get-Process krajok-core -ErrorAction SilentlyContinue | Where-Object Path -eq "$dir\krajok-core.exe")) { throw 'its core does not run' }
-          if (!(Get-Process adb -ErrorAction SilentlyContinue | Where-Object Path -eq "$env:LOCALAPPDATA\Kajok\adb\adb.exe")) { throw 'its adb does not run' }
+          if (!(runs krajok-core $core)) { throw 'its core does not run' }
+          if (!(runs adb $adb)) { throw 'its adb does not run' }
           # taskkill also fails over a child of the WebView that ended by itself meanwhile: what counts is that Kajok is gone
           taskkill /PID $k.Id /T /F 2>&1 | Out-Null; $global:LASTEXITCODE = 0
           for ($i = 0; ($left = Get-Process kajok, krajok-core -ErrorAction SilentlyContinue) -and $i -lt 20; $i++) { Start-Sleep 1 }
