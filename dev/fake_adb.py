@@ -144,6 +144,23 @@ def shell(s, c, me):
         settings.update(undo); note('ended', scid, srv.get('dark', False))
     s.close()
 files = {}
+stored = {}  # what is on the phone to be listed and taken: path to (size, time); its bytes are its size's last digits over and over
+def listing(s, d, wide):  # as adbd: '.' and '..' too, then DONE as long as an entry
+    note('list', d, 'v2' if wide else 'v1'); l = {'.': (0o40770, 0, 1), '..': (0o40770, 0, 1)}
+    for p, (n, t) in stored.items():
+        if p.startswith(d): x, _, rest = p[len(d):].partition('/'); l[x] = (0o40770, 3452, t) if rest else (0o100660, n, t)
+    for name, (mode, n, t) in l.items():
+        b = name.encode()
+        s.sendall((struct.pack('<4sIQQIIIIQqqqI', b'DNT2', 0, 1, 1, mode, 1, 0, 0, n, t, t, t, len(b)) if wide else struct.pack('<4sIIII', b'DENT', mode, n & 0xffffffff, t, len(b))) + b)
+    s.sendall(b'DONE' + bytes(72 if wide else 16)); s.close()
+def give(s, p):
+    note('take', p)
+    if p not in stored: w = b"open failed: No such file or directory"; s.sendall(struct.pack('<4sI', b'FAIL', len(w)) + w); return s.close()
+    n = stored[p][0]; b = (str(n) * 65520)[:65520].encode()
+    while n > 0:
+        k = min(n, 65520); s.sendall(struct.pack('<4sI', b'DATA', k) + b[:k]); n -= k
+        if 'slow' in p: time.sleep(.02)
+    s.sendall(b'DONE\0\0\0\0'); s.close()
 def serve(s):
     me = ''
     try:
@@ -191,9 +208,13 @@ def serve(s):
             if q.startswith('test:may '): _, k, v = q.split(); may[k] = v == '1'; return ok(s, b'')
             if q == 'test:turn': servers['last']['land'] ^= True; servers['last']['turn'] = 1; servers['last']['reset'] = True; return ok(s, b'')
             if q == 'test:half': servers['last']['turn'] = 4 - servers['last'].get('turn', 1); servers['last']['reset'] = True; return ok(s, b'')  # to the other side: the size stays
+            if q.startswith('host-serial:') and q.endswith(':features'): return ok(s, b'shell_v2,cmd,stat_v2' + (b',ls_v2' if may.get('ls', True) else b''))
+            if q.startswith('test:file:'): p, n, t = q[10:].split('|'); stored[p] = (int(n), int(t)); return ok(s, b'')
             if q.startswith('exec:'): ok(s); return shell(s, q[5:], me)
             if q == 'sync:':
-                ok(s); b = []; size = 0; _, n = struct.unpack('<4sI', full(s, 8)); path = full(s, n).decode()
+                ok(s); b = []; size = 0; what, n = struct.unpack('<4sI', full(s, 8)); path = full(s, n).decode()
+                if what in (b'LIST', b'LIS2'): return listing(s, path, what == b'LIS2')
+                if what == b'RECV': return give(s, path)
                 while True:
                     i, n = struct.unpack('<4sI', full(s, 8))
                     if i == b'DONE': break

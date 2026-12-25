@@ -16,6 +16,7 @@ import { appList } from './apps.js';
 import { sendFile, sentSays, draggedOut } from './drop.js';
 import { lead, relay, groupAgain } from './group.js';
 import { shellOpen } from './shell.js';
+import { filesOpen, gotSays, save as saveFiles } from './files.js';
 import { paneToggle, paneSays, paneHeight } from './termpane.js';
 import { startNotes, stopNotes, notifyOn, readNotes } from './notes.js';
 import { appStart, appPicture, appAsked, appState } from './appwin.js';
@@ -96,6 +97,7 @@ const on = {
   pair: d => pairEvent(d),
   log: t => console.info(t),
   sent: d => sentSays(d),
+  got: d => gotSays(d),
   airplay: a => {
     if (a.error) toast(a.error);
     if (a.on && !a.live) toast(`บน iPhone เปิดศูนย์ควบคุม แตะสะท้อนหน้าจอ แล้วเลือก ${a.name}`, null, 20000);
@@ -390,7 +392,7 @@ async function leave(why, lost) {
   stay++;
   afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
-  for (const d of ['view', 'picture', 'shell']) if ($(d).open) $(d).close();
+  for (const d of ['view', 'picture', 'shell', 'phoneFiles', 'dropAsk']) if ($(d).open) $(d).close();
   setGame(false); input.uncapture(); input.on = false; input.still = false; press('still', false); lead(false); live = null; groupAgain(false); eased = null; customFrame = draft = null;
   btStop(); stopNotes(); waysStop(); cardGone();
   if (!was.udid?.startsWith('air:')) call('airplay', { on: false }).catch(() => {}); else if (!lost) airStop(); // its receiver waits for the phone to come back
@@ -1178,6 +1180,7 @@ const I = {
   shot: '<path d="M2.5 7.500A1.5 1.5 0 0 1 4 6h2l1.5-2h5L14 6h2a1.5 1.5 0 0 1 1.5 1.500v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.500z"/><circle cx="10" cy="10.8" r="2.8"/>',
   rec: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/>', game: '<path d="M6 6h8a4.5 4.5 0 0 1 4.4 5.300l-.4 2.200a2 2 0 0 1-3.5.9L13 12.500H7l-1.5 1.900a2 2 0 0 1-3.5-.9l-.4-2.200A4.5 4.5 0 0 1 6 6zM6.5 8v3M5 9.500h3M13.5 9.500h.01"/>',
   edit: '<path d="m4 16 .8-3.500L13 4.300a1.6 1.6 0 0 1 2.3 0l.4.4a1.6 1.6 0 0 1 0 2.300L7.5 15.200z"/>', air: '<path d="M5 14.500H4A1.5 1.5 0 0 1 2.5 13V5.500A1.5 1.5 0 0 1 4 4h12a1.5 1.5 0 0 1 1.5 1.500V13a1.5 1.5 0 0 1-1.5 1.500h-1M10 11.500l4 5H6z"/>',
+  files: '<path d="M2.500 6A1.500 1.500 0 0 1 4 4.500h3.500L9.300 6.500H16A1.500 1.500 0 0 1 17.500 8v6.500A1.500 1.500 0 0 1 16 16H4a1.500 1.500 0 0 1-1.500-1.500z"/>',
   group: '<rect x="2.500" y="5" width="6" height="10" rx="1.300"/><rect x="11.500" y="5" width="6" height="10" rx="1.300"/><path d="M8.500 10h3"/>', term: '<path d="m4 5 5 5-5 5M10.500 15.500H16"/>', cmd: '<rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="m5.500 8 2.500 2-2.500 2M10 12.500h4"/>',
   gear: '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.500v2.200M10 15.300v2.200M2.500 10h2.200M15.300 10h2.200M4.700 4.700l1.550 1.550M13.750 13.750l1.550 1.550M15.300 4.700l-1.550 1.550M6.250 13.750 4.700 15.300"/><circle cx="10" cy="10" r="5.2"/>',
   swap: '<path d="M3 7h12M12 4l3 3-3 3M17 13H5M8 10l-3 3 3 3"/>',
@@ -1192,7 +1195,7 @@ const bar = [
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec().then(() => { if (set.muted && live?.stream?.audio && !rec) soundBack(); }) : startRec()), 'KeyR'], 0,
   ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
-  ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'], ['term', 'เทอร์มินัล', () => paneToggle()],
+  ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['files', 'ไฟล์ในมือถือ', () => filesOpen(), null, 'files'], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'], ['term', 'เทอร์มินัล', () => paneToggle()],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], ['swap', 'สลับการเชื่อมต่อ', () => moveTo(otherWay(live.way)), null, 'swap'], 0,
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
 ].map(b => b && ({ id: b[0], label: b[1], run: b[2], code: b[3], need: b[4] }));
@@ -1201,7 +1204,7 @@ function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run()
 // those of ROOM, the first ones first: in the bar while the window has the room, and at the top of the menu when it has not.
 const MAIN = ['back', 'home', 'apps', 'lock', 0, 'room', 'list', 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
 const ROOM = [['up', 'down'], ['turn'], ['full']];
-const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['bt', 'air', 'swap', 'cmd', 'term'], ['more', 'gear']];
+const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['files', 'bt', 'air', 'swap', 'cmd', 'term'], ['more', 'gear']];
 const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air', 'group', 'term'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
@@ -1385,7 +1388,7 @@ function ask(id, ok) {
   d.showModal();
 }
 // What a button of the bar opens is closed by a press beside it too, as the menu is. Not where something is under way: pairing, an address.
-for (const id of ['view', 'apps', 'shell', 'typing', 'picture', 'diag']) {
+for (const id of ['view', 'apps', 'shell', 'phoneFiles', 'typing', 'picture', 'diag']) {
   const d = $(id), beside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
   let began = false; // not when text was being marked and the mouse was let go outside
   d.addEventListener('pointerdown', e => { began = beside(e); });
@@ -1508,4 +1511,4 @@ glassy = await host.glassy(); $('glassRow').hidden = !glassy; $('nativeRow').hid
 $('againStop').onclick = stopAgain;
 hevc = typeof VideoDecoder === 'function' && await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 1080 }).then(r => r.supported, () => false);
 open();
-globalThis.krajok = { guide, moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, connect, readNotes, screen, native, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests
+globalThis.krajok = { guide, moveTo, get lastMove() { return lastMove; }, get rec() { return rec; }, sendFile, saveFiles, connect, readNotes, screen, native, input, call, sound, pads, netEvent, get net() { return net; }, get again() { return again; }, get live() { return live; }, get pointer() { return pointerNow(); } }; // for the tests

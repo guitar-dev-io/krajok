@@ -133,6 +133,7 @@ fn main() {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { has_visible_windows: false, .. } => { std::thread::spawn(|| { let l = windows::all(); if let Some(v) = l.first() { windows::front(v) } else { let l = k().launch.lock().unwrap().clone(); let _ = windows::create(l); } }); }
         RunEvent::Exit => {
+            host::empty_outbox();
             host::set_ai(false);
             let _ = std::fs::remove_file(k().dir.join("instance.json"));
             k().awake.lock().unwrap().set(false); // the cores end with this program: their stdin closes

@@ -1,6 +1,6 @@
 //! What is connected: an iPhone, or an Android phone over adb or over the cable alone (Android Open Accessory), or a picture over AirPlay.
 
-use crate::{android::Droid, aoa::Companion, bt::hid::Curve, hub::{Result, unsupported}, receiver::Air, session::{Contact, Session}, uhid::Want};
+use crate::{android::Droid, aoa::Companion, bt::hid::Curve, hub::{Hub, Result, unsupported}, receiver::Air, session::{Contact, Session}, uhid::Want};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -21,6 +21,8 @@ impl Phone {
     pub async fn apps(&self) -> Result<Value> { match self { Ios(s) => s.apps().await, Android(d) => d.apps().await, Aoa(_) | Phone::Air(_) => Err(unsupported("รายการแอป")) } }
     pub async fn icons(&self) -> Result<Value> { match self { Android(d) => d.icons().await, Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("ไอคอนแอป")) } }
     pub async fn push(&self, file: &str, dir: &str) -> Result<String> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("ส่งไฟล์")), Android(d) => d.push(file, dir).await } }
+    pub async fn files(&self, dir: &str) -> Result<Value> { match self { Aoa(_) | Phone::Air(_) => Err(unsupported("ดูไฟล์ในมือถือ")), Ios(s) => s.files(dir).await, Android(d) => crate::files::droid_list(&d.serial, dir).await } }
+    pub async fn pull(&self, hub: &Arc<Hub>, path: &str, dir: &str, all: u64, time: u64) -> Result<String> { match self { Aoa(_) | Phone::Air(_) => Err(unsupported("ดูไฟล์ในมือถือ")), Ios(s) => s.pull(hub, path, dir, all, time).await, Android(d) => crate::files::droid_pull(hub, &d.serial, path, dir, all, time).await } }
     pub async fn shell(&self, cmd: &str) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("คำสั่ง ADB")), Android(d) => d.shell(cmd).await } }
     pub async fn notifications(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("การแจ้งเตือน")), Android(d) => d.notifications().await } }
     pub async fn ui(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("อ่านรายการบนหน้าจอ")), Android(d) => d.ui().await } }

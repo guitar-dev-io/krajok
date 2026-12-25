@@ -1,5 +1,5 @@
 // Files dropped on the window and the phone's notifications on this computer, against the fake Android phone.
-const { _electron } = require('./driver');
+const { _electron, tauri } = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokfiles-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -12,6 +12,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
   const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
     env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  let outbox = '';
   const toast = () => w.textContent('#toast');
   const until = async (f, what, ms = 9000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(150)) if (await f()) return; throw new Error('not in time: ' + what); };
   try {
@@ -59,11 +60,61 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     { const r = await slow; assert.deepEqual(r, { out: 'first', code: null, cut: 'time' }); await until(() => log().some(l => l[0] === 'hung up'), 'hung up'); } ok('one that does not end is left after 30 seconds, with what it said');
     // a folder is not sent
     await w.evaluate(f => krajok.sendFile(f, 'x'), tmp); await until(async () => (await toast()).includes('ส่งได้เฉพาะไฟล์'), 'folder'); ok('a folder is refused');
-    // held over the window: it says where it goes
-    await w.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'a.txt')); document.getElementById('screen').dispatchEvent(new DragEvent('dragover', { dataTransfer: d, bubbles: true, cancelable: true })); });
-    assert(await w.evaluate(() => document.documentElement.classList.contains('dropping')));
-    await w.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'a.txt')); document.getElementById('screen').dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); });
-    assert(!await w.evaluate(() => document.documentElement.classList.contains('dropping'))); ok('a file held over the window shows where it goes');
+    // held over the window: it says where it goes. An app has two places, to be installed or to be kept
+    const hold = (type, files, at, mime = '') => w.evaluate(([type, files, at, mime]) => {
+      const e = new Event(type, { bubbles: true, cancelable: true }), box = document.getElementById('stageBox').getBoundingClientRect(), l = files.map(p => ({ path: p, name: p.split('/').pop() }));
+      Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], items: mime ? [{ kind: 'file', type: mime }] : [], files: l, dropEffect: 'none' } });
+      e.clientX = box.left + 20; e.clientY = box.top + box.height * at; document.getElementById('screen').dispatchEvent(e);
+      return [...document.querySelectorAll('.dropping #drops .zone')].map(z => z.firstChild.textContent + (z.classList.contains('hot') ? ' *' : ''));
+    }, [type, files, at, mime]);
+    assert.deepEqual(await hold('dragover', ['/x/a.txt'], .5), ['วางเพื่อเก็บไว้ในมือถือ']);
+    assert.deepEqual(await hold('dragover', ['/x/game.apk'], .2), ['วางตรงนี้เพื่อติดตั้ง *', 'วางตรงนี้เพื่อเก็บเป็นไฟล์']);
+    assert.deepEqual(await hold('dragover', [], .8, 'application/vnd.android.package-archive'), ['วางตรงนี้เพื่อติดตั้ง', 'วางตรงนี้เพื่อเก็บเป็นไฟล์ *']); // Electron tells the kind, not the name
+    await w.screenshot({ path: tmp + '/zones.png' });
+    assert.deepEqual(await hold('dragleave', [], 0), []); ok('a file held over the window shows where it goes; an app has two places');
+    if (tauri) { // the page of Electron cannot be told a path: there the drop itself is for the hand
+      n = log().length; await hold('dragover', [apk], .2); await hold('drop', [apk], .2); await until(() => log().slice(n).some(l => l[0] === 'apk'), 'installed from its place');
+      await until(async () => (await toast()).includes('ติดตั้ง game.apk แล้ว'), 'said'); n = log().length;
+      await hold('dragover', [apk], .8); await hold('drop', [apk], .8); await until(() => log().slice(n).some(l => l[0] === 'push' && l[1].includes('/game.apk,')), 'kept'); assert(!log().slice(n).some(l => l[0] === 'apk'));
+      await until(async () => (await toast()).includes('ส่ง game.apk ไปที่'), 'said'); n = log().length;
+      await hold('drop', [apk], .2); await w.waitForSelector('#dropAsk[open]'); assert.equal(await w.textContent('#dropWhat'), 'game.apk'); await w.click('#dropAsk button[value=""]'); await wait(300); assert(!log().slice(n).some(l => ['apk', 'push'].includes(l[0])));
+      await hold('drop', [apk], .2); await w.waitForSelector('#dropAsk[open]'); await w.click('#dropAsk button[value=keep]'); await until(() => log().slice(n).some(l => l[0] === 'push'), 'kept after the question'); await until(async () => (await toast()).includes('ส่ง game.apk ไปที่'), 'said');
+      ok('an .apk dropped on “install” is installed, on “keep” it is a file; where the place was not shown it is asked');
+    } else {
+      n = log().length; await w.evaluate(f => krajok.sendFile(f, 'game.apk', true), apk); await until(() => log().slice(n).some(l => l[0] === 'push' && l[1].includes('game.apk')), 'kept'); ok('an .apk kept as a file');
+    }
+
+    // the phone's files: seen by folder, dragged out, saved, dropped into
+    for (const f of ['/sdcard/Download/old.pdf|1234|1500000000', '/sdcard/Download/new pic.jpg|300000|1700000000', '/sdcard/Download/a:b?.txt|5|1600000000', '/sdcard/Download/film.mp4|6000000000|1650000000', '/sdcard/Download/งาน/x.txt|3|1600000000', '/sdcard/Download/slow.bin|60000000|1400000000']) await tell('test:file:' + f);
+    await w.click('#b-menu'); await w.click('#b-files'); await w.waitForSelector('#phoneFiles[open]');
+    const names = () => w.evaluate(() => [...document.querySelectorAll('#fRows .file span')].map(e => e.textContent));
+    await until(async () => (await names()).length === 6, 'listed'); assert.deepEqual(await names(), ['งาน', 'new pic.jpg', 'film.mp4', 'a:b?.txt', 'old.pdf', 'slow.bin']);
+    assert((await w.textContent('#fRows [data-name="film.mp4"]')).includes('6.00 GB')); assert.deepEqual(log().filter(l => l[0] === 'list').pop(), ['list', '/sdcard/Download/', 'v2']); await w.screenshot({ path: tmp + '/files.png' });
+    await w.click('#fRows [data-name="งาน"]'); await until(async () => (await names())[0] === 'x.txt', 'into a folder'); await w.click('#fUp'); await until(async () => (await names()).length === 6, 'and back');
+    await tell('test:may ls 0'); await w.click('#fAgain'); await until(() => log().some(l => l[0] === 'list' && l[2] === 'v1'), 'the older way'); await until(async () => (await names()).length === 6, 'listed the older way'); await tell('test:may ls 1');
+    ok('the files on the phone: folders first, then the newest; also as an older Android lists them');
+    if (!tauri) await app.evaluate(({ BrowserWindow }) => { const c = BrowserWindow.getAllWindows()[0].webContents; globalThis.drags = []; c.startDrag = d => globalThis.drags.push([d.files || d.file, d.icon.getSize().height]); });
+    const drags = () => (tauri ? app.ask({ do: 'drags' }) : app.evaluate(() => globalThis.drags)), drag = name => w.evaluate(n => document.querySelector(`#fRows [data-name="${n}"]`).dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true })), name);
+    await drag('new pic.jpg'); await until(async () => (await drags()).length === 1, 'dragged'); const out = (await drags())[0][0];
+    assert.equal(path.basename(out), 'new pic.jpg'); assert(out.includes('Krajok-files-')); assert.equal(fs.readFileSync(out, 'latin1'), '300000'.repeat(60000).slice(0, 300000)); assert.equal(Math.round(fs.statSync(out).mtimeMs / 1000), 1700000000);
+    n = log().length; await drag('new pic.jpg'); await until(async () => (await drags()).length === 2, 'again'); assert(!log().slice(n).some(l => l[0] === 'take'), 'taken once');
+    await w.click('#fRows [data-name="a:b?.txt"]'); await w.evaluate(() => document.querySelector('#fRows [data-name="old.pdf"]').dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+    await drag('old.pdf'); await until(async () => (await drags()).length === 3, 'two at once'); assert.deepEqual((await drags())[2][0].map(f => path.basename(f)), ['a_b_.txt', 'old.pdf']);
+    await w.evaluate(() => host.drag('/etc/passwd', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')); await wait(150); assert.equal((await drags()).length, 3, 'nothing else of the computer');
+    ok('a file, or several, dragged out: taken from the phone first, once, with its name and time');
+    await w.evaluate(() => { document.querySelector('#fRows [data-name="slow.bin"]').dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true })); dispatchEvent(new Event('pointerup')); });
+    await until(async () => /กำลังนำ slow\.bin มาที่คอม [1-9]\d*%/.test(await w.textContent('#fSay')), 'its progress'); await w.click('#fSay button'); await until(async () => (await w.textContent('#fSay')).includes('ยกเลิกแล้ว'), 'stopped');
+    const box = outbox = path.dirname(path.dirname(out)); assert(!fs.readdirSync(box, { recursive: true }).some(f => String(f).endsWith('.part')), 'nothing left of it');
+    await w.click('#fRows [data-name="slow.bin"]'); await w.evaluate(() => { document.querySelector('#fRows [data-name="a:b?.txt"]').dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true })); });
+    await until(async () => (await drags()).length === 4, 'one that waited');
+    ok('one on its way tells how much came, and can be stopped');
+    const saved = path.join(tmp, 'saved'); for (let i = 0; i < 2; i++) { await w.click('#fRows [data-name="old.pdf"]'); await w.evaluate(d => krajok.saveFiles(d), saved); }
+    assert.deepEqual(fs.readdirSync(saved).sort(), ['old 2.pdf', 'old.pdf']); assert((await w.textContent('#fSay')).includes('บันทึก old.pdf แล้ว')); ok('saved in a folder; a file that is there stays');
+    await tell('test:file:/sdcard/Download/gone.txt|0|1'); // an empty one comes too
+    await w.click('#fAgain'); await until(async () => (await names()).includes('gone.txt'), 'read again'); await w.click('#fRows [data-name="gone.txt"]'); await w.evaluate(d => krajok.saveFiles(d), saved); assert.equal(fs.statSync(saved + '/gone.txt').size, 0);
+    if (tauri) { await w.click('#fPlaces [data-dir="/sdcard/Pictures"]'); n = log().length; await hold('dragover', [doc], .5); assert(await w.evaluate(() => document.getElementById('phoneFiles').classList.contains('takes') && !document.documentElement.classList.contains('dropping'))); await wait(100);
+      await w.evaluate(() => { const real = Date.now; Date.now = () => real() + 61000; }); await hold('drop', [doc], .5); await until(() => log().slice(n).some(l => l[0] === 'push' && l[1].startsWith('/sdcard/Pictures/')), 'into the folder that is open'); ok('a file dropped on it goes into the folder that is open'); }
+    await w.click('#phoneFiles header button[value=cancel]'); assert(!await w.evaluate(() => document.getElementById('phoneFiles').open));
 
     // notifications: none unless asked; what was there is not new; a new one shows, and a click opens its app
     await w.evaluate(() => { window.shown = []; window.Notification = class { constructor(t, o) { window.shown.push([t, o.body, o.subtitle]); window.lastNote = this; } }; });
@@ -111,5 +162,5 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
 
     assert.deepEqual(errs, []); ok('no errors in the window');
   } catch (e) { console.log('FAIL', e); await w.screenshot({ path: tmp + '/fail.png' }).catch(() => {}); process.exitCode = 1; }
-  console.log(tmp); await app.close(); fake.kill();
+  console.log(tmp); await app.close(); if (outbox) try { await until(() => !fs.existsSync(outbox), 'what waited is thrown away at the end'); ok('what was taken to be dragged is gone when the app ends'); } catch (e) { console.log('FAIL', e.message); process.exitCode = 1; } fake.kill();
 })();

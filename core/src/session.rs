@@ -425,8 +425,13 @@ impl Session {
         }
     }
 
+    pub async fn files(&self, dir: &str) -> Result<Value> { crate::files::ios_list(&*self.provider, dir).await }
+    pub async fn pull(&self, hub: &Arc<Hub>, path: &str, dir: &str, all: u64, time: u64) -> Result<String> { crate::files::ios_pull(hub, &*self.provider, path, dir, all, time).await }
+
     pub fn describe(&self) -> Value {
-        json!({ "mode": if self.caps.stream { "native" } else if self.caps.live { "live" } else { "view" }, "ios": self.major, "udid": self.udid, "sound": self.usb.is_some(), "caps": self.caps })
+        let mut v = json!({ "mode": if self.caps.stream { "native" } else if self.caps.live { "live" } else { "view" }, "ios": self.major, "udid": self.udid, "sound": self.usb.is_some(), "caps": self.caps });
+        v["caps"]["files"] = true.into(); // over AFC, which every iPhone has
+        v
     }
 }
 

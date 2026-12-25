@@ -7,6 +7,7 @@ mod android;
 mod aoa;
 mod bt;
 mod device;
+mod files;
 mod handoff;
 mod hub;
 mod mcp;
@@ -288,6 +289,10 @@ impl App {
             "icons" => h.session()?.icons().await?,
             "notifications" => h.session()?.notifications().await?,
             "push" => h.session()?.push(&q.text, &q.to).await?.into(),
+            // what is in a folder of the phone, and one of its files to a folder here
+            "files" => h.session()?.files(&q.text).await?,
+            "pull" => h.session()?.pull(&h, &q.text, &q.to, q.u, q.x as u64).await?.into(),
+            "unpull" => { files::stop(); Value::Null }
             // a command that the user typed; not among the tools of an AI (mcp.rs)
             "shell" => h.session()?.shell(&q.text).await?,
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
@@ -414,7 +419,7 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
         let (app, ctl) = (app.clone(), ctl.clone());
         spawn_local(async move {
             let id = q.id;
-            if app.hub.moving.load(std::sync::atomic::Ordering::SeqCst) > 1 && matches!(q.op.as_str(), "text" | "button" | "clip" | "app" | "push") {
+            if app.hub.moving.load(std::sync::atomic::Ordering::SeqCst) > 1 && matches!(q.op.as_str(), "text" | "button" | "clip" | "app" | "push" | "files" | "pull") {
                 let _ = ctl.send(json!({ "id": id, "ok": false, "error": "กำลังสลับการเชื่อมต่อ ลองอีกครั้งในอีกสักครู่", "code": "moving" }).to_string());
                 return;
             }

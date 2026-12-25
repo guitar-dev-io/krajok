@@ -158,7 +158,10 @@ const fresh = (dir, name, ext) => { let f = path.join(dir, `${name}.${ext}`); fo
 
 // Only files made here can be dragged, opened or thrown away by the window.
 const made = new Set();
-const own = f => typeof f === 'string' && made.has(f) && fs.existsSync(f);
+// What was taken from the phone to be dragged out waits here until Kajok ends; it is ours too.
+let outbox = null;
+const waits = f => { try { return !!outbox && fs.realpathSync(f).startsWith(fs.realpathSync(outbox) + path.sep) && fs.statSync(f).isFile(); } catch { return false; } };
+const own = f => typeof f === 'string' && (made.has(f) && fs.existsSync(f) || waits(f));
 const called = v => (v.name || 'iPhone').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').trim().slice(0, 60) || 'iPhone';
 const recs = new Map();
 let recId = 0, blocker = null;
@@ -230,10 +233,12 @@ h('copy-image', async f => { if (own(f)) await clipboard.write([new ClipboardIte
 h('open-file', f => (own(f) ? shell.openPath(f) : null));
 h('trash', async f => { if (own(f)) { await shell.trashItem(f); made.delete(f); } });
 // A real file drag: it can be dropped in any program.
+h('outbox', () => (outbox ??= fs.mkdtempSync(path.join(app.getPath('temp'), 'Krajok-files-'))));
 ipcMain.on('drag', (e, f, picture) => {
-  if (!own(f)) return;
+  const files = [f].flat();
+  if (!files.length || !files.every(own)) return;
   const icon = nativeImage.createFromDataURL(String(picture));
-  if (!icon.isEmpty()) e.sender.startDrag({ file: f, icon });
+  if (!icon.isEmpty()) e.sender.startDrag({ file: files[0], ...(files.length > 1 ? { files } : {}), icon });
 });
 hv('rec-open', (v, ext) => {
   const f = fresh(outDir('videos'), called(v) + ' ' + stamp(), ext === 'mp4' ? 'mp4' : 'webm');
@@ -426,4 +431,5 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (!views.size) createWindow(); });
 });
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => { if (outbox) fs.rmSync(outbox, { recursive: true, force: true }); });
 app.on('before-quit', () => { quitting = true; gate?.close(); for (const v of views) v.core?.stdin.end(); });
