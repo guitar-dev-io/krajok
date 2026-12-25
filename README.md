@@ -3,7 +3,7 @@
   <img src="app/ui/brand/logo-on-light.svg" alt="Kajok" width="280" height="80">
 </picture>
 
-# Kajok 1.5.1
+# Kajok 1.6.0
 
 **Mirror. Control. Connect.**
 
