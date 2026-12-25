@@ -19,8 +19,9 @@ header p { margin: 8px 0 0; color: var(--soft) }
 /* Phones stand side by side in the middle of the window, each drawn in its own shape (shelf.js) with its shadow under it. */
 #devices { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 228px)); justify-content: center; gap: 0 16px; margin: auto 0 }
 #devices > .empty { grid-column: 1 / -1; margin-bottom: 24px }
-/* picture, words, button and the rest are rows that neighbours share, so the buttons are on one line */
-.dev { display: grid; grid-row: span 5; grid-template-rows: subgrid; justify-items: center; align-items: start; text-align: center; min-width: 0; padding-bottom: 26px }
+/* picture, words, button, the other way, the switch and the favourites are rows that neighbours share, so the buttons are on one line;
+   as many rows as there can be parts: one too many would lie on the last */
+.dev { display: grid; grid-row: span 6; grid-template-rows: subgrid; justify-items: center; align-items: start; text-align: center; min-width: 0; padding-bottom: 26px }
 .stand { height: 232px; padding-bottom: 26px; display: flex; align-items: flex-end; justify-content: center; position: relative }
 .stand::after { content: ""; position: absolute; left: 50%; bottom: 15px; width: 78%; height: 12px; transform: translateX(-50%); border-radius: 50%; background: rgba(0, 0, 0, .42); filter: blur(8px) }
 .phone { display: block; overflow: visible; position: relative; z-index: 1; transition: transform .22s cubic-bezier(.2, .8, .3, 1) }

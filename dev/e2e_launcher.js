@@ -38,7 +38,12 @@ const LINE = 'jp.naver.line.android', SET = 'com.android.settings';
   ok('opened from the launcher; the favourite is first in the list');
 
   await a.click('#b-out'); await a.waitForSelector('body.home'); await a.waitForSelector('.dev .chips');
-  assert.deepEqual(await a.locator('.dev .chip').allTextContents(), ['★ LINE'], 'what was opened and not starred is not shown'); await a.screenshot({ path: tmp + '/home.png' });
+  assert.deepEqual(await a.locator('.dev .chip').allTextContents(), ['★ LINE'], 'what was opened and not starred is not shown');
+  // on the cable and on Wi-Fi at once: all that can be under a phone, one below the other
+  await tell('test:phone:192.168.1.77:5555|SER1'); await a.waitForSelector('.dev:has(.via):has(label):has(.chips)', { timeout: 9000 });
+  const parts = await a.$$eval('.dev:has(.chips) > *', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.className || e.tagName, r.top, r.bottom]; }));
+  assert.equal(parts.length, 6); for (let i = 1; i < parts.length; i++) assert(parts[i][1] >= parts[i - 1][2] - 1, 'one over the other: ' + JSON.stringify(parts.slice(i - 1, i + 1)));
+  await a.screenshot({ path: tmp + '/home.png' }); ok('the favourites are below what else is under a phone');
   opened = app.waitForEvent('window'); await a.click('.dev .chip:has-text("LINE")'); b = watch(await opened); await b.waitForSelector('body.live', { timeout: 20000 });
   assert.equal(await b.evaluate(() => krajok.live.app), LINE); assert(await a.evaluate(() => document.body.classList.contains('home')));
   const s = log().filter(l => l[0] === 'server').at(-1); assert(s[2], 'on a display of its own');
