@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Kajok on Tauri for a Mac into desktop/out/Kajok Tauri.app, for the processor of this Mac.
+# Builds Kajok on Tauri for a Mac into desktop/out/Kajok - Mirror.app, for the processor of this Mac.
 #   desktop/build.sh [arm64|x64]        for that processor
 #   desktop/build.sh --zip [arm64|x64]  also out/Kajok-Tauri-<version>-mac-<arch>.zip, as a release has it
 # CORE and ADB take a krajok-core and an adb that are there already; otherwise the core is built, and adb is dev/mac-<arch>/adb.
@@ -12,7 +12,7 @@ adb=${ADB:-../dev/mac-$short/adb}
 [ -f "$adb" ] || { echo "ไม่พบ $adb: รัน dev/build-mac.sh ก่อน หรือใส่ ADB=<ไฟล์>" >&2; exit 1; }
 if [ -z "${CORE:-}" ]; then (cd ../core && cargo build --release --target $target); CORE=../core/target/$target/release/krajok-core; fi
 cargo build --release --target $target
-app="out/Kajok Tauri.app"
+app="out/Kajok - Mirror.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/$target/release/kajok "$app/Contents/MacOS/"
 cp "$CORE" "$app/Contents/Resources/krajok-core"

@@ -84,7 +84,7 @@
     krajok-core record เกม.mp4 --time-limit 60
     krajok-core record เกม.mp4 -s SERIAL -m 1080 --max-fps 60 -b 12 --no-audio --turn-screen-off
 
-บน Mac ไฟล์นี้อยู่ที่ `Kajok Tauri.app/Contents/Resources/krajok-core` หยุดด้วย Ctrl+C ไฟล์ที่มีอยู่แล้วจะไม่ถูกเขียนทับ ถ้าหมุนมือถือจะขึ้นไฟล์ใหม่ `-2.mp4` และถ้าโปรแกรมถูกปิดกลางคัน ส่วนที่เขียนแล้วยังเปิดได้ ใช้ได้เฉพาะ Android ผ่าน adb และ H.264
+บน Mac ไฟล์นี้อยู่ที่ `Kajok - Mirror.app/Contents/Resources/krajok-core` หยุดด้วย Ctrl+C ไฟล์ที่มีอยู่แล้วจะไม่ถูกเขียนทับ ถ้าหมุนมือถือจะขึ้นไฟล์ใหม่ `-2.mp4` และถ้าโปรแกรมถูกปิดกลางคัน ส่วนที่เขียนแล้วยังเปิดได้ ใช้ได้เฉพาะ Android ผ่าน adb และ H.264
 
 ## ผลวัด Before / After
 
