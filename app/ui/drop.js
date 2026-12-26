@@ -53,8 +53,8 @@ function over(e) {
   return way;
 }
 function away() { root.remove('dropping'); $('phoneFiles').classList.remove('takes'); shown = ''; }
-/** The system did not tell that it is an app before it was dropped. */
-const ask = name => new Promise(ok => {
+/** To be installed or kept: 'install', 'keep' or nothing. For an app that was picked, or of which the system told only as it was dropped. */
+export const ask = name => new Promise(ok => {
   const d = $('dropAsk'); $('dropWhat').textContent = name; ctx.input.uncapture();
   d.returnValue = ''; d.onclose = () => { ok(d.returnValue); if (ctx.live) $('screen').focus(); }; d.showModal();
 });
