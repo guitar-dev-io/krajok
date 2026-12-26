@@ -1,7 +1,7 @@
 {
   "name": "krajok",
   "productName": "Krajok",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "ดูและควบคุม iPhone และ Android จาก Mac และ Windows",
   "main": "main.js",
   "license": "MIT",
