@@ -84,6 +84,16 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
       n = log().length; await w.evaluate(f => krajok.sendFile(f, 'game.apk', true), apk); await until(() => log().slice(n).some(l => l[0] === 'push' && l[1].includes('game.apk')), 'kept'); ok('an .apk kept as a file');
     }
 
+    // picked in the list of apps: asked the same
+    if (tauri) await w.evaluate(f => { host.pick = async () => f; }, apk); else await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, apk);
+    for (const [way, got] of [['install', 'apk'], ['keep', 'push'], ['', '']]) {
+      n = log().length; await w.click('#b-list'); await w.waitForSelector('#appRows .tile'); await w.click('#appInstall'); await w.waitForSelector('#dropAsk[open]'); assert.equal(await w.textContent('#dropWhat'), 'game.apk');
+      await w.click(`#dropAsk button[value="${way}"]`); if (got) await until(() => log().slice(n).some(l => l[0] === got && (got === 'apk' || l[1].includes('/game.apk,'))), way); else await wait(400);
+      assert(!log().slice(n).some(l => ['apk', 'push'].includes(l[0]) && l[0] !== got && !String(l[1]).includes('/data/local/tmp')), way + ': nothing else'); assert.equal(await w.evaluate(() => document.getElementById('apps').open), !way);
+      if (!way) await w.keyboard.press('Escape'); else await until(async () => (await toast()).includes(way === 'keep' ? 'ส่ง game.apk ไปที่' : 'ติดตั้ง game.apk แล้ว'), 'said');
+    }
+    ok('an .apk picked in the list of apps: installed, kept as a file, or neither');
+
     // the phone's files: seen by folder, dragged out, saved, dropped into
     for (const f of ['/sdcard/Download/old.pdf|1234|1500000000', '/sdcard/Download/new pic.jpg|300000|1700000000', '/sdcard/Download/a:b?.txt|5|1600000000', '/sdcard/Download/film.mp4|6000000000|1650000000', '/sdcard/Download/งาน/x.txt|3|1600000000', '/sdcard/Download/slow.bin|60000000|1400000000']) await tell('test:file:' + f);
     await w.click('#b-menu'); await w.click('#b-files'); await w.waitForSelector('#phoneFiles[open]');

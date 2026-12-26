@@ -1,4 +1,5 @@
 import { $, el, toast, ctx } from './base.js';
+import { ask, sendFile } from './drop.js';
 import { favs, isFav, toggleFav, open, keyOf } from './launcher.js';
 
 // The phone's apps, as icons like on its home screen: a click chooses one, and what can be done with it is under them.
@@ -99,9 +100,11 @@ $('appRows').onkeydown = e => {
   e.preventDefault(); if (all[to]) { all[to].focus(); choose(all[to].dataset.id); } else if (to < 0) $('appFind').focus();
 };
 $('appFind').oninput = drawApps;
+// an app that is a file here: an Android can have it installed or keep it as a file, as when it is dropped on the picture
 $('appInstall').onclick = async () => {
   const f = await host.pick(ctx.isDroid() ? 'ไฟล์แอป Android' : 'ไฟล์แอปที่เซ็นแล้ว', [ctx.isDroid() ? 'apk' : 'ipa']);
   if (!f) return;
-  toast('กำลังติดตั้ง', null, 120000);
-  try { await ctx.call('app', { name: 'install', text: f }); toast('ติดตั้งแล้ว'); appList(); } catch (e) { toast('ติดตั้งไม่สำเร็จ: ' + e.message, null, 9000); }
+  const name = f.split(/[\\/]/).pop(), way = ctx.isDroid() ? await ask(name) : 'install'; if (!way) return;
+  $('apps').close(); // what is told of it is over the picture
+  sendFile(f, name, way === 'keep');
 };
