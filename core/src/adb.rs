@@ -2,8 +2,8 @@
 //! It stays when this program ends, as other programs and windows may use it by then.
 
 use crate::hub::{Result, err, problem};
-use std::{path::PathBuf, process::Stdio, time::Duration};
-use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWriteExt}, net::TcpStream, process::Command, time::timeout};
+use std::{net::SocketAddr, path::PathBuf, process::Stdio, sync::Mutex, time::{Duration, Instant}};
+use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWriteExt}, net::TcpStream, process::Command, time::{sleep, timeout}};
 
 fn port() -> u16 {
     std::env::var("ANDROID_ADB_SERVER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5037)
@@ -45,19 +45,132 @@ pub async fn about() -> (Option<String>, bool) {
     (find().map(|p| p.display().to_string()), TcpStream::connect(("127.0.0.1", port())).await.is_ok())
 }
 
-/// Starts the server if none answers. False without any adb.
-pub async fn start() -> bool {
-    if TcpStream::connect(("127.0.0.1", port())).await.is_ok() {
-        return true;
-    }
+/// The adb that may be started here, if any.
+fn startable() -> Option<PathBuf> {
     // the tests have a server of their own: a real one in its place would stay for good, and hold the USB of the phones that are here
-    if std::env::var("KRAJOK_ADB_START").as_deref() == Ok("no") { return false }
-    let Some(bin) = find() else { return false };
+    if std::env::var("KRAJOK_ADB_START").as_deref() == Ok("no") { None } else { find() }
+}
+
+fn quiet(bin: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut c = Command::new(bin);
-    c.args(["-P", &port().to_string(), "start-server"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // no console window
-    matches!(timeout(Duration::from_secs(10), c.status()).await, Ok(Ok(s)) if s.success())
+    c
+}
+
+async fn held() -> bool { TcpStream::connect(("127.0.0.1", port())).await.is_ok() }
+
+async fn answers() -> bool { ask_for("host:version", 3).await.is_ok() }
+
+/// Starts the server if there is none. One that is there and says nothing is left alone, and that is the error `adbhung`:
+/// other programs use it too, so only the user ends it (`restart`).
+pub async fn start() -> Result<()> {
+    if held().await { return if answers().await { Ok(()) } else { Err(problem("adbhung", "adb ไม่ตอบ ลองรีสตาร์ต adb")) } }
+    let Some(bin) = startable() else { return Err(problem("noadb", "ไม่พบ adb")) };
+    let done = timeout(Duration::from_secs(10), quiet(bin).args(["-P", &port().to_string(), "start-server"]).status()).await;
+    if matches!(done, Ok(Ok(s)) if s.success()) { Ok(()) } else { Err(problem("noadb", "เปิด adb ไม่ได้")) }
+}
+
+/// The addresses that were connected when the server last said so: one that hangs cannot be asked.
+static CALLED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn addresses(all: &[(String, String)]) -> Vec<String> {
+    all.iter().map(|d| d.0.clone()).filter(|s| s.parse::<SocketAddr>().is_ok()).collect()
+}
+
+/// Every phone the server knows. Remembers which were called by their address.
+pub async fn phones(secs: u64) -> Result<Vec<(String, String)>> {
+    let all = devices(&ask_for("host:devices-l", secs).await?);
+    *CALLED.lock().unwrap() = addresses(&all);
+    Ok(all)
+}
+
+/// Ends the server, by force if it hangs, starts it again and calls the phones on Wi-Fi back. Only when the user asks:
+/// it cuts off every program that uses adb. Returns how many phones are ready.
+pub async fn restart() -> Result<usize> {
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = ONE.lock().await;
+    if startable().is_none() { return Err(problem("noadb", "ไม่พบ adb")) } // what cannot be started again is not ended
+    let before = phones(3).await.ok();
+    let called = CALLED.lock().unwrap().clone();
+    if held().await { end().await?; }
+    start().await?;
+    futures_util::future::join_all(called.iter().map(|a| { let q = format!("host:connect:{a}"); async move { let _ = ask_for(&q, 8).await; } })).await;
+    // the phones on a cable come one after the other
+    let ready = |l: &[(String, String)]| l.iter().filter(|d| d.1 == "device").count();
+    let (want, until) = (before.map(|l| ready(&l)), Instant::now() + Duration::from_secs(5));
+    loop {
+        let n = phones(3).await.map(|l| ready(&l)).unwrap_or(0);
+        if want.is_some_and(|w| n >= w) || Instant::now() > until { return Ok(n) }
+        sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// Ends the server that is there: it is asked to, and if it does not go, its process is ended.
+async fn end() -> Result<()> {
+    let asked = async { let mut s = connect().await?; send(&mut s, "host:kill").await };
+    if matches!(timeout(Duration::from_secs(3), asked).await, Ok(Ok(()))) {
+        for _ in 0..20 {
+            sleep(Duration::from_millis(100)).await;
+            if !held().await { return Ok(()) }
+        }
+        if answers().await { return Ok(()) } // another program has started a new one by now
+    }
+    let Some((pid, name)) = holder(port()).await else {
+        return if held().await { Err(err("ปิด adb ที่ค้างไม่ได้ ลองรีสตาร์ตคอมพิวเตอร์")) } else { Ok(()) };
+    };
+    if !name.eq_ignore_ascii_case("adb") && !name.eq_ignore_ascii_case("adb.exe") {
+        return Err(err(format!("พอร์ตของ adb ถูกโปรแกรมอื่นใช้อยู่: {name}")));
+    }
+    kill(pid).await;
+    for _ in 0..30 {
+        if !held().await { return Ok(()) }
+        sleep(Duration::from_millis(100)).await;
+    }
+    Err(err("ปิด adb ที่ค้างไม่ได้ ลองรีสตาร์ตคอมพิวเตอร์"))
+}
+
+async fn said(bin: &str, args: &[&str]) -> Option<String> {
+    let mut c = quiet(bin);
+    c.args(args).stdout(Stdio::piped()).kill_on_drop(true);
+    Some(String::from_utf8_lossy(&timeout(Duration::from_secs(8), c.output()).await.ok()?.ok()?.stdout).into())
+}
+
+/// The process that listens on a port of this computer, and its program's name.
+#[cfg(unix)]
+async fn holder(port: u16) -> Option<(u32, String)> {
+    let bin = if cfg!(target_os = "macos") { "/usr/sbin/lsof" } else { "lsof" };
+    parse_lsof(&said(bin, &["-nP", "-a", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fpc"]).await?)
+}
+
+#[cfg(any(unix, test))]
+fn parse_lsof(l: &str) -> Option<(u32, String)> {
+    let of = |c: char| l.lines().find_map(|l| l.strip_prefix(c));
+    Some((of('p')?.parse().ok()?, of('c')?.to_owned()))
+}
+
+#[cfg(windows)]
+async fn holder(port: u16) -> Option<(u32, String)> {
+    let pid = parse_netstat(&said("netstat", &["-ano", "-p", "TCP"]).await?, port)?;
+    let l = said("tasklist", &["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"]).await?;
+    Some((pid, l.trim().strip_prefix('"')?.split('"').next()?.to_owned()))
+}
+
+/// The word for a port that listens is in the language of Windows; that nobody is at the other end is not.
+#[cfg(any(windows, test))]
+fn parse_netstat(l: &str, port: u16) -> Option<u32> {
+    l.lines().find_map(|l| {
+        let w: Vec<_> = l.split_whitespace().collect();
+        (w.len() >= 5 && w[1].ends_with(&format!(":{port}")) && w[2].ends_with(":0")).then(|| w[w.len() - 1].parse().ok())?
+    })
+}
+
+async fn kill(pid: u32) {
+    #[cfg(unix)]
+    unsafe { libc::kill(pid as i32, libc::SIGKILL); }
+    #[cfg(windows)]
+    let _ = said("taskkill", &["/F", "/PID", &pid.to_string()]).await;
 }
 
 async fn send(s: &mut TcpStream, what: &str) -> Result<()> {
@@ -230,6 +343,45 @@ mod tests {
         let v = super::parse_services("adb-R5-x1\t_adb-tls-connect._tcp.\t192.168.1.9:37001\nstudio-a\t_adb-tls-pairing._tcp\t192.168.1.9:40001\nbroken\t_adb._tcp\t\n\n");
         assert_eq!(v, [("adb-R5-x1", "_adb-tls-connect._tcp", "192.168.1.9:37001"), ("studio-a", "_adb-tls-pairing._tcp", "192.168.1.9:40001")]
             .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned())));
+    }
+
+    #[test]
+    fn who_listens() {
+        assert_eq!(super::parse_lsof("p1119\ncadb\nf4\n"), Some((1119, "adb".into())));
+        assert_eq!(super::parse_lsof(""), None);
+        let l = "\r\n  Proto  Local Address  Foreign Address  State  PID\r\n  TCP    127.0.0.1:15037  0.0.0.0:0  LISTENING  7\r\n  TCP    127.0.0.1:50122  127.0.0.1:5037  ESTABLISHED  8\r\n  TCP    127.0.0.1:5037  127.0.0.1:50122  ESTABLISHED  9\r\n  TCP    127.0.0.1:5037  0.0.0.0:0  ABHÖREN  42\r\n";
+        assert_eq!(super::parse_netstat(l, 5037), Some(42));
+        assert_eq!(super::parse_netstat(l, 5038), None);
+    }
+
+    /// Not a test of its own: `ends_one_that_hangs` runs it from a copy of this program that is called adb.
+    #[test]
+    #[ignore]
+    fn hangs() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        std::fs::write(std::env::var_os("KRAJOK_HANGS").unwrap(), l.local_addr().unwrap().port().to_string()).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+
+    #[tokio::test]
+    async fn ends_one_that_hangs() {
+        let d = std::env::temp_dir().join(format!("kajok-hangs-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (exe, told) = (d.join(if cfg!(windows) { "adb.exe" } else { "adb" }), d.join("port"));
+        std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+        let mut p = std::process::Command::new(&exe).args(["--exact", "adb::tests::hangs", "--ignored"]).env("KRAJOK_HANGS", &told).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let mut port = 0;
+        for _ in 0..200 {
+            if let Some(n) = std::fs::read_to_string(&told).ok().and_then(|t| t.parse().ok()) { port = n; break }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let found = super::holder(port).await;
+        if let Some((pid, _)) = found { if pid == p.id() { super::kill(pid).await } }
+        let ended = (0..60).any(|_| { std::thread::sleep(std::time::Duration::from_millis(50)); p.try_wait().unwrap().is_some() });
+        let _ = p.kill(); let _ = p.wait();
+        let _ = std::fs::remove_dir_all(d);
+        assert_eq!(found.map(|(pid, n)| (pid, n.trim_end_matches(".exe").to_owned())), Some((p.id(), "adb".into())));
+        assert!(ended);
     }
 
     #[test]

@@ -85,6 +85,7 @@ const on = {
   display: d => { screen.crop = d; screen.repaint(); },
   rotation: r => { screen.auto = r; input.release(); screen.repaint(); reshape(); },
   warn: t => toast(t),
+  adbhung: on => { if (on === hung) return; hung = on; if (on && !live && !connecting) guide({ code: 'adbhung' }); else if (!on && $('help').dataset.code === 'adbhung') $('help').hidden = true; },
   bt: d => btEvent(d),
   input: d => takeInput(d),
   lost: t => { if (!live) return; if (moving) { moving.lost = t; return; } if (canMove() && !switching) failover(t); else leave(t, true); },
@@ -219,6 +220,7 @@ const guides = {
   adbauth: { t: 'รอการอนุญาตบน Android', s: ['ปลดล็อกมือถือ', 'แตะอนุญาตการแก้ไขจุดบกพร่อง USB แล้วติ๊กให้อนุญาตเสมอ', 'กดลองอีกครั้ง'] },
   noadb: { t: 'ไม่พบ adb', s: ['ติดตั้ง Android platform-tools (บน Mac ใช้ brew install android-platform-tools)', 'กดลองอีกครั้ง'] },
   wireless: { t: 'ต่อ Android ผ่าน WiFi ไม่ได้', s: ['ตรวจว่ามือถือกับคอมพิวเตอร์อยู่ WiFi เดียวกัน', 'บนมือถือ เปิดการแก้ไขจุดบกพร่องแบบไร้สาย หรือเสียบสายแล้วติ๊ก “ให้ต่อผ่าน WiFi ได้” ใหม่ ถ้ามือถือเพิ่งรีสตาร์ต', 'ถ้ายังไม่เคยจับคู่แบบไร้สาย กด “Android ไร้สาย” แล้วจับคู่ก่อน'] },
+  adbhung: { t: 'adb ไม่ตอบ', s: ['adb ที่เปิดอยู่ในเครื่องค้าง จึงยังไม่เห็น Android', 'กด “รีสตาร์ต adb” แล้วรอสักครู่'], n: 'ถ้าใช้ Android Studio อยู่ มือถือในนั้นจะหลุดชั่วครู่', adb: true },
   tss: { t: 'ขอลายเซ็นจาก Apple ไม่ได้', s: ['iOS 17 ขึ้นไปต้องขอลายเซ็นจาก gs.apple.com ทุกครั้งที่เตรียมบริการนักพัฒนา (หลัง iPhone รีสตาร์ต)', 'ถ้าใช้เครือข่ายบริษัทหรือมีไฟร์วอลล์ (เช่น Fortinet) ให้เปลี่ยนไปใช้เน็ตอื่น เช่นฮอตสปอตมือถือ หรือขอให้ฝ่าย IT อนุญาต gs.apple.com', 'กดลองอีกครั้ง'] },
   aoaadb: { t: 'adb กำลังใช้มือถือเครื่องนี้อยู่', s: ['มือถือเปิด USB Debugging และต่อกับ adb อยู่ การสลับเป็น USB Companion จะตัดการเชื่อมต่อของ adb และ Android Studio ชั่วขณะ', 'เชื่อมต่อแบบ USB Debugging ตามเดิม หรือกด “สลับเลย”'], force: true },
   aoabusy: { t: 'โปรแกรมอื่นกำลังใช้มือถืออยู่', s: ['ปิดโปรแกรมที่ใช้มือถือผ่าน USB เช่นโปรแกรมโอนไฟล์', 'กดลองอีกครั้ง หรือกด “สลับเลย” ซึ่งจะตัดการทำงานของโปรแกรมนั้น'], force: true },
@@ -235,10 +237,11 @@ function guide(e) {
   else box.append(el('ol', {}, ...g.s.map(s => el('li', { textContent: s }))));
   if (g.n) box.append(el('p', { textContent: g.n }));
   if (g.qr) { const at = el('div', { className: 'apkqr' }); box.append(at); apkQr(at).then(() => box.scrollIntoView({ block: 'nearest' })); }
-  acts.append(el('button', { className: 'main', textContent: 'ลองอีกครั้ง', onclick: () => connect(lastReq) }));
+  if (g.adb) acts.append(el('button', { className: 'main', textContent: 'รีสตาร์ต adb', onclick: askAdb }));
+  else acts.append(el('button', { className: 'main', textContent: 'ลองอีกครั้ง', onclick: () => connect(lastReq) }));
   if (g.force) acts.append(el('button', { textContent: 'สลับเลย', onclick: () => connect({ ...lastReq, force: true }) }));
   acts.append(el('button', { className: 'quiet', textContent: 'ปิด', onclick: () => { box.hidden = true; } }));
-  box.append(acts); box.hidden = false;
+  box.append(acts); box.hidden = false; box.dataset.code = e.code || '';
   box.scrollIntoView({ block: 'nearest' });
 }
 
@@ -826,6 +829,24 @@ async function diagnose() {
   } catch (e) { $('diagRows').replaceChildren(el('p', { textContent: e.message })); }
 }
 $('openDiag').onclick = $('diagAgain').onclick = diagnose;
+/** adb is of the whole computer, not of this window: never without asking. */
+let hung = false, adbBusy = false;
+const askAdb = () => { if (!adbBusy) ask('adbAsk', restartAdb); };
+async function restartAdb() {
+  const seen = $('diag').open;
+  adbBusy = true; $('diagAdb').disabled = true; toast('กำลังรีสตาร์ต adb', null, 40000);
+  if (seen) $('diagRows').replaceChildren(el('p', { textContent: 'กำลังรีสตาร์ต adb' }));
+  try {
+    const n = await call('adbrestart');
+    toast(n ? `รีสตาร์ต adb แล้ว พบ Android ${n} เครื่อง` : 'รีสตาร์ต adb แล้ว ยังไม่พบ Android ลองถอดสายแล้วเสียบใหม่', null, 7000);
+    if ($('help').dataset.code === 'adbhung') $('help').hidden = true;
+    hung = false; shownDevices = '';
+  } catch (e) { toast(e.message, null, 9000); }
+  adbBusy = false; $('diagAdb').disabled = false;
+  if ($('diag').open) diagnose();
+  refresh();
+}
+$('diagAdb').onclick = askAdb;
 
 // ---- picture and input ----
 
@@ -1437,7 +1458,7 @@ async function openSettings(tab, more) {
     : !live ? 'iOS 27 แตะผ่านสายได้ทันที ส่วน iOS 16–26 แตะผ่าน Bluetooth ตั้งค่าได้หลังเชื่อมต่อ iPhone'
       : live.caps.touch ? `iOS ${live.ios} แตะและพิมพ์ผ่านสายได้ทันที` : bt.on ? 'แตะผ่าน Bluetooth ได้แล้ว' : `iOS ${live.ios} แตะผ่านสายไม่ได้ ต้องตั้งค่า Bluetooth ก่อน`;
   $('settings').onclose = () => { put('uxplay', $('sUx').value.trim()); if (live) $('screen').focus(); };
-  $('settings').showModal();
+  $('settings').showModal(); $('settings').focus(); // not its first tab, which would get a ring that nobody asked for
   aiSays();
   const [a, c] = await Promise.all([host.about(), call('about').catch(() => null)]);
   pathsSay(c);

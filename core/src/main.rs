@@ -166,7 +166,7 @@ impl App {
         Ok(match q.op.as_str() {
             "devices" => {
                 // `text` is the connection mode: which ways to an Android are offered
-                let (ios, mut droids) = tokio::join!(device::list(), droids(&q.text));
+                let (ios, mut droids) = tokio::join!(device::list(), droids(&q.text, |on| h.event("adbhung", on)));
                 match ios {
                     Ok(Value::Array(mut v)) => { v.append(&mut droids); v.into() }
                     Err(_) if !droids.is_empty() => droids.into(),
@@ -280,6 +280,7 @@ impl App {
                 Value::Null
             }
             "diag" => self.diagnose().await,
+            "adbrestart" => adb::restart().await?.into(),
             // only where the session has it: the window shows these by the capabilities
             "pad" => { h.session()?.pad(q.n as u8, q.on, q.u as u32, &q.axes)?; Value::Null }
             "clip" => { h.session()?.copy(&q.text)?; Value::Null }
@@ -305,8 +306,8 @@ impl App {
 
 /// The Android phones of the chosen connection mode: "adb" (cable), "wireless", "aoa", or all of them. A phone that
 /// adb has is not offered a second time for USB Companion, so that choosing nothing never switches a phone away from adb.
-async fn droids(mode: &str) -> Vec<Value> {
-    let (mut adb, aoa) = tokio::join!(async { if mode == "aoa" { vec![] } else { android::list().await } }, async { if matches!(mode, "adb" | "wireless") { vec![] } else { aoa::list().await } });
+async fn droids(mode: &str, hung: impl Fn(bool)) -> Vec<Value> {
+    let (mut adb, aoa) = tokio::join!(async { if mode == "aoa" { vec![] } else { android::list(hung).await } }, async { if matches!(mode, "adb" | "wireless") { vec![] } else { aoa::list().await } });
     match mode {
         "adb" => adb.retain(|d| d["conn"] == "USB"),
         "wireless" => adb.retain(|d| d["conn"] == "Network"),
@@ -329,6 +330,7 @@ impl App {
                 let ok = mdns.as_ref().is_ok_and(|m| !m.contains("ERROR"));
                 v.push(line("ค้นหา Android ใน WiFi", ok, if ok { format!("ใช้ได้ พบที่ยังไม่ได้ต่อ {} เครื่อง", near.len()) } else { "adb รุ่นนี้ค้นหาไม่ได้ ใช้ที่อยู่ IP แทน".into() }));
             }
+            _ if adb::about().await.1 => v.push(line("ADB", false, "เปิดอยู่แต่ไม่ตอบ ลองรีสตาร์ต adb".into())),
             _ => v.push(line("ADB", false, "ไม่พบเซิร์ฟเวอร์ adb ใช้ได้เฉพาะ iPhone".into())),
         }
         for (serial, state) in adb::devices(&list.unwrap_or_default()) {

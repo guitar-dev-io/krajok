@@ -17,7 +17,7 @@ impl Drop for Waiting {
 }
 
 async fn ready() -> Result<()> {
-    if adb::start().await { Ok(()) } else { Err(problem("noadb", "ไม่พบ adb")) }
+    adb::start().await
 }
 
 fn address(a: &str) -> Result<SocketAddr> {

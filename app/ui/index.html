@@ -76,7 +76,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<dialog id="settings"><form method="dialog">
+<dialog id="settings" tabindex="-1"><form method="dialog">
   <h2>ตั้งค่า</h2>
   <div id="tabs" role="tablist" aria-label="ตั้งค่า">
     <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="t-general">ทั่วไป</button>
@@ -360,7 +360,7 @@
     <h3>ผลการตรวจ</h3>
   </div>
   <div id="diagRows"></div>
-  <menu><button type="button" class="quiet" id="diagAgain">ตรวจใหม่</button><button class="main" value="ok">เสร็จ</button></menu>
+  <menu><button type="button" class="quiet" id="diagAdb">รีสตาร์ต adb</button><button type="button" class="quiet" id="diagAgain">ตรวจใหม่</button><button class="main" value="ok">เสร็จ</button></menu>
 </form></dialog>
 
 <dialog id="apps"><form method="dialog">
@@ -380,6 +380,13 @@
   <h2 id="dropWhat"></h2>
   <p>ไฟล์นี้เป็นแอป จะติดตั้งบนมือถือ หรือเก็บเป็นไฟล์ไว้ก่อน</p>
   <menu><button value="">ยกเลิก</button><button value="keep">เก็บเป็นไฟล์</button><button class="main" value="install">ติดตั้ง</button></menu>
+</form></dialog>
+
+<dialog id="adbAsk"><form method="dialog">
+  <h2>รีสตาร์ต adb</h2>
+  <p>ใช้เมื่อเสียบสายแล้ว Android ไม่ขึ้น หรือขึ้นว่าไม่ตอบ</p>
+  <p>Android ทุกเครื่องจะหลุดชั่วครู่ ทั้งในหน้าต่างอื่นของ Kajok และใน Android Studio วิดีโอที่กำลังอัดจะหยุด ส่วน iPhone ใช้ต่อได้ตามเดิม</p>
+  <menu><button value="cancel" class="quiet">ยกเลิก</button><button class="main" value="ok">รีสตาร์ต adb</button></menu>
 </form></dialog>
 
 <dialog id="phoneFiles"><form method="dialog">
