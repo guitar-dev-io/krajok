@@ -1,6 +1,6 @@
 {
   "productName": "Kajok - Mirror",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "identifier": "com.krajok.tauri",
   "build": { "frontendDist": "../app/ui" },
   "app": { "windows": [], "macOSPrivateApi": true, "security": { "csp": null } },
