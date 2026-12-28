@@ -66,7 +66,7 @@ impl Open {
 }
 
 async fn go(ask: Ask) -> Result<()> {
-    if !adb::start().await { return Err(err("ไม่พบ adb")) }
+    adb::start().await?;
     let serial = if ask.serial.is_empty() {
         let all: Vec<_> = adb::devices(&adb::ask("host:devices-l").await?).into_iter().filter(|d| d.1 == "device").collect();
         match &all[..] { [d] => d.0.clone(), [] => return Err(err("ไม่พบ Android ที่พร้อม")), _ => return Err(err(format!("มีหลายเครื่อง เลือกด้วย -s: {}", all.iter().map(|d| d.0.as_str()).collect::<Vec<_>>().join(", ")))) }

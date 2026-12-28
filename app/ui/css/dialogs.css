@@ -52,9 +52,10 @@ dialog form > menu { position: sticky; bottom: -22px; margin: 20px -24px -22px; 
 /* settings: kinds at the left, or in a row above in a narrow window; only what is chosen scrolls, and the footer stays at the bottom */
 #settings { width: min(740px, 94vw); padding: 0; height: min(92vh, 620px); max-height: none; overflow: hidden }
 #settings[open] { display: flex }
+#settings:focus { outline: none }
 #settings form { flex: 1; min-width: 0; display: grid; grid-template: auto 1fr auto / 186px 1fr }
 #settings h2 { grid-column: 1 / -1; margin: 0; padding: 18px 24px 12px }
-#tabs { display: flex; flex-direction: column; gap: 2px; padding: 0 10px 12px 14px; overflow: auto }
+#tabs { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 12px 14px; overflow: auto } /* room for the ring of a tab that has the focus */
 #settings #tabs button { flex: none; border: 0; background: none; box-shadow: none; border-radius: 8px; padding: 7px 10px; text-align: left; color: var(--soft) }
 #settings #tabs button:hover { color: var(--ink) }
 #settings #tabs button[aria-selected=true] { background: var(--glass); color: var(--act); font-weight: 600 }
@@ -69,7 +70,7 @@ dialog form > menu { position: sticky; bottom: -22px; margin: 20px -24px -22px; 
 @media (max-width: 640px) {
   #settings form { grid-template: auto auto 1fr auto / minmax(0, 1fr) }
   #settings h2 { padding: 16px 18px 8px }
-  #tabs { flex-direction: row; padding: 2px 14px 8px; border-bottom: 1px solid var(--line); scrollbar-width: none }
+  #tabs { flex-direction: row; padding: 4px 14px 8px; border-bottom: 1px solid var(--line); scrollbar-width: none }
   #panels { padding: 12px 18px 16px }
 }
 #settings h4 { margin: 18px 0 6px; font-size: 14px }

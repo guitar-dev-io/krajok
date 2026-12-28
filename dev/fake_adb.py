@@ -161,11 +161,15 @@ def give(s, p):
         k = min(n, 65520); s.sendall(struct.pack('<4sI', b'DATA', k) + b[:k]); n -= k
         if 'slow' in p: time.sleep(.02)
     s.sendall(b'DONE\0\0\0\0'); s.close()
+hang = threading.Event(); again = threading.Event()
 def serve(s):
     me = ''
     try:
         while True:
             q = full(s, int(full(s, 4), 16)).decode()
+            if hang.is_set() and q.startswith('host'): time.sleep(30); return
+            if q == 'test:hang': hang.set(); return ok(s, b'')
+            if q == 'test:unhang': hang.clear(); return ok(s, b'')
             if q == 'host:devices-l': return ok(s, ''.join(f'{p} {"unauthorized" if p in locked else state[0] if p == "SER1" else "device"} product:x model:y\n' for p in phones).encode()) or s.close()
             if q == 'host:version': return ok(s, b'0029')
             if q == 'host:mdns:check': return ok(s, b'mdns daemon version [Openscreen discovery 0.0.0]')
@@ -199,7 +203,7 @@ def serve(s):
             if q.startswith('test:mdns:'): n, a, b = q[10:].split('|'); near[:] = [(n, '_adb-tls-connect._tcp', a)] if a else []; leads[a] = b; return ok(s, b'')
             if q == 'test:freeze': stuck.set(); return ok(s, b'')
             if q == 'test:thaw': stuck.clear(); return ok(s, b'')
-            if q == 'host:kill': note('kill'); return ok(s, b'')
+            if q == 'host:kill': note('kill'); ok(s); s.close(); again.set(); socket.create_connection(l.getsockname()).close(); return  # as the real one: it is gone, until <log>.start asks for a new one
             if q.startswith('host:transport:'):
                 me = q[15:]
                 if me not in phones: return fail(s, f"device '{me}' not found".encode())
@@ -232,4 +236,10 @@ def alone(test=os.getppid()):  # a test that was stopped cannot end this: it end
     os._exit(0)
 threading.Thread(target=alone, daemon=True).start()
 l = socket.create_server(('127.0.0.1', 0)); print(l.getsockname()[1], flush=True)
-while True: threading.Thread(target=serve, args=(l.accept()[0],), daemon=True).start()
+while True:
+    c = l.accept()[0]
+    if not again.is_set(): threading.Thread(target=serve, args=(c,), daemon=True).start(); continue
+    c.close(); at = l.getsockname(); l.close(); start = sys.argv[1] + '.start'
+    for p in [p for p in phones if ':' in p]: del phones[p]  # a new server knows only the phones on a cable
+    while not os.path.exists(start): time.sleep(.05)
+    l = socket.create_server(at); again.clear(); note('started'); os.remove(start)

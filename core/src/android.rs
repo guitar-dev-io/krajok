@@ -227,14 +227,13 @@ async fn name_of(serial: &str) -> Option<Named> {
 
 pub async fn serial_of(serial: &str) -> String { name_of(serial).await.map(|n| n.4).unwrap_or_default() }
 
-/// Empty without adb: the rest of the program does not need it.
-pub async fn list() -> Vec<Value> {
-    let l = match adb::ask("host:devices-l").await {
+/// Empty without adb: the rest of the program does not need it. `hung` hears whether there is one that does not answer.
+pub async fn list(hung: impl Fn(bool)) -> Vec<Value> {
+    let all = match adb::phones(6).await {
         Ok(l) => l,
-        Err(_) if adb::start().await => adb::ask("host:devices-l").await.unwrap_or_default(),
-        Err(_) => return vec![],
+        Err(_) => match adb::start().await { Ok(()) => adb::phones(6).await.unwrap_or_default(), Err(e) => { hung(e.code == Some("adbhung")); return vec![] } },
     };
-    let all = adb::devices(&l);
+    hung(false);
     // an address can belong to another phone the next time
     NAMES.lock().unwrap().retain(|s, _| all.iter().any(|(a, state)| a == s && state == "device"));
     // side by side: one that does not answer holds up only itself
@@ -326,7 +325,7 @@ pub async fn set_wifi(serial: &str, on: bool) -> Result<()> {
 
 pub async fn by_address(addr: &str) -> Result<String> {
     if addr.parse::<std::net::SocketAddr>().is_err() { return Err(err("ที่อยู่ไม่ถูกต้อง เช่น 192.168.1.23:5555")) }
-    if !adb::start().await { return Err(problem("noadb", "ไม่พบ adb")) }
+    adb::start().await?;
     let r = adb::ask_for(&format!("host:connect:{addr}"), 15).await?;
     if r.contains("connected to") { Ok(addr.into()) } else { Err(err(format!("ต่อ Android ไม่ได้: {r}"))) }
 }
@@ -463,7 +462,7 @@ impl Droid {
     /// All that can be done before a stream starts, also while another one goes on.
     pub async fn ready(hub: &Arc<Hub>, serial: &str) -> Result<(About, Me)> {
         hub.stage("กำลังเตรียม Android");
-        if !adb::start().await { return Err(problem("noadb", "ไม่พบ adb")) }
+        adb::start().await?;
         // a phone on Wi-Fi that went out of reach has to be called again
         if serial.parse::<std::net::SocketAddr>().is_ok()
             && !adb::devices(&adb::ask("host:devices-l").await?).iter().any(|(s, st)| s == serial && st == "device") {
