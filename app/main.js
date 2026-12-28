@@ -336,7 +336,8 @@ h('about', () => ({ version: app.getVersion(), camera: mac ? systemPreferences.g
 // ---- a newer Kajok on GitHub: told about, never put in by itself ----
 
 const OWNER = 'guitar-dev-io', REPO = OWNER + '/krajok';
-const later = (a, b) => { const x = a.split('.').map(n => +n || 0), y = b.split('.').map(n => +n || 0); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+/** 1.6.4 is later than 1.6.4-rc.1, and that later than 1.6.3. Only what GitHub calls the latest is asked about, which no rc is. */
+const later = (a, b) => { const n = s => s.split('-')[0].split('.').map(p => +p || 0), x = n(a), y = n(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return !a.includes('-') && b.includes('-'); };
 let latest = null, told = false;
 async function github(p) {
   const r = await net.fetch('https://api.github.com/' + p, { headers: { 'User-Agent': 'Krajok', Accept: 'application/vnd.github+json' } });

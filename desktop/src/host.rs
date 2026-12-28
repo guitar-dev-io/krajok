@@ -328,7 +328,8 @@ fn ai_run(tool: &str, a: Value) -> Res {
 
 static LATEST: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 static TOLD: Mutex<bool> = Mutex::new(false);
-fn later(a: &str, b: &str) -> bool { let n = |s: &str| { let mut p = s.split('.').map(|x| x.parse::<u64>().unwrap_or(0)); [(); 3].map(|()| p.next().unwrap_or(0)) }; n(a) > n(b) }
+/// 1.6.4 is later than 1.6.4-rc.1, and that later than 1.6.3. Only what GitHub calls the latest is asked about, which no rc is.
+fn later(a: &str, b: &str) -> bool { let n = |s: &str| { let mut p = s.split('-').next().unwrap_or(s).split('.').map(|x| x.parse::<u64>().unwrap_or(0)); ([(); 3].map(|()| p.next().unwrap_or(0)), !s.contains('-')) }; n(a) > n(b) }
 /// The file of this program in a release: the installer where that put it, or the zip. One that only has the Electron zips (`Krajok-…`) is nothing newer for it.
 fn own_file(rel: &Value, mac: bool, arm: bool, installed: bool) -> Option<Value> {
     let end = if !mac && installed { "-windows-x64.msi" } else if !mac { "-windows-x64-portable.zip" } else if arm { "-mac-arm64.zip" } else { "-mac-x64.zip" };
@@ -384,7 +385,7 @@ pub fn menu_words() -> [&'static str; 8] {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn versions() { use super::later; assert!(later("1.10.0", "1.9.9")); assert!(!later("1.5.0", "1.5.0")); assert!(later("2", "1.9")); }
+    fn versions() { use super::later; assert!(later("1.10.0", "1.9.9")); assert!(!later("1.5.0", "1.5.0")); assert!(later("2", "1.9")); assert!(later("1.6.4", "1.6.4-rc.1")); assert!(!later("1.6.3", "1.6.4-rc.1")); assert!(!later("1.6.4-rc.1", "1.6.4")); assert!(later("1.6.5", "1.6.4-rc.1")); }
     #[test]
     fn its_own_file() {
         let rel = |l: &[&str]| serde_json::json!({ "assets": l.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": n })).collect::<Vec<_>>() });

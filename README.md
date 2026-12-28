@@ -238,7 +238,7 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
     dev/build-mac.sh          # ทั้ง Apple silicon และ Intel
     dev/build-mac.sh arm64 --open   # เฉพาะ Apple silicon แล้วเปิดแอปเลย
 
-GitHub Actions ทำไฟล์สำหรับ Mac และ Windows ให้ทุกครั้งที่ push (ดาวน์โหลดได้ที่หน้า Actions) และสร้าง Release ให้เมื่อ push tag `v*`: รัน `dev/release.sh` (ออกเวอร์ชันปัจจุบัน) หรือ `dev/release.sh 1.6.0` (ตั้งเวอร์ชันใหม่ก่อน) สคริปต์จะเช็กว่า build ของ commit นั้นผ่านแล้วจึง push tag ให้ ใส่ `-n` เพื่อดูก่อนโดยไม่ทำอะไร
+GitHub Actions ทำไฟล์สำหรับ Mac และ Windows ให้ทุกครั้งที่ push (ดาวน์โหลดได้ที่หน้า Actions) และสร้าง Release ให้เมื่อ push tag `v*`: รัน `dev/release.sh` (ออกเวอร์ชันปัจจุบัน) หรือ `dev/release.sh 1.6.0` (ตั้งเวอร์ชันใหม่ก่อน) รุ่นทดลองใช้เลขแบบ `1.6.4-rc.1` จะขึ้นเป็น Pre-release โปรแกรมที่ใช้อยู่ไม่ชวนอัปเดตไปหา และไม่มีไฟล์ .msi สคริปต์จะเช็กว่า build ของ commit นั้นผ่านแล้วจึง push tag ให้ ใส่ `-n` เพื่อดูก่อนโดยไม่ทำอะไร
 
 ผลตรวจ ตารางความเข้ากันได้ และรายการที่ต้องลองกับเครื่องจริงอยู่ใน [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md)
 

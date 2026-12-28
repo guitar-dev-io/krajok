@@ -92,10 +92,12 @@ jobs:
         run: |
           cargo build --release
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          case $v in *-*) ;; *) echo MSI=yes >> "$GITHUB_ENV" ;; esac # an .msi has no versions like 1.6.4-rc.1: those are only the portable zip
           mkdir -p "out/Kajok - Mirror"
           cp target/release/kajok.exe ../core/target/release/krajok-core.exe ../dev/win-x64/{adb.exe,AdbWinApi.dll,AdbWinUsbApi.dll} ../THIRD_PARTY.txt "out/Kajok - Mirror/"
           (cd out && 7z a -tzip "Kajok-Tauri-$v-windows-x64-portable.zip" "Kajok - Mirror" > /dev/null && ls -l *.zip "Kajok - Mirror")
       - name: Installer
+        if: env.MSI
         shell: pwsh
         run: |
           $v = [regex]::Match((Get-Content desktop/Cargo.toml -Raw), '(?m)^version = "(.*)"').Groups[1].Value
@@ -114,6 +116,7 @@ jobs:
           if-no-files-found: error
       # put in, started from where it is, and taken out again
       - name: Try the installer
+        if: env.MSI
         shell: pwsh
         run: |
           $msi = (Get-Item desktop/out/*.msi).FullName; $dir = "$env:LOCALAPPDATA\Programs\Kajok"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Kajok - Mirror.lnk"
