@@ -17,6 +17,18 @@ const o = JSON.parse(require('child_process').execFileSync('python3', ['-c', 'im
 assert.deepEqual(o, { model: 'x', mcp_servers: { other: { command: 'y' }, krajok: { command: cmd, args } }, tui: { a: 1 } }); assert(t.includes('# keep'));
 assert.deepEqual(remove(l), []); assert.deepEqual(st(), ['off', 'off', 'off']); assert.deepEqual(JSON.parse(fs.readFileSync(p('.claude.json'))), claude); assert(!fs.readFileSync(p('.codex/config.toml'), 'utf8').includes('krajok'));
 fs.writeFileSync(p('.claude.json'), '{ broken'); assert.equal(install(l, cmd, args).length, 1); assert.equal(fs.readFileSync(p('.claude.json'), 'utf8'), '{ broken'); assert.equal(st()[1], 'bad');
+// Kiro: comments and every other character stay (dev/jsonc.json is also read by the test in desktop/src/ai.rs)
+fs.mkdirSync(p('.kiro')); const k = clients(h, {}, 'darwin').filter(c => c.name === 'Kiro'), as = k[0].as, cases = require('./jsonc.json'), seen = s => (s.match(/keep/g) || []).length;
+assert.deepEqual(install(k, cmd, args), []); assert.deepEqual(JSON.parse(fs.readFileSync(p('.kiro/settings/mcp.json'))), { mcpServers: { krajok: { command: cmd, args } } }); // no folder `settings` before
+const rest = s => { const o = as.get(s); if (o.mcpServers) { delete o.mcpServers.krajok; if (!Object.keys(o.mcpServers).length) delete o.mcpServers; } return o; };
+for (const c of cases) {
+  const on = as.put(c, cmd, args), off = as.drop(on);
+  assert.equal(as.state(on, cmd, args), 'on', on); assert.equal(as.command(on), cmd); assert.equal(as.state(off), 'off', off);
+  assert.deepEqual(rest(on), rest(c)); assert.deepEqual(rest(off), rest(c)); assert.equal(seen(on), seen(c), on); assert.equal(seen(off), seen(c), off);
+}
+assert.equal(as.drop(as.put(cases[0], cmd, args)), cases[0]); assert.deepEqual(as.get(as.put(cases[1], cmd, args)).mcpServers.krajok.autoApprove, ['screenshot']);
+for (const bad of ['{ broken', '{"mcpServers": []}', '[]', '{} /* open']) assert.throws(() => as.put(bad, cmd, args), bad);
+assert.equal(clients(h, { KIRO_HOME: p('.codex') }, 'darwin').find(c => c.name === 'Kiro').file, p('.codex/settings/mcp.json'));
 (async () => {
   const d = door(p('u/mcp.json'), async (t, a) => ({ text: t + a.x })); await d.open(); const at = JSON.parse(fs.readFileSync(p('u/mcp.json'))); assert.equal(fs.statSync(p('u/mcp.json')).mode & 0o777, 0o600);
   const say = s => new Promise(r => { let b = ''; const c = net.connect(at.port, '127.0.0.1', () => c.write(s)); c.on('data', x => { b += x; }); c.on('close', () => r(b)); });
