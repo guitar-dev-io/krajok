@@ -1,0 +1,13 @@
+[
+ "{\n  // keep 1\n  \"mcpServers\": {\n    \"a\": {\n      \"env\": { // keep \"x\": {\n        //\"P\": \"keep/y\"\n        \"P\": \"http://h/*keep*/\\\"}\"\n      }\n    }\n  },\n  \"powers\": { \"mcpServers\": { \"krajok\": 1 } }\n}\n",
+ "{\"mcpServers\": {\"a\": {}, /* keep */ \"krajok\": {\"command\": \"/old\", \"args\": [], \"autoApprove\": [\"screenshot\"]}}}",
+ "{\n  \"mcpServers\": {\n    \"krajok\": { \"command\": \"/old\" }, // keep\n    \"b\": { \"url\": \"https://keep\" },\n  },\n}\n",
+ "{\n  \"mcpServers\": {\n    \"b\": {}, // keep\n    \"krajok\": { \"command\": \"/old\" },\n  }\n}",
+ "{ \"mcpServers\": { \"krajok\": {}, } }",
+ "",
+ "{}",
+ "{ /* keep */ }",
+ "{ \"mcpServers\": {} }",
+ "{ \"mcpServers\": { // keep\n } }",
+ "{\r\n  \"ก\": \"keep ข\", // keep ค\r\n  \"n\": [1, {\"}\": \"]\"}],\r\n  \"z\": null\r\n}\r\n"
+]

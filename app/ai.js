@@ -45,6 +45,7 @@ const read = f => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e
 /** Whole or not at all, with the old file kept beside it the first time. */
 function write(f, text) {
   let mode = 0o600;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
   try { f = fs.realpathSync(f); mode = fs.statSync(f).mode & 0o777; if (!fs.existsSync(f + '.krajok-backup')) fs.copyFileSync(f, f + '.krajok-backup'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   fs.writeFileSync(f + '.krajok-new', text, { mode }); fs.renameSync(f + '.krajok-new', f);
 }
@@ -55,6 +56,48 @@ const json = {
   command(text) { return this.get(text).mcpServers?.krajok?.command; },
   put(text, cmd, args) { const o = this.get(text); o.mcpServers = { ...o.mcpServers, krajok: { command: cmd, args } }; return JSON.stringify(o, null, 2) + '\n'; },
   drop(text) { const o = this.get(text); if (o.mcpServers) delete o.mcpServers.krajok; return JSON.stringify(o, null, 2) + '\n'; },
+};
+/** JSON with comments, which people keep in Kiro's file: only our own entry is written, every other character stays. */
+const jsonc = {
+  // the same length without comments; and without the commas that JSON does not allow
+  bare: text => text.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[^]*?\*\//g, m => (m[0] === '"' ? m : m.replace(/[^\n]/g, ' '))),
+  get(text) { return json.get(this.bare(text).replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, m => (m === ',' ? ' ' : m))); },
+  /** Where the entry `name` of the object that begins at `i` is, and the commas on both sides of it. */
+  find(s, i, name) {
+    const past = j => { while (/\s/.test(s[j])) j++; return j; }, text = j => { while (s[++j] !== '"') if (s[j] === '\\') j++; return j + 1; };
+    let before = -1, hit = null;
+    for (i = past(i + 1); s[i] !== '}';) {
+      const key = i, e = text(i), at = past(past(e) + 1);
+      let j = at, deep = 0;
+      do { if (s[j] === '"') j = text(j); else { deep += '{['.includes(s[j]) ? 1 : '}]'.includes(s[j]) ? -1 : 0; j++; } } while (deep || !/[\s,}]/.test(s[j]));
+      const c = past(j), comma = s[c] === ',' ? c : -1;
+      if (JSON.parse(s.slice(key, e)) === name) hit = { key, at, end: j, before, comma };
+      if (comma < 0) break;
+      before = comma; i = past(comma + 1);
+    }
+    return hit;
+  },
+  servers(text) { const s = this.bare(text), m = this.find(s, s.indexOf('{'), 'mcpServers'); if (m && s[m.at] !== '{') throw new Error('mcpServers is not an object'); return { s, m, ours: m && this.find(s, m.at, 'krajok') }; },
+  state(text, cmd, args) { const e = this.get(text).mcpServers?.krajok; return !e ? 'off' : same(e, cmd, args) ? 'on' : 'old'; },
+  command(text) { return this.get(text).mcpServers?.krajok?.command; },
+  put(text, cmd, args) {
+    const o = this.get(text), body = v => JSON.stringify(v, null, 2).replace(/\n/g, '\n    ');
+    if (!text.trim()) return json.put(text, cmd, args);
+    const { s, m, ours } = this.servers(text), into = (i, t, end) => text.slice(0, i + 1) + t + (/^\s*}/.test(s.slice(i + 1)) ? end : ',') + text.slice(i + 1);
+    // what the user allowed in Kiro (autoApprove, disabled) stays with it
+    if (ours) return text.slice(0, ours.at) + body({ ...o.mcpServers.krajok, command: cmd, args }) + text.slice(ours.end);
+    const e = '\n    "krajok": ' + body({ command: cmd, args });
+    return m ? into(m.at, e, '\n  ') : into(s.indexOf('{'), `\n  "mcpServers": {${e}\n  }`, '\n');
+  },
+  drop(text) {
+    this.get(text);
+    const { ours } = this.servers(text);
+    if (!ours) return text;
+    let a = ours.key, b = ours.comma < 0 ? ours.end : ours.comma + 1;
+    const line = /\n[ \t]*$/.exec(text.slice(0, a)); if (line && /^[ \t]*\r?(\n|$)/.test(text.slice(b))) a = line.index; // its lines whole
+    const head = text.slice(0, a);
+    return (ours.comma < 0 && ours.before >= 0 ? head.slice(0, ours.before) + head.slice(ours.before + 1) : head) + text.slice(b);
+  },
 };
 const toml = {
   // our own table, and those under it, up to the next table
@@ -72,11 +115,12 @@ const toml = {
 function clients(home, env, platform) {
   const desk = platform === 'darwin' ? [path.join(home, 'Library/Application Support/Claude')]
     : platform === 'win32' ? [path.join(env.LOCALAPPDATA || '', 'Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude'), path.join(env.APPDATA || '', 'Claude')] : [path.join(home, '.config/Claude')];
-  const dir = desk.find(d => fs.existsSync(d)) || desk[0], codex = env.CODEX_HOME || path.join(home, '.codex');
+  const dir = desk.find(d => fs.existsSync(d)) || desk[0], codex = env.CODEX_HOME || path.join(home, '.codex'), kiro = env.KIRO_HOME || path.join(home, '.kiro');
   return [
     { name: 'Claude Desktop', file: path.join(dir, 'claude_desktop_config.json'), there: dir, as: json },
     { name: 'Claude Code', file: path.join(home, '.claude.json'), there: path.join(home, '.claude.json'), as: json },
     { name: 'Codex', file: path.join(codex, 'config.toml'), there: codex, as: toml },
+    { name: 'Kiro', file: path.join(kiro, 'settings/mcp.json'), there: kiro, as: jsonc }, // the IDE and the CLI
   ].filter(c => fs.existsSync(c.there));
 }
 /** It starts a Kajok that was moved or deleted. */

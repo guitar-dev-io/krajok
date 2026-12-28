@@ -75,6 +75,7 @@ fn beside(f: &Path, end: &str) -> PathBuf { let mut s = f.as_os_str().to_owned()
 fn write(f: &Path, t: &str) -> Result<(), String> {
     #[allow(unused_mut)]
     let (mut f, mut mode) = (f.to_path_buf(), 0o600);
+    if let Some(d) = f.parent() { fs::create_dir_all(d).map_err(text)? }
     match fs::canonicalize(&f) {
         Ok(real) => {
             f = real;
@@ -91,12 +92,97 @@ fn write(f: &Path, t: &str) -> Result<(), String> {
 }
 
 #[derive(Clone, Copy)]
-enum As { Json, Toml }
+enum As { Json, Jsonc, Toml }
 fn object(t: &str) -> Result<Map<String, Value>, String> {
     let t = t.trim();
     match serde_json::from_str(if t.is_empty() { "{}" } else { t }).map_err(text)? { Value::Object(o) => Ok(o), _ => Err("not an object".into()) }
 }
 fn pretty(o: Map<String, Value>) -> String { serde_json::to_string_pretty(&o).unwrap_or_default() + "\n" }
+
+// JSON with comments, which people keep in Kiro's file: only our own entry is written, every other character stays.
+/// The end of the string that begins at `i`.
+fn quoted(s: &[u8], mut i: usize) -> usize { i += 1; while i < s.len() && s[i] != b'"' { i += if s[i] == b'\\' { 2 } else { 1 } } (i + 1).min(s.len()) }
+fn past(s: &[u8], mut i: usize) -> usize { while s.get(i).is_some_and(u8::is_ascii_whitespace) { i += 1 } i }
+/// The same length without comments.
+fn bare(t: &str) -> String {
+    let (mut s, mut i) = (t.as_bytes().to_vec(), 0);
+    while i < s.len() {
+        let end = if s[i] == b'"' { i = quoted(&s, i); continue }
+            else if s[i..].starts_with(b"//") { s[i..].iter().position(|c| *c == b'\n').map_or(s.len(), |n| i + n) }
+            else if s[i..].starts_with(b"/*") { match s[i + 2..].windows(2).position(|w| w == b"*/") { Some(n) => i + n + 4, None => return t.into() } }
+            else { i += 1; continue };
+        for c in &mut s[i..end] { if *c != b'\n' { *c = b' ' } }
+        i = end;
+    }
+    String::from_utf8(s).unwrap_or_else(|_| t.into())
+}
+/// And without the commas that JSON does not allow.
+fn commented(t: &str) -> Result<Map<String, Value>, String> {
+    let (mut s, mut i) = (bare(t).into_bytes(), 0);
+    while i < s.len() {
+        if s[i] == b'"' { i = quoted(&s, i); continue }
+        if s[i] == b',' && matches!(s.get(past(&s, i + 1)), Some(b'}' | b']')) { s[i] = b' ' }
+        i += 1;
+    }
+    object(&String::from_utf8(s).map_err(text)?)
+}
+/// Where an entry of an object is, and the commas on both sides of it.
+struct Entry { key: usize, at: usize, end: usize, before: Option<usize>, comma: Option<usize> }
+/// The entry `name` of the object that begins at `i`, in a text that `commented` could read.
+fn entry(s: &str, i: usize, name: &str) -> Option<Entry> {
+    let b = s.as_bytes();
+    let (mut i, mut before, mut hit) = (past(b, i + 1), None, None);
+    while i < b.len() && b[i] != b'}' {
+        let (key, e) = (i, quoted(b, i));
+        let at = past(b, past(b, e) + 1);
+        let (mut j, mut deep) = (at, 0);
+        loop {
+            match b.get(j)? { b'"' => j = quoted(b, j), c => { match c { b'{' | b'[' => deep += 1, b'}' | b']' => deep -= 1, _ => {} } j += 1 } }
+            if deep == 0 && b.get(j).is_none_or(|c| c.is_ascii_whitespace() || matches!(c, b',' | b'}')) { break }
+        }
+        let c = past(b, j);
+        let comma = (b.get(c) == Some(&b',')).then_some(c);
+        if serde_json::from_str::<String>(&s[key..e]).is_ok_and(|k| k == name) { hit = Some(Entry { key, at, end: j, before, comma }) }
+        if comma.is_none() { break }
+        before = comma;
+        i = past(b, c + 1);
+    }
+    hit
+}
+/// The list of programs, and our entry in it.
+fn servers(s: &str) -> Result<(Option<Entry>, Option<Entry>), String> {
+    let Some(m) = entry(s, s.find('{').unwrap_or(0), "mcpServers") else { return Ok((None, None)) };
+    if s.as_bytes().get(m.at) != Some(&b'{') { return Err("mcpServers is not an object".into()) }
+    let ours = entry(s, m.at, "krajok");
+    Ok((Some(m), ours))
+}
+fn put_commented(t: &str, cmd: &str, args: &[&str]) -> Result<String, String> {
+    let o = commented(t)?;
+    if t.trim().is_empty() { return As::Json.put(t, cmd, args) }
+    let s = bare(t);
+    let body = |v: &Value| serde_json::to_string_pretty(v).unwrap_or_default().replace('\n', "\n    ");
+    let into = |i: usize, new: String, end: &str| format!("{}{new}{}{}", &t[..=i], if s.as_bytes().get(past(s.as_bytes(), i + 1)) == Some(&b'}') { end } else { "," }, &t[i + 1..]);
+    let (m, ours) = servers(&s)?;
+    if let Some(e) = ours {
+        // what the user allowed in Kiro (autoApprove, disabled) stays with it
+        let mut v = o["mcpServers"]["krajok"].clone();
+        if !v.is_object() { v = json!({}) }
+        v["command"] = json!(cmd); v["args"] = json!(args);
+        return Ok(format!("{}{}{}", &t[..e.at], body(&v), &t[e.end..]));
+    }
+    let e = format!("\n    \"krajok\": {}", body(&json!({ "command": cmd, "args": args })));
+    Ok(match m { Some(m) => into(m.at, e, "\n  "), None => into(s.find('{').unwrap_or(0), format!("\n  \"mcpServers\": {{{e}\n  }}"), "\n") })
+}
+fn drop_commented(t: &str) -> Result<String, String> {
+    commented(t)?;
+    let Some(e) = servers(&bare(t))?.1 else { return Ok(t.into()) };
+    let (mut a, b) = (e.key, e.comma.map_or(e.end, |c| c + 1));
+    let blank = |s: &str| s.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\r'));
+    if let Some(n) = t[..a].rfind('\n') { if blank(&t[n + 1..a]) && blank(t[b..].split('\n').next().unwrap_or("")) { a = n } } // its lines whole
+    let mut out = t[..a].to_string();
+    if let (None, Some(c)) = (e.comma, e.before) { out.remove(c); }
+    Ok(out + &t[b..])
+}
 fn body(cmd: &str, args: &[&str]) -> String { format!("[mcp_servers.krajok]\ncommand = {}\nargs = {}\n", json!(cmd), json!(args)) }
 /// Without our own table and those under it, each up to the next table; and whether there was one.
 fn without(t: &str) -> (String, bool) {
@@ -112,16 +198,17 @@ fn without(t: &str) -> (String, bool) {
     (if s.is_empty() { String::new() } else { format!("{s}\n") }, true)
 }
 impl As {
+    fn object(self, t: &str) -> Result<Map<String, Value>, String> { if matches!(self, As::Jsonc) { commented(t) } else { object(t) } }
     fn state(self, t: &str, cmd: &str, args: &[&str]) -> Result<&'static str, String> {
         Ok(match self {
-            As::Json => { let o = object(t)?; match o.get("mcpServers").and_then(|m| m.get("krajok")).filter(|e| !e.is_null()) { None => "off", Some(e) if e["command"] == cmd && e["args"] == json!(args) => "on", _ => "old" } }
+            As::Json | As::Jsonc => { let o = self.object(t)?; match o.get("mcpServers").and_then(|m| m.get("krajok")).filter(|e| !e.is_null()) { None => "off", Some(e) if e["command"] == cmd && e["args"] == json!(args) => "on", _ => "old" } }
             As::Toml => if !without(t).1 { "off" } else if t.contains(&body(cmd, args)) { "on" } else { "old" },
         })
     }
     /// The program that our entry starts.
     fn command(self, t: &str) -> Option<String> {
         match self {
-            As::Json => object(t).ok()?.get("mcpServers")?.get("krajok")?.get("command")?.as_str().map(String::from),
+            As::Json | As::Jsonc => self.object(t).ok()?.get("mcpServers")?.get("krajok")?.get("command")?.as_str().map(String::from),
             As::Toml => t.split('\n').skip_while(|l| l.trim() != "[mcp_servers.krajok]").skip(1).take_while(|l| !l.trim_start().starts_with('['))
                 .find_map(|l| serde_json::from_str(l.trim().strip_prefix("command")?.trim_start().strip_prefix('=')?.trim()).ok()),
         }
@@ -135,6 +222,7 @@ impl As {
                 m["krajok"] = json!({ "command": cmd, "args": args });
                 Ok(pretty(o))
             }
+            As::Jsonc => put_commented(t, cmd, args),
             As::Toml => {
                 if t.lines().any(|l| l.trim_start_matches([' ', '\t']).strip_prefix("mcp_servers").is_some_and(|r| r.trim_start_matches([' ', '\t']).starts_with('='))) { return Err("config.toml เขียน mcp_servers แบบบรรทัดเดียว เพิ่มเองไม่ได้".into()) }
                 let t = without(t).0;
@@ -146,6 +234,7 @@ impl As {
     fn drop(self, t: &str) -> Result<String, String> {
         match self {
             As::Json => { let mut o = object(t)?; if let Some(m) = o.get_mut("mcpServers").and_then(Value::as_object_mut) { m.shift_remove("krajok"); } Ok(pretty(o)) }
+            As::Jsonc => drop_commented(t),
             As::Toml => Ok(without(t).0),
         }
     }
@@ -159,8 +248,9 @@ pub fn clients(home: &Path) -> Vec<Client> {
         else if cfg!(windows) { vec![env("LOCALAPPDATA").unwrap_or_default().join("Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude"), env("APPDATA").unwrap_or_default().join("Claude")] }
         else { vec![home.join(".config/Claude")] };
     let dir = desk.iter().find(|d| d.exists()).unwrap_or(&desk[0]).clone();
-    let (codex, code) = (env("CODEX_HOME").unwrap_or_else(|| home.join(".codex")), home.join(".claude.json"));
-    [("Claude Desktop", dir.join("claude_desktop_config.json"), dir, As::Json), ("Claude Code", code.clone(), code, As::Json), ("Codex", codex.join("config.toml"), codex, As::Toml)]
+    let (codex, code, kiro) = (env("CODEX_HOME").unwrap_or_else(|| home.join(".codex")), home.join(".claude.json"), env("KIRO_HOME").unwrap_or_else(|| home.join(".kiro")));
+    [("Claude Desktop", dir.join("claude_desktop_config.json"), dir, As::Json), ("Claude Code", code.clone(), code, As::Json), ("Codex", codex.join("config.toml"), codex, As::Toml),
+        ("Kiro", kiro.join("settings/mcp.json"), kiro, As::Jsonc)] // the IDE and the CLI
         .into_iter().filter(|c| c.2.exists()).map(|(name, file, _, as_)| Client { name, file, as_ }).collect()
 }
 /// It starts a Kajok that was moved or deleted.
@@ -204,6 +294,28 @@ mod tests {
         assert_eq!(install(&l, cmd, &args).as_array().unwrap().len(), 1);
         assert_eq!(fs::read_to_string(h.join("c.json")).unwrap(), "{ broken");
         fs::remove_dir_all(h).unwrap();
+    }
+    /// The same cases as in dev/test_ai.js.
+    #[test]
+    fn a_file_with_comments() {
+        let (cmd, args, a) = ("/K\"/core", ["mcp", "/a b/mcp.json"], As::Jsonc);
+        let cases: Vec<String> = serde_json::from_str(include_str!("../../dev/jsonc.json")).unwrap();
+        for t in &cases {
+            let on = a.put(t, cmd, &args).unwrap();
+            assert_eq!(a.state(&on, cmd, &args).unwrap(), "on", "{on}");
+            assert_eq!(a.command(&on).as_deref(), Some(cmd));
+            let (mut was, mut is) = (commented(t).unwrap(), commented(&on).unwrap());
+            for o in [&mut was, &mut is] { if let Some(m) = o.get_mut("mcpServers").and_then(Value::as_object_mut) { m.shift_remove("krajok"); if m.is_empty() { o.shift_remove("mcpServers"); } } }
+            assert_eq!(was, is, "{on}");
+            let off = a.drop(&on).unwrap();
+            assert_eq!(a.state(&off, cmd, &args).unwrap(), "off", "{off}");
+            for s in [&on, &off] { assert_eq!(s.matches("keep").count(), t.matches("keep").count(), "{s}") }
+        }
+        let t = &cases[0];
+        assert_eq!(&a.drop(&a.put(t, cmd, &args).unwrap()).unwrap(), t); // back to the very same text
+        let old = commented(&a.put(&cases[1], cmd, &args).unwrap()).unwrap();
+        assert_eq!(old["mcpServers"]["krajok"]["autoApprove"], json!(["screenshot"]));
+        for bad in ["{ broken", "{\"mcpServers\": []}", "[]", "{} /* open"] { assert!(a.put(bad, cmd, &args).is_err(), "{bad}") }
     }
     #[test]
     fn the_door() {

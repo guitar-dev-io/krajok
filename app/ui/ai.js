@@ -5,7 +5,7 @@ import { $, el, host, toast, ctx } from './base.js';
 export async function aiSays(bad = [], more = '') {
   const l = await host.aiStatus(), of = s => l.filter(c => c.state === s).map(c => c.name).join(', '), on = of('on'), old = of('old'), off = of('off'), broken = of('bad');
   $('aiIn').textContent = on || old ? 'ติดตั้งใหม่' : 'ติดตั้ง'; $('aiIn').disabled = !l.length; $('aiOut').hidden = !on && !old;
-  $('aiSays').textContent = bad.length ? 'ทำไม่สำเร็จ: ' + bad.join(' · ') : !l.length ? 'ไม่พบ Claude Desktop, Claude Code หรือ Codex ในเครื่องนี้'
+  $('aiSays').textContent = bad.length ? 'ทำไม่สำเร็จ: ' + bad.join(' · ') : !l.length ? 'ไม่พบ Claude Desktop, Claude Code, Codex หรือ Kiro ในเครื่องนี้'
     : [on && 'ติดตั้งแล้วใน ' + on, old && 'ต้องติดตั้งใหม่ใน ' + old, off && 'ยังไม่ได้ติดตั้งใน ' + off, broken && 'อ่านไฟล์ตั้งค่าไม่ได้: ' + broken, on && !ctx.set.ai && 'แต่ยังไม่ได้อนุญาตให้ AI ควบคุม'].filter(Boolean).join(' · ') + more;
 }
 $('aiIn').onclick = async () => {
