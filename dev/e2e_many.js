@@ -1,5 +1,5 @@
 // Several phones at once, a window each: the fake iPhone with its live picture and Bluetooth, and the fake Android phone.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokmany-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -10,8 +10,7 @@ const cores = () => execSync(`pgrep -f ${JSON.stringify(CORE)} || true`).toStrin
   const start = (f, l) => { const p = spawn('python3', [__dirname + '/' + f, l], { stdio: ['ignore', 'pipe', 'inherit'] }); return new Promise(r => p.stdout.once('data', d => r([p, String(d).trim()]))); };
   const [ios, iport] = await start('fake_ios16.py', tmp + '/ios.log'), [adb, aport] = await start('fake_adb.py', tmp + '/adb.log'), before = cores();
   await new Promise(r => { const s = net.connect(+aport, '127.0.0.1', () => s.write('000etest:authorize')); s.on('data', () => { s.destroy(); r(); }); });
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + iport, ANDROID_ADB_SERVER_PORT: aport, KRAJOK_BT_LOG: tmp + '/bt.log', KRAJOK_CORE: CORE } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + iport, ANDROID_ADB_SERVER_PORT: aport, KRAJOK_BT_LOG: tmp + '/bt.log', KRAJOK_CORE: CORE } });
   const errs = [], watch = w => { w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (process.env.V) console.log(m.text()); if (m.type() === 'error') errs.push(m.text()); }); return w; };
   const a = watch(await app.firstWindow()), go = (w, n) => w.click(`.dev:has-text("${n}") .go`), fps = async w => { let f = 0; for (let i = 0; i < 6 && f < 51; i++) { f = Math.max(f, +await w.textContent('#fps b')); await wait(700); } return f; } /* the best of a few: the machine is busy */, title = async w => app.evaluate((_, t) => t, await (await app.browserWindow(w)).evaluate(b => b.getTitle()));
   await a.waitForSelector('.dev:has-text("Xiaomi")', { timeout: 9000 }); await go(a, 'iPhone 8'); await a.waitForSelector('body.live', { timeout: 20000 }); await wait(2500);

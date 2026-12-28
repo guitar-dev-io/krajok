@@ -1,5 +1,5 @@
 // Several Android phones controlled at once (group.js): a window each, against the fake phones.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokgroup-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -10,8 +10,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(l =
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
   await tell('test:authorize'); for (const n of ['SER5', 'SER6']) await tell(`test:phone:${n}|${n}`);
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const errs = [], until = async (f, what, ms = 9000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(120)) if (await f()) return; throw new Error('not in time: ' + what); };
   const w = [await app.firstWindow()], open = async (p, s) => { p.on('pageerror', e => errs.push(e.message)); await p.waitForSelector('.dev .go', { timeout: 9000 }); await p.evaluate(s => krajok.connect({ udid: 'adb:' + s }, s), s); await p.waitForSelector('body.live', { timeout: 20000 }); await until(() => p.evaluate(() => krajok.screen.first), 'a picture on ' + s); };
   try {

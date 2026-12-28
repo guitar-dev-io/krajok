@@ -468,7 +468,7 @@ export default [["iPhone และ Android ของคุณ บนจอคอ
 ["ออกจาก Kajok","Quit Kajok"],
 ["เปิดอีกเครื่อง","Open another phone"],
 ["ย่อ","Minimize"],
-["ย้าย Kajok (ไฟล์ Krajok.app) ไปไว้ในโฟลเดอร์ Applications แล้วเปิดใหม่ก่อน","Move Kajok (the file Krajok.app) into the Applications folder and open it again first"],
+["ย้าย Kajok ไปไว้ในโฟลเดอร์ Applications แล้วเปิดใหม่ก่อน","Move Kajok into the Applications folder and open it again first"],
 ["GitHub ให้ถามได้จำกัดต่อชั่วโมง ลองใหม่ภายหลัง","GitHub limits how often it can be asked per hour, try again later"],
 ["GitHub ตอบ","GitHub answered"],
 ["config.toml เขียน mcp_servers แบบบรรทัดเดียว เพิ่มเองไม่ได้","config.toml writes mcp_servers on one line; it cannot be added automatically"],

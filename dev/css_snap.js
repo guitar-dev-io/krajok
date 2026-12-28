@@ -1,6 +1,6 @@
 // The computed style of every element in many states of the window, written to a file: run before and after a change to
 // the CSS, and compare the two with `node css_snap.js --diff a.json b.json`. Nothing here is a test of its own.
-const { _electron } = require('playwright-core');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path');
 if (process.argv[2] === '--diff') {
@@ -19,8 +19,7 @@ const out = process.argv[2], show = process.argv[3], tmp = fs.mkdtempSync('/tmp/
   const fake = spawn('python3', [__dirname + '/fake_adb.py', tmp + '/adb.log'], { stdio: ['ignore', 'pipe', 'ignore'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_ADB_START: 'no', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_ADB_START: 'no', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), all = {};
   if (show) await w.evaluate(q => { window.SHOW = q; }, show); // a selector whose every property is kept, to see what differs
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 40, y: 40, width: 820, height: 700 }));
@@ -45,9 +44,8 @@ const out = process.argv[2], show = process.argv[3], tmp = fs.mkdtempSync('/tmp/
       return r;
     });
   };
-  const both = async (name, act) => { // with the system's glass and without, light and dark
-    for (const scheme of ['light', 'dark']) {
-      await w.emulateMedia({ colorScheme: scheme });
+  const both = async (name, act) => { // with the system's glass and without, light or dark as the system is now
+    for (const scheme of [await w.evaluate(() => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))]) {
       for (const glass of [true, false]) { await w.evaluate(g => document.documentElement.classList.toggle('glass', g), glass); if (act) await act(); await snap(`${name} ${scheme}${glass ? ' glass' : ''}`); }
     }
   };
@@ -56,8 +54,8 @@ const out = process.argv[2], show = process.argv[3], tmp = fs.mkdtempSync('/tmp/
   await both('home'); if (process.env.SNAP_ONLY) { fs.writeFileSync(out, JSON.stringify(all)); await app.close(); fake.kill(); return; }
   await root('bare', true); await both('home bare'); await root('bare', false);
   await w.click('#openSettings'); await both('settings'); await w.keyboard.press('Escape');
-  await w.setViewportSize({ width: 500, height: 640 }); await snap('home narrow'); await w.click('#openSettings'); await snap('settings narrow'); await w.keyboard.press('Escape');
-  await w.setViewportSize({ width: 820, height: 672 });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(500, 640)); await snap('home narrow'); await w.click('#openSettings'); await snap('settings narrow'); await w.keyboard.press('Escape');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(820, 672));
   await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(2000);
   await both('live');
   for (const side of ['left', 'top', 'bottom']) { await root('bar-' + side, true); await both('live ' + side); await root('nobar', true); await snap('live nobar ' + side); await root('nobar', false); await root('bar-' + side, false); }

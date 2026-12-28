@@ -1,5 +1,5 @@
 // The whole app against the fake iOS 16 phone, and the input paths of iOS 27 as the window sends them.
-const { _electron, tauri } = require('./driver');
+const kajok = require('./driver');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajok2-'), logf = tmp + '/ios.log', wait = ms => new Promise(r => setTimeout(r, ms));
@@ -12,8 +12,7 @@ const CORE = process.env.CORE || path.join(__dirname, '../core/target/fake/relea
   const fake = spawn('python3', [__dirname + '/fake_ios16.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => fake.kill()); // also when a step fails
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ lang: 'th', uxplay: __dirname + '/fake_uxplay.sh' }));
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_USB: 'no', KRAJOK_CORE: CORE } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_USB: 'no', KRAJOK_CORE: CORE } });
   const w = await app.firstWindow(), errs = [];
   w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const toast = () => w.textContent('#toast');
@@ -22,7 +21,7 @@ const CORE = process.env.CORE || path.join(__dirname, '../core/target/fake/relea
   await w.click('.dev input'); await wait(500); assert.deepEqual(log().find(l => l[0] === 'set'), ['set', 'com.apple.mobile.wireless_lockdown', 'EnableWifiConnections', true]); ok('Wi-Fi switch');
   await w.click('.dev .go'); await w.waitForSelector('body.live', { timeout: 20000 }); await wait(2500);
   const s = await w.evaluate(() => ({ c: krajok.live.caps, w: krajok.screen.w, h: krajok.screen.h, k: krajok.screen.codec }));
-  assert.deepEqual(s, { c: { stream: false, touch: false, keys: false, buttons: false, clipboard: false, launch: true, live: false }, w: 750, h: 1334, k: 3 }); ok('iOS 16 screenshots, ' + await w.textContent('#fps b') + ' FPS from a phone that gives 8');
+  assert.deepEqual(s, { c: { stream: false, touch: false, keys: false, buttons: false, clipboard: false, files: true, launch: true, live: false }, w: 750, h: 1334, k: 3 }); ok('iOS 16 screenshots, ' + await w.textContent('#fps b') + ' FPS from a phone that gives 8');
   assert((await toast()).includes('Bluetooth')); await w.screenshot({ path: tmp + '/2.png' });
   const b = await w.locator('#screen').boundingBox();
   // nothing to tap with yet: the toast at the start says why, and what cannot be used looks so; a click is no error
@@ -34,12 +33,11 @@ const CORE = process.env.CORE || path.join(__dirname, '../core/target/fake/relea
     assert(['unsupported', 'btwait'].includes(e?.code), op + ' ' + e?.code); // btwait: it would go over Bluetooth, which is not paired yet
   } ok('unsupported features are refused by the window and by the core');
   await w.click('#b-shot'); await w.waitForSelector('.shot img'); await w.screenshot({ path: tmp + '/shot1.png' });
-  if (!tauri) await app.evaluate(({ BrowserWindow }) => { const c = BrowserWindow.getAllWindows()[0].webContents; globalThis.drags = []; c.startDrag = d => globalThis.drags.push([d.file, d.icon.getSize().height]); });
-  const drags = () => (tauri ? app.ask({ do: 'drags' }) : app.evaluate(() => globalThis.drags));
+  const drags = () => app.ask({ do: 'drags' });
   const drag = s => w.dispatchEvent(s, 'dragstart'); await drag('.shot img'); await wait(150); let g = await drags();
   assert(g.length === 1 && /iPhone 8 จำลอง .*\.png$/.test(g[0][0]) && fs.existsSync(g[0][0]) && g[0][1] === 160, JSON.stringify(g)); ok('a captured picture can be dragged out as a file');
   await w.click('.shot .open'); await w.waitForSelector('#picture[open]'); await wait(200); assert.deepEqual(await w.evaluate(() => [viewImg.naturalWidth, viewImg.naturalHeight]), [750, 1334]); await w.screenshot({ path: tmp + '/shot2.png' });
-  await drag('#viewImg'); await w.click('#viewCopy'); await wait(200); assert.deepEqual(tauri ? await app.ask({ do: 'copied' }) : await app.evaluate(async ({ clipboard, nativeImage }) => { const [i] = await clipboard.read(), b = await i.getType('image/png'); return nativeImage.createFromBuffer(Buffer.from(await b.arrayBuffer())).getSize(); }), { width: 750, height: 1334 }); assert.equal((await drags()).length, 2);
+  await drag('#viewImg'); await w.click('#viewCopy'); await wait(200); assert.deepEqual(await app.ask({ do: 'copied' }), { width: 750, height: 1334 }); assert.equal((await drags()).length, 2);
   await w.evaluate(() => host.drag('/etc/passwd', document.querySelector('.shot img').src)); await wait(100); assert.equal((await drags()).length, 2); await w.click('#picture button.main'); await w.click('.shot > button:last-child'); assert.equal(await w.locator('.shot').count(), 0); ok('preview, copy, and only its own files'); await w.click('#b-rec'); await wait(3000); await w.click('#b-rec'); await wait(1000); assert.equal(await w.locator('.shot.video').count(), 1); await w.screenshot({ path: tmp + '/shot3.png' }); ok('screenshot and recording');
   await w.click('#b-list'); await w.waitForSelector('#appRows .tile'); let a = await w.locator('#appRows .tile').allTextContents(); assert.equal(a.length, 2); assert(a[0].includes('Notes X')); await w.screenshot({ path: tmp + '/3.png' });
   await w.click('#appRows .tile:first-child'); await w.click('#appOne .risk'); await w.click('#appOne .risk'); await wait(1500);

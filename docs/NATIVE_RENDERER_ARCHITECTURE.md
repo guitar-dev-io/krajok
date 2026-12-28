@@ -1,7 +1,7 @@
 # ตัวแสดงภาพ native
 
 บน macOS ให้ระบบถอดรหัสและแสดงภาพเองได้ (`AVSampleBufferDisplayLayer`) เป็นตัวเลือกทดลองใน ตั้งค่า > ทั่วไป > หน้าต่าง
-ค่าเริ่มต้นยังเป็น canvas ในหน้าเว็บ Windows และ Electron ใช้ canvas อย่างเดียว ผลวัดอยู่ใน [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md)
+ค่าเริ่มต้นยังเป็น canvas ในหน้าเว็บ Windows ใช้ canvas อย่างเดียว ผลวัดอยู่ใน [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md)
 
 ## ทางเดินของภาพ
 

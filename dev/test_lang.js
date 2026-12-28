@@ -5,11 +5,13 @@ const ok = t => console.log('ok  ' + t);
 (async () => {
   const { english } = await import('../app/ui/lang.js');
   const TH = /[\u0E00-\u0E7F]/, root = path.join(__dirname, '..');
-  const files = ['app/ui/index.html', 'app/ui/term.html', ...fs.readdirSync(root + '/app/ui').filter(f => f.endsWith('.js') && f !== 'lang-en.js').map(f => 'app/ui/' + f), 'app/main.js', 'app/ai.js',
+  const files = ['app/ui/index.html', 'app/ui/term.html', ...fs.readdirSync(root + '/app/ui').filter(f => f.endsWith('.js') && f !== 'lang-en.js').map(f => 'app/ui/' + f),
+    ...fs.readdirSync(root + '/desktop/src').filter(f => f.endsWith('.rs')).map(f => 'desktop/src/' + f),
     ...fs.readdirSync(root + '/core/src').filter(f => f.endsWith('.rs')).map(f => 'core/src/' + f), ...fs.readdirSync(root + '/core/src/aoa').map(f => 'core/src/aoa/' + f)];
   const left = [];
   for (const f of files) {
     let s = fs.readFileSync(path.join(root, f), 'utf8');
+    if (f.startsWith('desktop')) s = s.split('#[cfg(test)]')[0];
     let texts;
     if (f.endsWith('.html')) {
       s = s.replace(/<small class="tech">[^<]*<\/small>/g, '');

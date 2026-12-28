@@ -1,5 +1,5 @@
 //! One window per phone, each with a core of its own: what goes wrong with one phone leaves the others alone.
-//! Places and sizes are logical pixels of the whole window, as Electron kept them in settings.json.
+//! Places and sizes are logical pixels of the whole window in settings.json.
 //! Never ask a window anything while a lock is held: the answer comes from the main thread, which may want that lock.
 use crate::{K, k, sys, text};
 use serde_json::{Value, json};

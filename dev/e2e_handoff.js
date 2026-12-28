@@ -1,7 +1,7 @@
 // One Android phone by cable and by Wi-Fi: its window goes from one to the other and back, asked for or because the way in
 // use broke, with what was set, held and recorded; and it does not go where it should not. Against the fake adb server.
 // usage: node e2e_handoff.js [a|b|c] ; a: what works, b: what must not happen, and two phones, c: UHID, sound, and what needs a yes; all when left out
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -13,8 +13,7 @@ async function run(part) {
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise((r, no) => { const b = Buffer.from(q), s = net.connect(+port, '127.0.0.1', () => s.write(b.length.toString(16).padStart(4, '0') + q)); s.on('data', d => { s.destroy(); /^OKAY/.test(d) ? r() : no(new Error(q + ': ' + d)); }); });
   if (part === 'c') fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ audio: true, input: 'uhid' }));
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: process.env.KRAJOK_CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: process.env.KRAJOK_CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
   const errs = [], watch = w => { w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); return w; };
   const w = watch(await app.firstWindow()), ev = (f, a) => w.evaluate(f, a);
   const at = async (p, x, y) => { const b = await p.locator('#screen').boundingBox(); return [b.x + x * b.width, b.y + y * b.height]; };

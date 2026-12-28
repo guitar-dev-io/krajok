@@ -1,5 +1,5 @@
 // Files dropped on the window and the phone's notifications on this computer, against the fake Android phone.
-const { _electron, tauri } = require('./driver');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokfiles-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -9,8 +9,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
   const fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   let outbox = '';
   const toast = () => w.textContent('#toast');
@@ -69,10 +68,10 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     }, [type, files, at, mime]);
     assert.deepEqual(await hold('dragover', ['/x/a.txt'], .5), ['วางเพื่อเก็บไว้ในมือถือ']);
     assert.deepEqual(await hold('dragover', ['/x/game.apk'], .2), ['วางตรงนี้เพื่อติดตั้ง *', 'วางตรงนี้เพื่อเก็บเป็นไฟล์']);
-    assert.deepEqual(await hold('dragover', [], .8, 'application/vnd.android.package-archive'), ['วางตรงนี้เพื่อติดตั้ง', 'วางตรงนี้เพื่อเก็บเป็นไฟล์ *']); // Electron tells the kind, not the name
+    assert.deepEqual(await hold('dragover', [], .8, 'application/vnd.android.package-archive'), ['วางตรงนี้เพื่อติดตั้ง', 'วางตรงนี้เพื่อเก็บเป็นไฟล์ *']); // the kind only, without a name
     await w.screenshot({ path: tmp + '/zones.png' });
     assert.deepEqual(await hold('dragleave', [], 0), []); ok('a file held over the window shows where it goes; an app has two places');
-    if (tauri) { // the page of Electron cannot be told a path: there the drop itself is for the hand
+    {
       n = log().length; await hold('dragover', [apk], .2); await hold('drop', [apk], .2); await until(() => log().slice(n).some(l => l[0] === 'apk'), 'installed from its place');
       await until(async () => (await toast()).includes('ติดตั้ง game.apk แล้ว'), 'said'); n = log().length;
       await hold('dragover', [apk], .8); await hold('drop', [apk], .8); await until(() => log().slice(n).some(l => l[0] === 'push' && l[1].includes('/game.apk,')), 'kept'); assert(!log().slice(n).some(l => l[0] === 'apk'));
@@ -80,12 +79,10 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
       await hold('drop', [apk], .2); await w.waitForSelector('#dropAsk[open]'); assert.equal(await w.textContent('#dropWhat'), 'game.apk'); await w.click('#dropAsk button[value=""]'); await wait(300); assert(!log().slice(n).some(l => ['apk', 'push'].includes(l[0])));
       await hold('drop', [apk], .2); await w.waitForSelector('#dropAsk[open]'); await w.click('#dropAsk button[value=keep]'); await until(() => log().slice(n).some(l => l[0] === 'push'), 'kept after the question'); await until(async () => (await toast()).includes('ส่ง game.apk ไปที่'), 'said');
       ok('an .apk dropped on “install” is installed, on “keep” it is a file; where the place was not shown it is asked');
-    } else {
-      n = log().length; await w.evaluate(f => krajok.sendFile(f, 'game.apk', true), apk); await until(() => log().slice(n).some(l => l[0] === 'push' && l[1].includes('game.apk')), 'kept'); ok('an .apk kept as a file');
     }
 
     // picked in the list of apps: asked the same
-    if (tauri) await w.evaluate(f => { host.pick = async () => f; }, apk); else await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, apk);
+    await w.evaluate(f => { host.pick = async () => f; }, apk);
     for (const [way, got] of [['install', 'apk'], ['keep', 'push'], ['', '']]) {
       n = log().length; await w.click('#b-list'); await w.waitForSelector('#appRows .tile'); await w.click('#appInstall'); await w.waitForSelector('#dropAsk[open]'); assert.equal(await w.textContent('#dropWhat'), 'game.apk');
       await w.click(`#dropAsk button[value="${way}"]`); if (got) await until(() => log().slice(n).some(l => l[0] === got && (got === 'apk' || l[1].includes('/game.apk,'))), way); else await wait(400);
@@ -103,8 +100,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     await w.click('#fRows [data-name="งาน"]'); await until(async () => (await names())[0] === 'x.txt', 'into a folder'); await w.click('#fUp'); await until(async () => (await names()).length === 6, 'and back');
     await tell('test:may ls 0'); await w.click('#fAgain'); await until(() => log().some(l => l[0] === 'list' && l[2] === 'v1'), 'the older way'); await until(async () => (await names()).length === 6, 'listed the older way'); await tell('test:may ls 1');
     ok('the files on the phone: folders first, then the newest; also as an older Android lists them');
-    if (!tauri) await app.evaluate(({ BrowserWindow }) => { const c = BrowserWindow.getAllWindows()[0].webContents; globalThis.drags = []; c.startDrag = d => globalThis.drags.push([d.files || d.file, d.icon.getSize().height]); });
-    const drags = () => (tauri ? app.ask({ do: 'drags' }) : app.evaluate(() => globalThis.drags)), drag = name => w.evaluate(n => document.querySelector(`#fRows [data-name="${n}"]`).dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true })), name);
+    const drags = () => app.ask({ do: 'drags' }), drag = name => w.evaluate(n => document.querySelector(`#fRows [data-name="${n}"]`).dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true })), name);
     await drag('new pic.jpg'); await until(async () => (await drags()).length === 1, 'dragged'); const out = (await drags())[0][0];
     assert.equal(path.basename(out), 'new pic.jpg'); assert(out.includes('Krajok-files-')); assert.equal(fs.readFileSync(out, 'latin1'), '300000'.repeat(60000).slice(0, 300000)); assert.equal(Math.round(fs.statSync(out).mtimeMs / 1000), 1700000000);
     n = log().length; await drag('new pic.jpg'); await until(async () => (await drags()).length === 2, 'again'); assert(!log().slice(n).some(l => l[0] === 'take'), 'taken once');
@@ -122,7 +118,7 @@ const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSO
     assert.deepEqual(fs.readdirSync(saved).sort(), ['old 2.pdf', 'old.pdf']); assert((await w.textContent('#fSay')).includes('บันทึก old.pdf แล้ว')); ok('saved in a folder; a file that is there stays');
     await tell('test:file:/sdcard/Download/gone.txt|0|1'); // an empty one comes too
     await w.click('#fAgain'); await until(async () => (await names()).includes('gone.txt'), 'read again'); await w.click('#fRows [data-name="gone.txt"]'); await w.evaluate(d => krajok.saveFiles(d), saved); assert.equal(fs.statSync(saved + '/gone.txt').size, 0);
-    if (tauri) { await w.click('#fPlaces [data-dir="/sdcard/Pictures"]'); n = log().length; await hold('dragover', [doc], .5); assert(await w.evaluate(() => document.getElementById('phoneFiles').classList.contains('takes') && !document.documentElement.classList.contains('dropping'))); await wait(100);
+    { await w.click('#fPlaces [data-dir="/sdcard/Pictures"]'); n = log().length; await hold('dragover', [doc], .5); assert(await w.evaluate(() => document.getElementById('phoneFiles').classList.contains('takes') && !document.documentElement.classList.contains('dropping'))); await wait(100);
       await w.evaluate(() => { const real = Date.now; Date.now = () => real() + 61000; }); await hold('drop', [doc], .5); await until(() => log().slice(n).some(l => l[0] === 'push' && l[1].startsWith('/sdcard/Pictures/')), 'into the folder that is open'); ok('a file dropped on it goes into the folder that is open'); }
     await w.click('#phoneFiles header button[value=cancel]'); assert(!await w.evaluate(() => document.getElementById('phoneFiles').open));
 

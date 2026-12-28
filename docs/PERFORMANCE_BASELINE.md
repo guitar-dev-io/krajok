@@ -1,6 +1,6 @@
 # Performance baseline, 2026-12-23
 
-ก่อนมี native renderer: Kajok บน Electron (`/Applications/Krajok.app`, ตัดขนาดแล้ว) เทียบกับ Kajok บน Tauri (`desktop/`)
+วัดตอนที่ยังมีทั้งสองตัว (Electron ถูกเอาออกหลังรุ่น 1.6.3) ก่อนมี native renderer: Kajok บน Electron (`/Applications/Krajok.app`, ตัดขนาดแล้ว) เทียบกับ Kajok บน Tauri (`desktop/`)
 
 ## วัดอย่างไร
 

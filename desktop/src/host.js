@@ -1,4 +1,4 @@
-// window.host of app/preload.js, on Tauri: src/host.rs answers. app/ui runs unchanged on it.
+// window.host, which app/ui asks: src/host.rs answers. And what WebKit does not have.
 (() => {
   const ask = (name, args) => window.__TAURI_INTERNALS__.invoke('host', { name, args }).catch(e => { throw new Error(typeof e === 'string' ? e : e?.message || String(e)); });
   const call = n => (...a) => ask(n, a);

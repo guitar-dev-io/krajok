@@ -1,4 +1,4 @@
-//! AI control: app/ai.js, in Rust. A door for `krajok-core mcp` while the user allows it, and its entry in the AI programs' own settings.
+//! AI control: a door for `krajok-core mcp` while the user allows it, and its entry in the AI programs' own settings.
 use serde_json::{Map, Value, json};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -267,7 +267,7 @@ pub fn remove(list: &[Client]) -> Value { change(list, |a, t| if a.state(t, "", 
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// dev/test_ai.js, on this side: nothing else in those files may change.
+    /// Nothing else in those files may change.
     #[test]
     fn settings_of_other_programs() {
         let h = std::env::temp_dir().join(format!("kajokai-{}", uuid::Uuid::new_v4()));
@@ -290,16 +290,27 @@ mod tests {
         assert_eq!(st(), ["off", "off"]);
         let back = fs::read_to_string(h.join("c.json")).unwrap();
         assert_eq!(back, serde_json::to_string_pretty(&claude).unwrap() + "\n"); // the order too
+        // a link stays one, and nobody else gets to read the file; a folder that is not there is made
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(h.join("c.json"), fs::Permissions::from_mode(0o600)).unwrap();
+            std::os::unix::fs::symlink(h.join("c.json"), h.join("link.json")).unwrap();
+            assert_eq!(install(&[Client { name: "L", file: h.join("link.json"), as_: As::Json }], cmd, &args), json!([]));
+            assert!(fs::symlink_metadata(h.join("link.json")).unwrap().is_symlink());
+            assert_eq!(fs::metadata(h.join("c.json")).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let new = [Client { name: "K", file: h.join("settings/mcp.json"), as_: As::Jsonc }];
+        assert_eq!((install(&new, cmd, &args), status(&new, cmd, &args)[0]["state"].clone()), (json!([]), json!("on")));
         fs::write(h.join("c.json"), "{ broken").unwrap();
         assert_eq!(install(&l, cmd, &args).as_array().unwrap().len(), 1);
         assert_eq!(fs::read_to_string(h.join("c.json")).unwrap(), "{ broken");
         fs::remove_dir_all(h).unwrap();
     }
-    /// The same cases as in dev/test_ai.js.
     #[test]
     fn a_file_with_comments() {
         let (cmd, args, a) = ("/K\"/core", ["mcp", "/a b/mcp.json"], As::Jsonc);
-        let cases: Vec<String> = serde_json::from_str(include_str!("../../dev/jsonc.json")).unwrap();
+        let cases: Vec<String> = serde_json::from_str(include_str!("jsonc.json")).unwrap();
         for t in &cases {
             let on = a.put(t, cmd, &args).unwrap();
             assert_eq!(a.state(&on, cmd, &args).unwrap(), "on", "{on}");

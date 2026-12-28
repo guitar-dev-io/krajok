@@ -1,6 +1,6 @@
 // A recording of an iPhone on its cable has the phone's sound, in step with the picture. The fake phone (KRAJOK_USB=beep) is
 // white and gives a tone together, for a tenth of each second. The core is built with fake-bt.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -18,8 +18,7 @@ function begins(f) {
 async function phone(usb, go) {
   const tmp = fs.mkdtempSync('/tmp/krajokcable-'), rec = tmp + '/rec'; fs.mkdirSync(rec); fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ lang: 'th', recDir: rec, volume: .5 }));
   const fake = spawn('python3', [__dirname + '/fake_ios16.py', tmp + '/ios.log'], { stdio: ['ignore', 'pipe', 'inherit'] }), port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_BT_LOG: tmp + '/bt.log', KRAJOK_USB: usb, KRAJOK_CORE: path.join(__dirname, '../core/target/fake/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_BT_LOG: tmp + '/bt.log', KRAJOK_USB: usb, KRAJOK_CORE: path.join(__dirname, '../core/target/fake/release/krajok-core') } });
   const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const film = async ms => {
     const old = fs.readdirSync(rec); await w.click('#b-rec'); await w.waitForFunction(() => krajok.rec?.t0, null, { timeout: 9000 }); await wait(ms); await w.click('#b-rec');
