@@ -106,7 +106,7 @@ fn main() {
             // KRAJOK_USERDATA and KRAJOK_HOME: the tests' own folders
             let env = |n: &str| std::env::var_os(n).map(PathBuf::from);
             let (data, home) = (app.path().data_dir()?, env("KRAJOK_HOME").map_or_else(|| app.path().home_dir(), Ok)?);
-            // beside the settings of the Electron one while both are around: what that one knows is taken over, once
+            // up to 1.6.3 there was a Kajok on Electron, with its settings in Krajok: what that one knows is taken over, once
             let dir = env("KRAJOK_USERDATA").unwrap_or_else(|| data.join("Krajok Tauri"));
             std::fs::create_dir_all(&dir)?;
             let (own, old) = (dir.join("settings.json"), data.join("Krajok/settings.json"));

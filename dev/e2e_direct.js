@@ -1,6 +1,6 @@
 // Direct Pointer over UHID in the whole app, against the fake Android phone. It shows where Krajok sends a click, and
 // that the computer's mouse stays free. Whether a real phone takes the touch screen only that phone can show.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokdirect-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -15,8 +15,7 @@ let front;
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
   const start = async (...args) => {
-    const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app'), ...args],
-      env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+    const app = await kajok.launch({ args: [...args], env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
     const w = page = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     front = async () => {
       const focused = await app.evaluate(async ({ app: a, BrowserWindow }) => { a.focus({ steal: true }); const b = BrowserWindow.getAllWindows()[0]; b.focus(); await new Promise(r => setTimeout(r, 300)); return b.isFocused(); });

@@ -1,4 +1,4 @@
-//! What the page asks for with window.host: app/main.js, in Rust. host.js is the other end.
+//! What the page asks for with window.host. host.js is the other end.
 use crate::windows::{self, View};
 #[cfg(target_os = "macos")]
 use crate::T;
@@ -330,7 +330,7 @@ static LATEST: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 static TOLD: Mutex<bool> = Mutex::new(false);
 /// 1.6.4 is later than 1.6.4-rc.1, and that later than 1.6.3. Only what GitHub calls the latest is asked about, which no rc is.
 fn later(a: &str, b: &str) -> bool { let n = |s: &str| { let mut p = s.split('-').next().unwrap_or(s).split('.').map(|x| x.parse::<u64>().unwrap_or(0)); ([(); 3].map(|()| p.next().unwrap_or(0)), !s.contains('-')) }; n(a) > n(b) }
-/// The file of this program in a release: the installer where that put it, or the zip. One that only has the Electron zips (`Krajok-…`) is nothing newer for it.
+/// The file of this program in a release: the installer where that put it, or the zip. The name says Tauri because the Kajok that is out there looks for that.
 fn own_file(rel: &Value, mac: bool, arm: bool, installed: bool) -> Option<Value> {
     let end = if !mac && installed { "-windows-x64.msi" } else if !mac { "-windows-x64-portable.zip" } else if arm { "-mac-arm64.zip" } else { "-mac-x64.zip" };
     rel["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.starts_with("Kajok-Tauri-") && n.ends_with(end))).map(|a| a["browser_download_url"].clone())

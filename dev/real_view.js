@@ -1,6 +1,6 @@
 // scrcpy 5.2's picture options on a real Android that adb has (not run by CI): show touches set while open and put back after,
 // the sound on the phone too, and the picture kept upright while the phone is landscape.
-const { _electron } = require('playwright-core');
+const kajok = require('./driver');
 const fs = require('fs'), path = require('path'), assert = require('assert'), { execSync } = require('child_process');
 const tmp = fs.mkdtempSync('/tmp/krajokrealv-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const serial = process.argv[2]; if (!serial) { console.log('usage: node real_view.js <adb serial>'); process.exit(2); }
@@ -8,8 +8,7 @@ const sh = c => execSync(`adb -s ${serial} shell "${c}"`).toString().trim();
 (async () => {
   const before = sh('settings get system show_touches'), turn = sh('settings get system accelerometer_rotation'), rot = sh('settings get system user_rotation');
   fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ audio: true, audioDup: true, lock: 2, power: { touches: true } }));
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const a = await app.firstWindow();
   try {
     await a.waitForSelector('.dev:has(.go:not([disabled]))', { timeout: 15000 }); await a.click('.dev .go'); await a.waitForSelector('body.live', { timeout: 30000 }); await wait(2500);

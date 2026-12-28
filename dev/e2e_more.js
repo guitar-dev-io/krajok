@@ -1,5 +1,5 @@
 // What came after 1.4.0, against the fake Android phone: quality, sound, clipboard, controllers, views, wireless pairing, and going on after a drop.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const jsQR = require('jsqr'), fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokmore-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -14,8 +14,7 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'; // the window's 
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
   await tell('test:authorize');
-  app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const live = () => w.waitForSelector('body.live', { timeout: 20000 }), ev = (f, a) => w.evaluate(f, a), win = await app.browserWindow(w), size = () => win.evaluate(b => b.getBounds());
   const starts = () => log().filter(l => l[0] === 'exec' && l[1].includes('scid=')).map(l => l[1]), fps = async () => +await w.textContent('#fps b');

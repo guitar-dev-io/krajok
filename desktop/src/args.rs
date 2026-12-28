@@ -1,4 +1,4 @@
-//! The ways of input on the command line, spelled as scrcpy spells them: app/args.js, in Rust.
+//! The ways of input on the command line, spelled as scrcpy spells them. They count for this run and are not saved.
 //! App Mode: --start-app=<package> with -s/--serial=<serial> opens that app in a window of its own.
 use serde_json::{Map, Value, json};
 
@@ -48,6 +48,9 @@ mod tests {
         assert_eq!(p("--mouse=uhid --keyboard sdk --pointer-mode=relative"), json!({ "mouse": "uhid", "keyboard": "sdk", "pointer": "relative", "bad": [] }));
         assert_eq!(p("--mouse=aoa --keyboard"), json!({ "bad": ["--mouse=aoa", "--keyboard="] }));
         assert_eq!(p("--start-app=+jp.naver.line.android -s SER1"), json!({ "app": { "pkg": "jp.naver.line.android", "serial": "SER1" }, "bad": [] }));
+        assert_eq!(p("-M -K"), json!({ "mouse": "uhid", "keyboard": "uhid", "bad": [] }));
+        assert_eq!(p("/app --mousetrap=uhid -Mx -psn_0_1 --mouse --keyboard=uhid"), json!({ "keyboard": "uhid", "bad": ["--mouse="] }));
+        assert_eq!(p("--pointer-mode relative --pointer-mode=uhid --mouse=direct"), json!({ "pointer": "relative", "bad": ["--pointer-mode=uhid", "--mouse=direct"] }));
         assert_eq!(p("--start-app=?line"), json!({ "bad": ["--start-app=?line"] }));
         assert_eq!(p("--start-app -s X"), json!({ "bad": ["--start-app="] }));
     }

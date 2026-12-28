@@ -1,6 +1,6 @@
 // Screen and power on a real Android that adb has (not run by CI): the screen off with the picture going on, and the phone's settings
 // as they were after the window closes.
-const { _electron } = require('playwright-core');
+const kajok = require('./driver');
 const fs = require('fs'), path = require('path'), assert = require('assert'), { execSync } = require('child_process');
 const tmp = fs.mkdtempSync('/tmp/krajokrealp-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const serial = process.argv[2]; if (!serial) { console.log('usage: node real_power.js <adb serial>'); process.exit(2); }
@@ -10,8 +10,7 @@ const panel = () => (sh("dumpsys power | grep -m1 -i 'mWakefulness='") + ' ' + s
 (async () => {
   const before = settings(); console.log('settings before', before, '|', panel());
   fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ power: { active: true, timeout: 600 } }));
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const a = await app.firstWindow();
   await a.waitForSelector('.dev:has(.go:not([disabled]))', { timeout: 15000 }); await a.click('.dev .go'); await a.waitForSelector('body.live', { timeout: 30000 }); await wait(2500);
   console.log('settings while open', settings()); assert(settings().endsWith(' 600000'), 'the timeout of 10 minutes'); ok('keep active and a timeout of 10 minutes while it is open');

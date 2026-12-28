@@ -1,5 +1,5 @@
 // The toolbar and the settings, against the fake Android phone: what comes into the bar where there is room, the menu's switches, and the kinds of settings.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const assert = require('assert'), fs = require('fs'), net = require('net'), path = require('path');
 const tmp = fs.mkdtempSync('/tmp/krajokbar-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -7,8 +7,7 @@ const tmp = fs.mkdtempSync('/tmp/krajokbar-'), wait = ms => new Promise(r => set
   const fake = spawn('python3', [__dirname + '/fake_adb.py', tmp + '/adb.log'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(Buffer.byteLength(q).toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   try {
     const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message));
     await tell('test:authorize'); await w.waitForSelector('.dev .go:not([disabled])', { timeout: 9000 });

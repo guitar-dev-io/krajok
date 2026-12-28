@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Kajok on Tauri for a Mac into desktop/out/Kajok - Mirror.app, for the processor of this Mac.
+# Builds Kajok for a Mac into desktop/out/Kajok - Mirror.app, for the processor of this Mac.
 #   desktop/build.sh [arm64|x64]        for that processor
 #   desktop/build.sh --zip [arm64|x64]  also out/Kajok-Tauri-<version>-mac-<arch>.zip, as a release has it
 # CORE and ADB take a krajok-core and an adb that are there already; otherwise the core is built, and adb is dev/mac-<arch>/adb.

@@ -1,9 +1,9 @@
 // The picture shown by macOS itself (desktop/src/picture.rs), against the fake Android phone: the page decodes nothing then, clicks
-// land where they should, captures and recordings have the picture, and there is a way back. `view` as argument: zoomed, whole display, other displays. Only with KAJOK_APP, on a Mac.
-const { _electron, tauri } = require('./driver');
+// land where they should, captures and recordings have the picture, and there is a way back. `view` as argument: zoomed, whole display, other displays. Only on a Mac.
+const kajok = require('./driver');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
-if (!tauri || process.platform !== 'darwin') { console.log('skipped: only for Kajok on Tauri, on a Mac'); process.exit(0); }
+if (process.platform !== 'darwin') { console.log('skipped: only on a Mac'); process.exit(0); }
 const tmp = fs.mkdtempSync('/tmp/krajoknative-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const log = () => fs.readFileSync(logf, 'utf8').split('\n').slice(0, -1).map(JSON.parse);
 const saved = (kind, ext) => { const d = path.join(tmp, kind, 'Krajok'); try { return fs.readdirSync(d).filter(f => f.endsWith(ext)).map(f => path.join(d, f)); } catch { return []; } };
@@ -13,7 +13,7 @@ const saved = (kind, ext) => { const d = path.join(tmp, kind, 'Krajok'); try { r
   const fake = spawn('python3', [__dirname + '/fake_adb.py', logf], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
-  const app = await _electron.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const native = () => w.waitForFunction(() => krajok.screen.sys && document.documentElement.classList.contains('native'), null, { timeout: 10000 });
   const canvas = () => w.waitForFunction(() => krajok.screen.first && !krajok.screen.sys && !document.documentElement.classList.contains('native'), null, { timeout: 10000 });

@@ -1,6 +1,6 @@
 // App Mode on a real Android phone that adb has (not run by CI): opens Settings in a window of its own, looks at what
 // arrives, and at Android's displays while it is open and after it is closed. Settings is used because every phone has it.
-const { _electron } = require('playwright-core');
+const kajok = require('./driver');
 const fs = require('fs'), path = require('path'), assert = require('assert'), { execSync } = require('child_process');
 const tmp = fs.mkdtempSync('/tmp/krajokreal-'), wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const serial = process.argv[2]; if (!serial) { console.log('usage: node real_appwindow.js <adb serial>'); process.exit(2); }
@@ -8,8 +8,7 @@ const displays = () => execSync(`adb -s ${serial} shell dumpsys display | grep -
 const vds = () => execSync(`adb -s ${serial} shell "dumpsys display | grep -i 'scrcpy' | head -3" || true`).toString().trim();
 (async () => {
   const before = displays();
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') } });
   const a = await app.firstWindow();
   const row = await a.waitForSelector(`.dev:has(.go:not([disabled]))`, { timeout: 15000 }); console.log('phone:', (await row.textContent()).slice(0, 80));
   await a.click('.dev .go'); await a.waitForSelector('body.live', { timeout: 30000 }); await wait(2500);

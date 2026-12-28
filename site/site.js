@@ -14,9 +14,8 @@
   const ua = navigator.userAgent, isWin = /Windows/.test(ua), isMac = /Macintosh|Mac OS X/.test(ua);
   fetch(`https://api.github.com/repos/${repo}/releases/latest`).then(r => r.ok ? r.json() : null).then(rel => {
     if (!rel) return;
-    // Kajok-Tauri-….zip is there too: the trial of the next one, not what this page gives
     const asset = re => (rel.assets || []).find(a => re.test(a.name));
-    const arm = asset(/^Krajok-.*mac-arm64\.zip$/), intel = asset(/^Krajok-.*mac-x64\.zip$/), win = asset(/^Krajok-.*windows-x64\.zip$/);
+    const arm = asset(/^Kajok-.*mac-arm64\.zip$/), intel = asset(/^Kajok-.*mac-x64\.zip$/), win = asset(/^Kajok-.*windows-x64\.msi$/);
     const v = rel.tag_name.replace(/^v/, '');
     const pick = isWin ? [win, 'Windows'] : isMac ? [arm, 'Mac'] : [null];
     document.querySelectorAll('[data-get]').forEach(g => {

@@ -7,7 +7,7 @@
 
 **Mirror. Control. Connect.**
 
-> Kajok คือชื่อใหม่ของ Krajok (กระจก) ชื่อไฟล์แอป (`Krajok.app`, `Krajok.exe`), ไฟล์ดาวน์โหลด, โฟลเดอร์ข้อมูลและโฟลเดอร์เก็บภาพ และชื่ออุปกรณ์ Bluetooth ยังเป็น Krajok เหมือนเดิม จึงอัปเดตทับของเดิมได้โดยการตั้งค่าไม่หาย
+> Kajok คือชื่อใหม่ของ Krajok (กระจก) แอปชื่อ Kajok - Mirror ส่วนโฟลเดอร์ข้อมูล โฟลเดอร์เก็บภาพ และชื่ออุปกรณ์ Bluetooth ยังเป็น Krajok ถ้าเคยใช้ตัวเดิม (`Krajok.app`, `Krajok.exe` ถึงรุ่น 1.6.3) การตั้งค่าจะตามมาเองตอนเปิดครั้งแรก แล้วลบตัวเดิมได้
 
 ดูและควบคุม iPhone และ Android จาก Mac และ Windows ผ่านสายหรือ WiFi ฝั่ง iPhone ใช้ [idevice](https://github.com/jkcoxson/idevice) (MIT) เป็นช่องทางเดียวกับบริการของ iOS และไม่ติดตั้งอะไรบน iPhone ฝั่ง Android ใช้ adb กับตัวส่งภาพของ [scrcpy](https://github.com/Genymobile/scrcpy) (Apache-2.0)
 
@@ -125,11 +125,11 @@ SDK เป็นค่าเริ่มต้น ส่วน **Automatic** เ
 
 เปิดด้วยคำสั่งแบบเดียวกับ scrcpy ได้ มีผลเฉพาะครั้งนั้นและไม่เปลี่ยนค่าที่ตั้งไว้ `-M` คือ `--mouse=uhid` และ `-K` คือ `--keyboard=uhid` ส่วน `--pointer-mode=direct|relative` เป็นของ Kajok เอง ถ้าไม่ใส่จะใช้ค่าในหน้าตั้งค่า ซึ่งเริ่มต้นเป็น relative
 
-    open -a Krajok --args --mouse=uhid --keyboard=uhid     # Mac ตอนที่ Krajok ยังไม่ได้เปิด
-    Krajok.exe --mouse=uhid --keyboard=uhid                # Windows
-    open -a Krajok --args --mouse=uhid --keyboard=uhid --pointer-mode=direct
-    open -a Krajok --args --start-app=com.android.settings          # เปิดแอปนี้ในหน้าต่างของมันเอง (Android 10 ขึ้นไป)
-    open -a Krajok --args --start-app=com.android.settings -s <หมายเลขเครื่องจาก adb devices>   # เมื่อต่อหลายเครื่อง
+    open -a "Kajok - Mirror" --args --mouse=uhid --keyboard=uhid     # Mac ตอนที่ Kajok ยังไม่ได้เปิด
+    kajok.exe --mouse=uhid --keyboard=uhid                # Windows
+    open -a "Kajok - Mirror" --args --mouse=uhid --keyboard=uhid --pointer-mode=direct
+    open -a "Kajok - Mirror" --args --start-app=com.android.settings          # เปิดแอปนี้ในหน้าต่างของมันเอง (Android 10 ขึ้นไป)
+    open -a "Kajok - Mirror" --args --start-app=com.android.settings -s <หมายเลขเครื่องจาก adb devices>   # เมื่อต่อหลายเครื่อง
 
 **สถานะ UHID:** ทั้ง Relative และ Direct ทดสอบกับ Android จำลองเท่านั้น ยังไม่ได้ลองกับเครื่องจริงผ่าน Kajok รวมถึง Xiaomi 12 จึงยังบอกไม่ได้ว่ารุ่นไหนรับจอสัมผัส UHID
 
@@ -172,8 +172,8 @@ AI ดูจอ แตะ ปัด พิมพ์ กดปุ่ม และ
 
 ## ติดตั้ง
 
-**Mac:** ย้าย Krajok.app (ตัวโปรแกรม Kajok) ไป Applications โปรแกรมไม่ได้เซ็นกับ Apple ถ้าคุณยอมรับ ให้ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → เปิดต่อไป ถ้าขึ้นว่า “Krajok is damaged” (รุ่น 1.5.0 และไฟล์จาก Actions ก่อนหน้านั้น) ให้รัน `xattr -dr com.apple.quarantine /Applications/Krajok.app` ใน Terminal แล้วเปิดใหม่
-**Windows:** ติดตั้ง Apple Devices จาก Microsoft Store แล้วเปิดหนึ่งครั้ง จากนั้นเปิด Krajok.exe
+**Mac:** ย้าย Kajok - Mirror.app ไป Applications โปรแกรมไม่ได้เซ็นกับ Apple ถ้าคุณยอมรับ ให้ไปที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → เปิดต่อไป
+**Windows:** ติดตั้ง Apple Devices จาก Microsoft Store แล้วเปิดหนึ่งครั้ง จากนั้นติดตั้งด้วยไฟล์ `.msi` หรือแตก `…-portable.zip` แล้วเปิด kajok.exe
 
 ## เชื่อมต่อครั้งแรก
 
@@ -217,12 +217,13 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
 ## สร้างเองจากซอร์ส
 
     cd core && cargo test && cargo build --release
-    cd ../dev && npm install && KRAJOK_CORE=../core/target/release/krajok-core npx electron ../app
+    cd ../desktop && cargo test && cargo build --release --features driver   # `driver` ใช้ในเทสต์เท่านั้น
+    cd ../dev && npm install
     cargo build --release --features fake-bt --target-dir ../core/target/fake --manifest-path ../core/Cargo.toml && node e2e_bt.js
     node e2e_android.js   # กับ Android จำลอง
     node test_input.js && node e2e_uhid.js   # การจับเมาส์และ UHID กับ Android จำลอง
     node test_pointer.js && node e2e_direct.js   # พิกัดและ Direct Pointer กับ Android จำลอง
-    node test_ai.js && node e2e_ai.js   # หน้าตั้งค่าและ AI
+    node e2e_ai.js   # หน้าตั้งค่าและ AI
     node e2e_many.js      # หลายเครื่องพร้อมกัน
     node e2e_more.js      # คุณภาพ เสียง จอยเกม ต่อไร้สาย และการต่อใหม่ กับ Android จำลอง
     node e2e_handoff.js   # สลับ USB กับ WiFi กับ Android จำลอง ใช้ ffmpeg
@@ -233,7 +234,7 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
 
 `e2e.js` และ `e2e_many.js` นับจำนวนแกนที่เปิดอยู่ จึงต้องรันโดยไม่มี Kajok อื่นหรือชุดทดสอบอื่นเปิดพร้อมกัน
 
-ทำไฟล์แอปสำหรับ Mac ลงใน out/ (ดาวน์โหลด adb จาก scrcpy ให้เองครั้งแรก)
+ทำไฟล์แอปสำหรับ Mac ลงใน desktop/out/ (ดาวน์โหลด adb จาก scrcpy ให้เองครั้งแรก)
 
     dev/build-mac.sh          # ทั้ง Apple silicon และ Intel
     dev/build-mac.sh arm64 --open   # เฉพาะ Apple silicon แล้วเปิดแอปเลย

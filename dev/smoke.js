@@ -1,6 +1,6 @@
-// Does Kajok on Tauri start here at all? For the build on GitHub, on Windows: the window and its core, what the WebView can decode, and
-// the fake Android phone's picture, clicks, a screenshot and a recording.  KAJOK_APP=<built with the feature `driver`> node dev/smoke.js
-const { _electron } = require('./driver');
+// Does Kajok start here at all? For the build on GitHub, on Windows: the window and its core, what the WebView can decode, and
+// the fake Android phone's picture, clicks, a screenshot and a recording.  Built with the feature `driver`.
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), assert = require('assert');
 const win = process.platform === 'win32', tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kajok-smoke-')), logf = path.join(tmp, 'adb.log');
@@ -13,7 +13,7 @@ const dirs = { shotDir: path.join(tmp, 'Pictures'), recDir: path.join(tmp, 'Movi
   const fake = spawn(win ? 'python' : 'python3', [path.join(__dirname, 'fake_adb.py'), logf], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PYTHONUTF8: '1' } });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
-  const app = await _electron.launch({ timeout: 60000, env: { ...process.env, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: process.env.KRAJOK_CORE || path.join(__dirname, '../core/target/release/krajok-core' + (win ? '.exe' : '')) } });
+  const app = await kajok.launch({ timeout: 60000, env: { ...process.env, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_CORE: process.env.KRAJOK_CORE || path.join(__dirname, '../core/target/release/krajok-core' + (win ? '.exe' : '')) } });
   const w = await app.firstWindow(), errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   try {
     await w.waitForFunction(() => globalThis.krajok, null, { timeout: 60000 }); ok('the window and its page');

@@ -51,14 +51,14 @@
       <h2 id="parts"><span lang="th">โครงสร้าง</span><span lang="en">How it is built</span></h2>
       <div lang="th"><table><thead><tr><th>ส่วน</th><th>โฟลเดอร์</th><th>ภาษา</th></tr></thead><tbody>
 <tr><td>แกน: เชื่อมต่อ ภาพ การควบคุม MCP</td><td><code>core/</code></td><td>Rust</td></tr>
-<tr><td>หน้าต่างและหน้าตั้งค่า</td><td><code>app/</code></td><td>Electron, JavaScript</td></tr>
+<tr><td>หน้าต่างและหน้าตั้งค่า</td><td><code>desktop/</code>, <code>app/ui/</code></td><td>Rust (Tauri), JavaScript</td></tr>
 <tr><td>Kajok Companion</td><td><code>android-companion/</code></td><td>Kotlin</td></tr>
 <tr><td>สคริปต์ build ชุดทดสอบ อุปกรณ์จำลอง</td><td><code>dev/</code></td><td>Node.js, Python, Bash</td></tr>
 <tr><td>เว็บนี้</td><td><code>site/</code></td><td>HTML, CSS</td></tr></tbody></table>
 <p>ฝั่ง iPhone ใช้ <a href="https://github.com/jkcoxson/idevice">idevice</a> ฝั่ง Android ใช้ adb กับตัวส่งภาพของ <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></p></div>
       <div lang="en"><table><thead><tr><th>Part</th><th>Folder</th><th>Language</th></tr></thead><tbody>
 <tr><td>Core: connections, picture, control, MCP</td><td><code>core/</code></td><td>Rust</td></tr>
-<tr><td>Windows and Settings</td><td><code>app/</code></td><td>Electron, JavaScript</td></tr>
+<tr><td>Windows and Settings</td><td><code>desktop/</code>, <code>app/ui/</code></td><td>Rust (Tauri), JavaScript</td></tr>
 <tr><td>Kajok Companion</td><td><code>android-companion/</code></td><td>Kotlin</td></tr>
 <tr><td>Build scripts, tests, fake devices</td><td><code>dev/</code></td><td>Node.js, Python, Bash</td></tr>
 <tr><td>This site</td><td><code>site/</code></td><td>HTML, CSS</td></tr></tbody></table>
@@ -67,9 +67,8 @@
       <div lang="th"><p>ต้องมี Rust (rustup), Node.js และ curl</p>
 <pre><code>git clone https://github.com/guitar-dev-io/krajok
 cd krajok/core && cargo test && cargo build --release
-cd ../dev && npm install
-KRAJOK_CORE=../core/target/release/krajok-core npx electron ../app</code></pre>
-<p>ทำไฟล์แอปสำหรับ Mac ลงใน <code>out/</code></p>
+cd .. && dev/build-mac.sh --open     # Mac</code></pre>
+<p>ทำไฟล์แอปสำหรับ Mac ลงใน <code>desktop/out/</code></p>
 <pre><code>dev/build-mac.sh              # Apple silicon และ Intel
 dev/build-mac.sh arm64 --open # เฉพาะ Apple silicon แล้วเปิดเลย
 dev/clean.sh                  # ลบผลการ build</code></pre>
@@ -77,9 +76,8 @@ dev/clean.sh                  # ลบผลการ build</code></pre>
       <div lang="en"><p>You need Rust (rustup), Node.js and curl.</p>
 <pre><code>git clone https://github.com/guitar-dev-io/krajok
 cd krajok/core && cargo test && cargo build --release
-cd ../dev && npm install
-KRAJOK_CORE=../core/target/release/krajok-core npx electron ../app</code></pre>
-<p>Build the Mac app into <code>out/</code>:</p>
+cd .. && dev/build-mac.sh --open     # Mac</code></pre>
+<p>Build the Mac app into <code>desktop/out/</code>:</p>
 <pre><code>dev/build-mac.sh              # Apple silicon and Intel
 dev/build-mac.sh arm64 --open # Apple silicon only, then open it
 dev/clean.sh                  # remove what the builds left</code></pre>
@@ -87,14 +85,16 @@ dev/clean.sh                  # remove what the builds left</code></pre>
       <h2 id="tests"><span lang="th">ชุดทดสอบ</span><span lang="en">Tests</span></h2>
       <div lang="th"><p>ชุดทดสอบส่วนใหญ่ใช้มือถือจำลองใน <code>dev/</code> จึงไม่ต้องมีเครื่องจริง</p>
 <pre><code>cd dev
-node test_input.js && node test_ai.js && node test_frame.js   # หน่วยย่อยของหน้าต่าง
+npm install && (cd ../desktop && cargo build --release --features driver)
+node test_input.js && node test_frame.js   # หน่วยย่อยของหน้าต่าง
 node e2e_android.js    # กับ Android จำลอง
 node e2e_aoa.js        # USB Companion กับมือถือจำลอง
 node e2e.js            # กับ iOS 16 จำลอง (ใช้ python3, openssl, ffmpeg)</code></pre>
 <p>รายการเต็มอยู่ใน README ส่วน <code>e2e.js</code> และ <code>e2e_many.js</code> ต้องรันโดยไม่มี Kajok อื่นเปิดอยู่</p></div>
       <div lang="en"><p>Most tests run against fake phones in <code>dev/</code>, so no real device is needed.</p>
 <pre><code>cd dev
-node test_input.js && node test_ai.js && node test_frame.js   # window unit tests
+npm install && (cd ../desktop && cargo build --release --features driver)
+node test_input.js && node test_frame.js   # window unit tests
 node e2e_android.js    # against a fake Android
 node e2e_aoa.js        # USB Companion against a fake phone
 node e2e.js            # against a fake iOS 16 (needs python3, openssl, ffmpeg)</code></pre>

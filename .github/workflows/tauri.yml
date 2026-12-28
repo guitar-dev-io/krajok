@@ -1,4 +1,4 @@
-# Kajok on Tauri (desktop/) for macOS (Apple silicon and Intel) and Windows x64. The Windows one is also started on the
+# Kajok (desktop/) for macOS (Apple silicon and Intel) and Windows x64. The Windows one is also started on the
 # runner against a fake phone. The files (Windows: a portable zip, and an .msi) are kept with the run; build.yml calls this too, and puts them in a release.
 name: tauri
 

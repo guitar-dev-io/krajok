@@ -1,14 +1,13 @@
 // Connect iPhone / iPad: AirPlay alone, over the network and peer-to-peer, against a stand-in for UxPlay: the PIN, phones
 // that are known, the picture in the window, what is said of the way it comes, and a receiver that ends. No iPhone here.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { execSync } = require('child_process'), fs = require('fs'), path = require('path'), assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
 const tmp = fs.mkdtempSync('/tmp/krajokair-'), lsof = tmp + '/lsof', uxplay = path.join(__dirname, 'fake_receiver.py');
 const tell = t => fs.appendFileSync(tmp + '/do', t + '\n'), args = () => fs.readFileSync(tmp + '/args', 'utf8').trim().split('\n').map(l => l.split('\t'));
 const running = () => +execSync(`pgrep -f "[f]ake_receiver.py -n Kajok" | wc -l`);
 fs.writeFileSync(tmp + '/settings.json', JSON.stringify({ uxplay, airMode: 'auto' })); fs.writeFileSync(lsof, ''); fs.writeFileSync(tmp + '/do', '');
-const open = receiver => _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-  env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, KAJOK_AIR: tmp, KRAJOK_AIRPLAY_RECEIVER: receiver, KRAJOK_AIRPLAY_LSOF: lsof, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: '1', KRAJOK_CORE: process.env.KRAJOK_CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
+const open = receiver => kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, KAJOK_AIR: tmp, KRAJOK_AIRPLAY_RECEIVER: receiver, KRAJOK_AIRPLAY_LSOF: lsof, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: '1', KRAJOK_CORE: process.env.KRAJOK_CORE || path.join(__dirname, '../core/target/release/krajok-core') } });
 (async () => {
   let app = await open('1'), w = await app.firstWindow(); const errs = [], watch = () => { w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); }; watch();
   const says = (t, id = 'iState') => w.waitForFunction(([t, id]) => document.getElementById(id).textContent.includes(t), [t, id], { timeout: 12000 }).catch(async () => assert.fail(`${t} / ${await w.textContent('#' + id)} / ${await w.textContent('#iWhyNot')}`));

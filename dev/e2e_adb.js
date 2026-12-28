@@ -1,6 +1,6 @@
 // Restarting adb against the fake one: asked first, then ended, started again, and the phones on Wi-Fi called back. One that
 // hangs is found out, and nothing but adb is ended. Also: the settings open without a ring around their first tab.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokadb-'), logf = tmp + '/adb.log', wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('ok  ' + t);
@@ -14,7 +14,7 @@ let app, fake, shown = []; const quit = async c => { await app?.close().catch(()
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
   const tell = q => new Promise(r => { const s = net.connect(+port, '127.0.0.1', () => s.write(q.length.toString(16).padStart(4, '0') + q)); s.on('data', () => { s.destroy(); r(); }); });
   const env = { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:1', ANDROID_ADB_SERVER_PORT: port, KRAJOK_ADB: tmp + '/adb', KRAJOK_ADB_START: '', KRAJOK_CORE: path.join(__dirname, '../core/target/release/krajok-core') };
-  app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')], env });
+  app = await kajok.launch({ env });
   const w = await app.firstWindow(), errs = shown, ev = (f, a) => w.evaluate(f, a); w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const until = async (f, what, ms = 15000) => { const end = Date.now() + ms; while (!await f()) { if (Date.now() > end) throw Error('not in time: ' + what); await wait(80); } };
   const toasted = t => until(async () => (await w.textContent('#toast')).includes(t), t, 25000);

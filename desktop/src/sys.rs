@@ -69,7 +69,7 @@ impl Awake {
     pub fn set(&mut self, _on: bool) {}
 }
 
-/// Whether macOS lets this program see the camera, which an iPhone on a cable is; in the words of Electron.
+/// Whether macOS lets this program see the camera, which an iPhone on a cable is.
 #[cfg(target_os = "macos")]
 pub fn camera() -> Option<&'static str> {
     use objc2::{class, msg_send};

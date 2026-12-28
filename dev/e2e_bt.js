@@ -1,6 +1,6 @@
 // Bluetooth control against the fake iOS 16 phone. The core is built with `fake-bt`; this script plays the phone's
 // pointer: it takes absolute positions or not, and moves by the curve that iPhone Use measured on an iPhone 7.
-const { _electron } = require('./driver');
+const kajok = require('./driver');
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync('/tmp/krajokbt-'), blog = tmp + '/bt.log', wait = ms => new Promise(r => setTimeout(r, ms));
@@ -27,8 +27,7 @@ const near = (p, x, y, tol) => assert(Math.hypot(p[0] - x, p[1] - y) < tol, `${p
   fs.writeFileSync(tmp + '/settings.json', '{"lang":"th"}');
   const fake = spawn('python3', [__dirname + '/fake_ios16.py', tmp + '/ios.log'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port = String(await new Promise(r => fake.stdout.once('data', r))).trim();
-  const app = await _electron.launch({ executablePath: __dirname + '/node_modules/electron/dist/electron', args: ['--no-sandbox', path.join(__dirname, '../app')],
-    env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_BT_LOG: blog, KRAJOK_USB: 'no', KRAJOK_CORE: path.join(__dirname, '../core/target/fake/release/krajok-core') } });
+  const app = await kajok.launch({ env: { ...process.env, HOME: tmp, KRAJOK_HOME: tmp, KRAJOK_USERDATA: tmp, USBMUXD_SOCKET_ADDRESS: '127.0.0.1:' + port, KRAJOK_BT_LOG: blog, KRAJOK_USB: 'no', KRAJOK_CORE: path.join(__dirname, '../core/target/fake/release/krajok-core') } });
   const w = await app.firstWindow(), errs = [];
   w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const btn = t => w.click(`#bt button:has-text("${t}")`), title = t => w.waitForSelector(`#bt h2:has-text("${t}")`, { timeout: 15000 });
