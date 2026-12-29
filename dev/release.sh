@@ -3,7 +3,7 @@
 # Mac (arm64, x64) and Windows x64, and the Android Companion, and makes the release with their files.
 #   dev/release.sh            releases the version that desktop/Cargo.toml has now
 #   dev/release.sh 1.6.0      sets 1.6.0 first (core/Cargo.toml, desktop/, README), commits it, then releases
-#   dev/release.sh 1.6.4-rc.1 a trial of 1.6.4: a prerelease on GitHub, which no Kajok offers as an update, and without the .msi
+#   dev/release.sh 1.6.4-rc.1 a trial of 1.6.4: a prerelease on GitHub, which only a Kajok set to Beta offers as an update, and without the .msi
 #   dev/release.sh -n [x.y.z] only checks and says what it would do; changes and pushes nothing
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,7 +22,7 @@ command -v gh >/dev/null || fail "ไม่พบ gh: ติดตั้งจ�
 
 [ "$(git branch --show-current)" = main ] || fail "ต้องอยู่บน main"
 [ -z "$(git status --porcelain)" ] || fail "มีไฟล์ที่ยังไม่ได้ commit: commit หรือ stash ก่อน"
-git fetch -q origin main --tags
+git fetch -q origin main 'refs/tags/v*:refs/tags/v*' # not the tag dev, which moves with each build
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fail "main ในเครื่องไม่ตรงกับ origin/main: pull หรือ push ก่อน"
 
 current=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)

@@ -28,6 +28,6 @@ for f in MacOS/kajok Resources/krajok-core; do # a library by @rpath and nowhere
 done
 du -sh "$app"
 if [ $zip = 1 ]; then
-  z="out/Kajok-Tauri-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)-mac-$short.zip" # the name that `own_file` in src/host.rs looks for
+  z="out/Kajok-Tauri-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)-mac-$short.zip" # the name that `file` in src/channel.rs looks for
   rm -f "$z"; ditto -c -k --sequesterRsrc --keepParent "$app" "$z"; ls -l "$z"
 fi

@@ -219,7 +219,12 @@ label.file input { display: none }
 #update h2 { font-size: 24px; line-height: 1.3; margin: 0 }
 #update p { color: #c3d6d0 }
 #upSub { margin: 2px 0 0; overflow-wrap: anywhere }
-#upWhat { margin: 20px 0 8px }
+#upWhat { margin: 16px 0 8px }
+#upFrom { margin: 18px 0 0; padding: 0; color: inherit }
+#upFrom .pick { margin-top: 6px }
+#upFrom .pick button { background: rgba(8, 16, 17, .45); border-color: transparent; box-shadow: none; color: #c3d6d0; padding: 5px 16px }
+#upFrom .pick button[aria-checked=true] { background: rgba(31, 216, 115, .18); border-color: #1fd873; color: #eef6f3 }
+#upWhich { margin: 8px 0 0; font-size: 13px }
 #upNotes { flex: 1 1 auto; min-height: 60px; max-height: 260px; overflow: auto; background: rgba(8, 16, 17, .62); border-radius: 12px; padding: 14px 18px; font-size: 14px; overflow-wrap: anywhere }
 #upNotes h4 { margin: 12px 0 4px; font-size: 15px }
 #upNotes > :first-child { margin-top: 0 }
