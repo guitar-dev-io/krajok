@@ -50,7 +50,7 @@
     <canvas id="cut" hidden aria-hidden="true"></canvas>
     <div id="hw" hidden></div>
     <div id="shots" aria-live="polite"></div>
-    <div id="ai" hidden role="status"><span>AI กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
+    <div id="ai" hidden role="status"><span>AI หรือสคริปต์กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
     <div id="group" hidden role="status"><span id="groupSays"></span><button id="groupOff">หยุด</button></div>
     <p id="wait">กำลังรอภาพ</p>
     <div id="move" hidden role="status"></div>
@@ -66,10 +66,19 @@
 </div>
 
 <div id="editor" hidden>
-  <strong>วางปุ่มบนจอ</strong>
+  <div id="kSets">
+    <strong>วางปุ่มบนจอ</strong>
+    <select id="kSet" aria-label="เลือกชุดปุ่ม"></select>
+    <input id="kName" maxlength="40" aria-label="ชื่อชุดปุ่ม" title="ชื่อชุดปุ่ม" spellcheck="false">
+    <select id="kNew" aria-label="เพิ่มชุดปุ่ม"><option value="">เพิ่มชุด…</option><option value="empty">ชุดว่าง</option><option value="shooter">เดินและยิง (WASD)</option><option value="arrows">ลูกศรและปุ่มแตะ</option><option value="copy">สำเนาของชุดนี้</option><option value="paste">จากคลิปบอร์ด</option></select>
+    <button id="kCopy" class="quiet" title="คัดลอกชุดนี้เป็นข้อความ เพื่อส่งให้คนอื่น">คัดลอกชุด</button>
+    <button id="kDrop" class="quiet">ลบชุด</button>
+    <label id="kAppRow" hidden><input type="checkbox" id="kApp"><span>ใช้ชุดนี้เองเมื่อเปิด</span> <small id="kAppName"></small></label>
+  </div>
   <button data-add="tap">เพิ่มปุ่มแตะ</button>
   <button data-add="stick">เพิ่มจอยเดิน</button>
   <button data-add="look">เพิ่มพื้นที่หันกล้อง</button>
+  <label id="kPressRow" hidden><span>เมื่อกดคีย์</span> <select id="kPress"><option value="hold">แตะค้างเท่าที่กด</option><option value="toggle">กดครั้งแรกค้าง กดอีกครั้งปล่อย</option><option value="once">แตะสั้นครั้งเดียว</option></select></label>
   <span id="editHint">ลากเพื่อย้าย หมุนล้อเมาส์เพื่อปรับขนาด คลิกแล้วกดคีย์ที่ต้องการ</span>
   <button id="editDone" class="main">เสร็จ</button>
 </div>
@@ -85,6 +94,7 @@
     <button type="button" role="tab" id="tab-power" data-tab="power" aria-controls="t-power">หน้าจอและพลังงาน</button>
     <button type="button" role="tab" id="tab-files" data-tab="files" aria-controls="t-files">ไฟล์</button>
     <button type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="t-ai">AI</button>
+    <button type="button" role="tab" id="tab-about" data-tab="about" aria-controls="t-about">เกี่ยวกับ</button>
   </div>
   <div id="panels">
   <div id="t-general" role="tabpanel" aria-labelledby="tab-general">
@@ -229,15 +239,49 @@
     <h3>ให้ AI ควบคุมมือถือ <small class="tech">MCP</small></h3>
     <p>Claude, Codex และ Kiro จะดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือที่เปิดอยู่ใน Kajok ได้ ภาพหน้าจอจะถูกส่งให้ AI ที่คุณใช้</p>
     <div class="card">
-      <label class="row"><span>อนุญาตให้ AI ควบคุม</span><input type="checkbox" id="sAi"></label>
+      <label class="row"><span>อนุญาตให้ AI และสคริปต์ควบคุม</span><input type="checkbox" id="sAi"></label>
     </div>
     <div class="acts"><button type="button" id="aiIn">ติดตั้ง</button><button type="button" id="aiOut">ถอนออก</button></div>
     <p id="aiSays" role="status"></p>
+  </section>
+  <section>
+    <h3>สั่งจากสคริปต์ <small class="tech">ctl</small></h3>
+    <p>สั่งมือถือจากเทอร์มินัลได้ เช่น devices, screenshot, tap, swipe และ type ใช้ได้เมื่ออนุญาตด้านบนและเปิด Kajok ไว้</p>
+    <pre id="ctlCmd" class="asis"></pre>
+    <div class="acts"><button type="button" id="ctlCopy">คัดลอกคำสั่ง</button></div>
+  </section>
+  </div>
+  <div id="t-about" role="tabpanel" aria-labelledby="tab-about">
+  <section>
+    <div id="abHead"><svg viewBox="0 0 246 246" aria-hidden="true"><defs><linearGradient id="abA"><stop stop-color="#21F47C"/><stop offset="1" stop-color="#03C95A"/></linearGradient><linearGradient id="abB"><stop stop-color="#00412C"/><stop offset="1" stop-color="#0AD86C"/></linearGradient></defs><path d="M40 32 110 83V169L40 220z" fill="url(#abA)"/><path d="M110 83 206 28V86L145 128 206 172V225L110 169z" fill="url(#abB)"/></svg>
+      <div><h3>Kajok</h3><p><span id="abVer"></span> · โดย <a href="#" id="abDev">guitar-dev-io</a></p></div>
+      <button type="button" id="abUpdate">ตรวจหาอัปเดต</button></div>
+    <p>Kajok เป็นซอฟต์แวร์โอเพนซอร์ส ใช้ แก้ไข และแจกจ่ายต่อได้ตามสัญญาอนุญาต MIT ไม่เกี่ยวข้องกับ Apple หรือ Google</p>
+    <details id="abOwn"><summary>สัญญาอนุญาตของ Kajok (MIT)</summary><pre id="abLicence" class="asis"></pre></details>
+  </section>
+  <section>
+    <h3>ขอบคุณ</h3>
+    <p>โครงการที่ Kajok ใช้หรือเรียนรู้มา</p>
+    <div class="card" id="abCredits"></div>
+  </section>
+  <section>
+    <h3>ไลบรารีและสัญญาอนุญาต</h3>
+    <details id="abLibs"><summary>ดูทุกรายการที่มากับ Kajok</summary>
+      <div id="abBar"><input type="text" id="abFind" placeholder="ค้นหาชื่อหรือสัญญาอนุญาต" aria-label="ค้นหาชื่อหรือสัญญาอนุญาต" spellcheck="false"><small id="abCount" role="status"></small></div>
+      <div id="abList" class="asis"></div>
+    </details>
   </section>
   </div>
   <p id="sOthers" hidden><button type="button" class="quiet" id="sAll">แสดงการตั้งค่าของเครื่องแบบอื่นด้วย</button></p>
   </div>
   <menu><small id="sVer"><span id="sVerText"></span> · โดย <a href="#" id="sDev">guitar-dev-io</a> · <button type="button" class="link" id="sUpdate">ตรวจหาอัปเดต</button></small><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="update" aria-labelledby="upTitle"><form method="dialog">
+  <header><svg viewBox="0 0 246 246" aria-hidden="true"><defs><linearGradient id="upA"><stop stop-color="#21F47C"/><stop offset="1" stop-color="#03C95A"/></linearGradient><linearGradient id="upB"><stop stop-color="#00412C"/><stop offset="1" stop-color="#0AD86C"/></linearGradient></defs><path d="M40 32 110 83V169L40 220z" fill="url(#upA)"/><path d="M110 83 206 28V86L145 128 206 172V225L110 169z" fill="url(#upB)"/></svg><div><h2 id="upTitle" role="status"></h2><p id="upSub"></p></div></header>
+  <h3 id="upWhat"></h3>
+  <div id="upNotes" class="asis" tabindex="0"></div>
+  <menu><button type="button" class="quiet" id="upAll">ทุกรุ่นบน GitHub</button><button value="">ภายหลัง</button><button type="button" class="main" id="upGo">ตรวจอีกครั้ง</button></menu>
 </form></dialog>
 
 <dialog id="address"><form method="dialog">
@@ -258,7 +302,7 @@
       <option value="" data-sub="1920 px · 16 Mbps">ค่าเดิม</option><option value="low" data-sub="720p · 60 FPS · 4 Mbps">หน่วงต่ำ</option><option value="balanced" data-sub="1080p · 60 FPS · 8 Mbps">สมดุล</option>
       <option value="high" data-sub="1440p · 60 FPS · 16 Mbps">คมชัด</option><option value="game" data-sub="1080p · 120 FPS · 16 Mbps">เกม</option><option value="custom">กำหนดเอง</option></select></label>
       <div id="vCustom" class="three" hidden><label>ด้านสั้น (px)<input type="number" id="vSize" min="240" max="4320" step="8"></label><label>FPS<input type="number" id="vFps" min="5" max="240"></label><label>Mbps<input type="number" id="vMbps" min="0.5" max="100" step="0.5"></label></div>
-      <label class="row"><span>ลดคุณภาพเองเมื่อเครือข่ายช้า</span><input type="checkbox" id="vAuto"></label>
+      <label class="row"><span>ลดคุณภาพเองเมื่อเครือข่ายช้า และเพิ่มกลับเมื่อดีขึ้น</span><input type="checkbox" id="vAuto"></label>
       <label class="row"><span>ใช้ H.265 ถ้ามือถือรองรับ (ทดลอง)</span><input type="checkbox" id="vHevc"></label>
     </div>
     <p class="note">ภาพไม่เกินที่จอและตัวเข้ารหัสของมือถือทำได้</p>
@@ -396,6 +440,31 @@
   <div id="fRows" role="listbox" aria-multiselectable="true" aria-label="ไฟล์ในมือถือ"></div>
   <div id="fSay" role="status"></div>
   <div class="foot"><small id="fHint"></small><button type="button" id="fSave" class="main" disabled>บันทึกลงคอม</button></div>
+</form></dialog>
+
+<dialog id="stats"><form method="dialog">
+  <h2>สถิติของภาพ</h2>
+  <div id="stSays" role="status"><b id="stTitle"></b><p id="stHelp"></p></div>
+  <table><thead><tr><th></th><td>ตอนนี้</td><td>ค่ากลาง</td><td>แย่สุดใน 1 นาที</td></tr></thead><tbody id="stRows"></tbody></table>
+  <p id="stInfo" class="note"></p>
+  <h3>เหตุการณ์</h3>
+  <ul id="stEvents"></ul>
+  <menu><button type="button" class="quiet" id="stCheck">ตรวจการเชื่อมต่อ</button><button type="button" id="stCopy">คัดลอก log</button><button class="main" value="ok">ปิด</button></menu>
+</form></dialog>
+
+<dialog id="ports"><form method="dialog">
+  <h2>ส่งต่อพอร์ต</h2>
+  <p class="note">ระหว่างคอมพิวเตอร์กับ <b id="ptOn"></b> ผ่าน adb ตั้งแล้วจะจำไว้และต่อให้ใหม่ทุกครั้งที่เชื่อมต่อเครื่องนี้</p>
+  <div id="ptRows"></div>
+  <div id="ptForm">
+    <label>ทิศทาง<select id="ptKind"><option value="reverse">มือถือ → คอมพิวเตอร์</option><option value="forward">คอมพิวเตอร์ → มือถือ</option></select></label>
+    <label class="phone">พอร์ตในมือถือ<input type="text" id="ptPhone" inputmode="numeric" maxlength="5" placeholder="เหมือนกัน" autocomplete="off"></label>
+    <label>พอร์ตในคอมพิวเตอร์<input type="text" id="ptPc" inputmode="numeric" maxlength="5" placeholder="8081" autocomplete="off"></label>
+    <button type="button" class="main" id="ptAdd">เพิ่ม</button>
+  </div>
+  <p id="ptNote" class="note"></p>
+  <p id="ptSays" role="status"></p>
+  <menu><button value="ok">ปิด</button></menu>
 </form></dialog>
 
 <dialog id="shell"><form method="dialog">

@@ -218,6 +218,27 @@ pub async fn ask_for(what: &str, secs: u64) -> Result<String> {
     timeout(Duration::from_secs(secs), all).await.map_err(|_| silent())?
 }
 
+/// Asks for a change: the first OKAY is for the question, the second one for what was done.
+async fn done(s: &mut TcpStream) -> Result<()> {
+    let mut st = [0; 4];
+    s.read_exact(&mut st).await?;
+    if &st == b"OKAY" { return Ok(()) }
+    Err(err(format!("adb: {}", block(s).await.unwrap_or_default())))
+}
+pub async fn tell(what: &str) -> Result<()> {
+    let all = async { let mut s = connect().await?; send(&mut s, what).await?; done(&mut s).await };
+    timeout(Duration::from_secs(6), all).await.map_err(|_| silent())?
+}
+/// The same two for the adb on the phone.
+pub async fn tell_phone(serial: &str, what: &str) -> Result<()> {
+    let mut s = open(serial, what).await?;
+    timeout(Duration::from_secs(6), done(&mut s)).await.map_err(|_| silent())?
+}
+pub async fn ask_phone(serial: &str, what: &str) -> Result<String> {
+    let mut s = open(serial, what).await?;
+    timeout(Duration::from_secs(6), block(&mut s)).await.map_err(|_| silent())?
+}
+
 fn silent() -> crate::hub::Error {
     err("adb ไม่ตอบ ตรวจสายหรือ WiFi ของมือถือ")
 }

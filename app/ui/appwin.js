@@ -27,7 +27,7 @@ function settle() {
 
 /** The window was made larger or smaller, or of another shape: so is the app's display, once it rests. */
 export function appResized() {
-  if (!own()) return;
+  if (!own() || ctx.input.editing) return; // the strip that places game controls takes some of the room for a while
   if (!k) { if (settling) settle(); return; } // still being fitted to its first picture
   clearTimeout(t);
   t = setTimeout(() => {

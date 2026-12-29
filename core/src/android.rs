@@ -1058,6 +1058,13 @@ impl Droid {
         Ok(parse_icons(&r).into())
     }
 
+    /// The app that a person looks at on the phone's own screen: its package, or nothing.
+    pub async fn front(&self) -> Result<String> {
+        if let Some(a) = &self.window_app { return Ok(a.clone()) }
+        let r = self.dump("dumpsys activity activities | grep -E '^Display #|ResumedActivity'").await.unwrap_or_default();
+        Ok(front_app(&r).unwrap_or_default().to_owned())
+    }
+
     pub async fn app(&self, action: &str, id: &str) -> Result<()> {
         let done = |r: String| if r.contains("Success") { Ok(()) } else { Err(err(r.trim().lines().last().unwrap_or("ไม่สำเร็จ"))) };
         match action {
@@ -1191,6 +1198,16 @@ fn has_task(r: &str, display: u32) -> Option<bool> {
     let mut l = r.lines().skip_while(|l| !l.starts_with(&mine));
     l.next()?;
     Some(l.take_while(|l| !l.starts_with("Display #")).any(|l| l.trim_start().starts_with("* Task")))
+}
+
+/// `dumpsys activity activities`: the package of `…ResumedActivity: ActivityRecord{1a2b u0 com.app/.Main t5}` on the phone's own display.
+/// Android 10 and later list it under each display (some write `=` for `:`); older ones, without displays, once.
+fn front_app(r: &str) -> Option<&str> {
+    let own = r.find("Display #0 ").map_or(r, |i| &r[i..]);
+    own.lines().enumerate().take_while(|(i, l)| *i == 0 || !l.starts_with("Display #"))
+        .filter(|(_, l)| l.contains("ResumedActivity"))
+        .find_map(|(_, l)| l.split_once("ActivityRecord{")?.1.split_whitespace().find_map(|w| w.split_once('/')).map(|(p, _)| p))
+        .filter(|p| package(p).is_ok())
 }
 
 /// Tells the window each second how the stream does. A phone that went out of Wi-Fi leaves its socket open for many
@@ -1376,6 +1393,11 @@ mod tests {
         assert_eq!(has_task(r, 90), Some(true), "HyperOS: an empty line first");
         assert_eq!(has_task(r, 9), Some(false), "not another display's");
         assert_eq!(has_task(r, 5), None);
+        let r = "Display #90 (activities from top to bottom):\n  mResumedActivity: ActivityRecord{1 u0 com.other/.A t3}\nDisplay #0 (activities from top to bottom):\n    mResumedActivity: null\n  topResumedActivity=ActivityRecord{fe89 u0 com.game.one/com.unity3d.Player t161}\nDisplay #9 (activities from top to bottom):\n  mResumedActivity: ActivityRecord{2 u0 com.third/.B t4}\n";
+        assert_eq!(front_app(r), Some("com.game.one"));
+        assert_eq!(front_app("  mResumedActivity: ActivityRecord{2a u0 com.old/.B t4}\n"), Some("com.old"), "Android 9");
+        assert_eq!(front_app("Display #0 (activities from top to bottom):\nDisplay #9 (a):\n  mResumedActivity: ActivityRecord{2 u0 com.third/.B t4}\n"), None);
+        assert_eq!(front_app(""), None);
         assert_eq!(app_display(fit_display(1200, 2608, 1920), 352), " new_display=880x1920/352 vd_system_decorations=false vd_destroy_content=true flex_display=true display_ime_policy=local");
         assert!(app_display(fit_display(0, 0, 1920), 0).starts_with(" new_display= "));
         assert!(app_display(Some((880, 1920)), 0).starts_with(" new_display=880x1920 "));

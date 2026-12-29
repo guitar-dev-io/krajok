@@ -32,7 +32,12 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'; // the window's 
   await until(() => ev(() => krajok.net?.fps > 30 && krajok.net.kbps > 100), 'numbers of the stream'); await until(async () => /Mbps/.test(await w.textContent('#vInfo')), 'numbers in the window');
   n0 = starts().length; const lag = k => ev(k => { for (let i = 0; i < k; i++) krajok.netEvent({ fps: 20, kbps: 900, lag: 900 }); }, k); // only the decision: the lag is made up
   await lag(8); await wait(300); assert.equal(starts().length, n0); await w.selectOption('#vProfile', 'high'); await until(() => starts().length > n0 && ev(() => krajok.live?.stream?.size === 1440), 'high'); await wait(300); await w.check('#vAuto'); await lag(3); await wait(300); n0 = starts().length;
-  await lag(4); await until(() => starts().length > n0 && /video_bit_rate=8000000/.test(starts().at(-1)), 'a lighter stream'); await until(() => ev(() => krajok.live?.stream?.size === 1080), 'the lighter session'); await wait(300); await w.uncheck('#vAuto'); ok('a slow network steps the picture down, only when asked to');
+  await lag(4); await until(() => starts().length > n0 && /video_bit_rate=8000000/.test(starts().at(-1)), 'a lighter stream'); await until(() => ev(() => krajok.live?.stream?.size === 1080), 'the lighter session'); await wait(300);
+  const fluent = k => ev(k => { for (let i = 0; i < k; i++) krajok.netEvent({ fps: 60, kbps: 900, lag: 5 }); }, k);
+  n0 = starts().length; await ev(() => krajok.input.touch([[0, .5, .5, true]])); await fluent(30); await wait(300); assert.equal(starts().length, n0, 'not under a finger'); await ev(() => krajok.input.touch([[0, .5, .5, false]]));
+  await fluent(1); await until(() => starts().length > n0 && /video_bit_rate=16000000/.test(starts().at(-1)), 'the chosen stream'); await until(() => ev(() => krajok.live?.stream?.size === 1440), 'the chosen session'); await wait(300);
+  await lag(4); await until(() => ev(() => krajok.live?.stream?.size === 1080), 'lighter again'); await wait(300); await w.uncheck('#vAuto'); await until(() => ev(() => krajok.live?.stream?.size === 1440), 'back when turned off'); await wait(300);
+  ok('a slow network steps the picture down, only when asked to, and a better one up again');
   await w.selectOption('#vProfile', ''); if (await w.isEnabled('#vHevc')) await w.uncheck('#vHevc'); await until(() => /max_size=1920 max_fps=120/.test(starts().at(-1)), 'the old values'); await wait(1200);
 
   // sound

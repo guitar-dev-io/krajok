@@ -11,6 +11,8 @@ mod files;
 mod handoff;
 mod hub;
 mod mcp;
+mod ctl;
+mod ports;
 mod mp4;
 mod phone;
 mod pointer;
@@ -287,6 +289,7 @@ impl App {
             "tap" => { h.session()?.tap(&h, q.on).await?; Value::Null }
             "volume" => { h.session()?.volume(q.x); Value::Null }
             "apps" => h.session()?.apps().await?,
+            "front" => h.session()?.front().await?.into(),
             "icons" => h.session()?.icons().await?,
             "notifications" => h.session()?.notifications().await?,
             "push" => h.session()?.push(&q.text, &q.to).await?.into(),
@@ -296,6 +299,13 @@ impl App {
             "unpull" => { files::stop(); Value::Null }
             // a command that the user typed; not among the tools of an AI (mcp.rs)
             "shell" => h.session()?.shell(&q.text).await?,
+            // ports between this computer and the phone; not for an AI or a script either
+            "ports" => ports::list(h.session()?.serial()?).await?,
+            "port" => {
+                let (s, p) = (h.session()?, ports::port(q.name == "reverse", q.x, q.y)?);
+                if q.on { ports::add(s.serial()?, p).await? } else { ports::drop(s.serial()?, p).await? }
+                Value::Null
+            }
             "app" => { h.session()?.app(&q.name, &q.text).await?; Value::Null }
             "power" => h.session()?.power(&q.name, q.on).await?,
             "resize" => { h.session()?.resize(q.x as u32, q.y as u32)?; Value::Null }
@@ -444,6 +454,7 @@ async fn serve(app: Arc<App>, sock: TcpStream, token: Arc<String>) {
 fn main() -> std::io::Result<()> {
     let a: Vec<_> = std::env::args_os().collect();
     if a.len() == 3 && a[1] == "mcp" { return mcp::run(a[2].as_ref()) }
+    if a.get(1).is_some_and(|w| w == "ctl") { std::process::exit(ctl::run(a.into_iter().skip(2))) }
     let work = || {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
         // idevice's generic service futures are not provably `Send`: requests stay on this thread
