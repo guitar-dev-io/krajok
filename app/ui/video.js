@@ -93,6 +93,7 @@ export class Screen {
   constructor(canvas, { needKey, onSize, onError, onFirst }) {
     this.cv = canvas; this.g = canvas.getContext('2d', { alpha: false, desynchronized: true });
     Object.assign(this, { needKey, onSize, onError, onFirst });
+    this.came = this.out = this.skips = this.shown = this.restarts = this.pause = 0; // counted for health.js, which takes them each second
     this.onPaint = this.onSystem = null; // a recording in a frame draws each shown picture again, from this canvas
     this.crop = null; this.auto = 0; this.turn = 0;
     this.reset();
@@ -122,7 +123,7 @@ export class Screen {
       this.waitKey = !this.dec;
     }
     if (!this.dec || this.dec.state !== 'configured') return;
-    if (this.dec.decodeQueueSize > 8 && !key && !this.upright) { this.waitKey = true; this.needKey(); return; }
+    if (this.dec.decodeQueueSize > 8 && !key && !this.upright) { this.waitKey = true; this.skips++; this.needKey(); return; }
     this.t = (this.t || 0) + 16667;
     this.pts.set(this.t, ts);
     if (this.pts.size > 64) this.pts.delete(this.pts.keys().next().value);
@@ -141,7 +142,7 @@ export class Screen {
           try { dec.close(); } catch { /* already closed */ }
           return;
         }
-        this.fails = 0; this.owed = this.wait = 0; this.next?.close(); this.next = f; this.soon();
+        this.fails = 0; this.owed = this.wait = 0; this.out++; this.next?.close(); this.next = f; this.soon();
       },
       error: e => { if (this.dec === dec) this.fail(e); },
     });
@@ -162,7 +163,7 @@ export class Screen {
   }
 
   fail(e) {
-    this.owed = this.wait = 0;
+    this.owed = this.wait = 0; this.restarts++;
     this.dec = null; this.waitKey = true;
     if (++this.fails >= 4) return this.onError(this.codec === HEVC ? 'hevc' : String(e.message || e));
     this.needKey();
@@ -177,7 +178,7 @@ export class Screen {
       for (let d = data; d; d = this.queued, this.queued = null) {
         const b = await createImageBitmap(new Blob([d]));
         if (gen !== this.gen) { b.close(); return; }
-        this.next?.close(); this.next = b; this.soon();
+        this.out++; this.next?.close(); this.next = b; this.soon();
       }
     } catch { /* a broken picture: the next one follows */ }
     if (gen === this.gen) this.busy = false;
@@ -191,14 +192,14 @@ export class Screen {
   }
   seen(codec, ts) {
     this.codec = codec; this.shownPts = ts; this.shown++;
-    const t = performance.now(); this.gap = Math.max(this.gap || 0, t - (this.at || t)); this.at = t;
+    const t = performance.now(); this.gap = Math.max(this.gap || 0, t - (this.at || t)); this.pause = Math.max(this.pause, t - (this.at || t)); this.at = t;
   }
 
   repaint() { this.dirty = true; this.soon(); }
 
   paint() {
     if (this.next && this.sys) { this.sys = null; queueMicrotask(() => this.onSystem?.()); } // once this one is drawn
-    if (this.next) { this.last?.close(); this.last = this.next; this.next = null; this.shown++; const t = performance.now(); this.gap = Math.max(this.gap || 0, t - (this.at || t)); this.at = t; } else if (!this.dirty) return;
+    if (this.next) { this.last?.close(); this.last = this.next; this.next = null; this.shown++; const t = performance.now(); this.gap = Math.max(this.gap || 0, t - (this.at || t)); this.pause = Math.max(this.pause, t - (this.at || t)); this.at = t; } else if (!this.dirty) return;
     this.dirty = false;
     const f = this.last, { sys } = this;
     if (!f && !sys) return;

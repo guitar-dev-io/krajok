@@ -146,6 +146,7 @@ def shell(s, c, me):
         settings.update(undo); note('ended', scid, srv.get('dark', False))
     s.close()
 files = {}
+ports = {}   # by adb forward (False) and reverse (True): what listens to (whose, where to)
 stored = {}  # what is on the phone to be listed and taken: path to (size, time); its bytes are its size's last digits over and over
 def listing(s, d, wide):  # as adbd: '.' and '..' too, then DONE as long as an entry
     note('list', d, 'v2' if wide else 'v1'); l = {'.': (0o40770, 0, 1), '..': (0o40770, 0, 1)}
@@ -215,6 +216,20 @@ def serve(s):
             if q == 'test:turn': servers['last']['land'] ^= True; servers['last']['turn'] = 1; servers['last']['reset'] = True; return ok(s, b'')
             if q == 'test:half': servers['last']['turn'] = 4 - servers['last'].get('turn', 1); servers['last']['reset'] = True; return ok(s, b'')  # to the other side: the size stays
             if q.startswith('host-serial:') and q.endswith(':features'): return ok(s, b'shell_v2,cmd,stat_v2' + (b',ls_v2' if may.get('ls', True) else b''))
+            m = re.fullmatch(r'host-serial:(.+?):(list-forward|(?:kill)?forward:.*)', q) or re.fullmatch(r'(reverse):(list-forward|(?:kill)?forward:.*)', q)
+            if m:  # as adb: two answers for a change, a refusal in place of the first one from the server; the phone's list does not name the phone
+                rev = m[1] == 'reverse'; who = '(reverse)' if rev else m[1]; have = ports.setdefault(rev, {}); a = m[2].split(':', 1)
+                if a[0] == 'list-forward': return ok(s, ''.join(f'{w} {l} {r}\n' for l, (w, r) in have.items()).encode())
+                if rev: ok(s)
+                if a[0] == 'killforward':
+                    if a[1] not in have: return fail(s, f"listener '{a[1]}' not found".encode())
+                    del have[a[1]]
+                else:
+                    l, r = a[1].removeprefix('norebind:').split(';')
+                    if l == 'tcp:7777': return fail(s, b'cannot bind listener: Address already in use')
+                    if l in have and a[1].startswith('norebind:'): return fail(s, b'cannot rebind existing socket')
+                    have[l] = (who, r)
+                note(('reverse ' if rev else '') + a[0], who, a[1]); s.sendall(b'OKAY' * (1 if rev else 2)); return s.close()
             if q.startswith('test:file:'): p, n, t = q[10:].split('|'); stored[p] = (int(n), int(t)); return ok(s, b'')
             if q.startswith('exec:'): ok(s); return shell(s, q[5:], me)
             if q == 'sync:':

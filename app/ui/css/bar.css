@@ -55,3 +55,10 @@
 .nobar #bar, .mini #bar { position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; transform: translateX(calc(100% - 4px)); opacity: 0; transition: transform .15s }
 .nobar #bar:hover, .nobar #bar:focus-within { transform: none; opacity: 1 }
 .mini #bar { display: none }
+
+#fps { cursor: pointer; border-radius: 8px }
+#fps:hover { color: var(--ink) }
+#fps:focus-visible { outline: 2px solid var(--act) }
+#fps.slow b, #fpsWhy { color: var(--rec) }
+#fpsWhy { display: block; font-size: 11px; line-height: 1.15 }
+#fpsWhy[hidden] { display: none }

@@ -12,13 +12,15 @@ import { picker } from './picker.js';
 import './update.js';
 import './about.js';
 import { pathsSay } from './paths.js';
-import { aiSays, aiLost } from './ai.js';
+import { aiSays, aiLost, ctlSays } from './ai.js';
 import { appList } from './apps.js';
 import { gameSets, gameToggle, gameOver, setGame, edit, placeKeys } from './game.js';
 import { Ease } from './ease.js';
 import { sendFile, sentSays, draggedOut } from './drop.js';
 import { lead, relay, groupAgain } from './group.js';
 import { shellOpen } from './shell.js';
+import { portsOpen, portsStart } from './ports.js';
+import { health, second, statsOpen } from './stats.js';
 import { filesOpen, gotSays, save as saveFiles } from './files.js';
 import { paneToggle, paneSays, paneHeight } from './termpane.js';
 import { startNotes, stopNotes, notifyOn, readNotes } from './notes.js';
@@ -73,7 +75,7 @@ async function open() {
       const b = new Uint8Array(m.data);
       if (!live) return;
       const ts = (b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]) >>> 0, data = b.subarray(6);
-      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (b[0] === 6) sound.pcm(ts, data); else if (resting()) screen.waitKey = true; else if (!data.length) native.head(b[0], ts); else screen.push(b[0], b[1] === 1, ts, data);
+      if (b[0] === 5) { if (live.stream?.audio) sound.push(ts, data); } else if (b[0] === 6) sound.pcm(ts, data); else if (resting()) screen.waitKey = true; else if (screen.came++, !data.length) native.head(b[0], ts); else screen.push(b[0], b[1] === 1, ts, data);
       return;
     }
     const d = JSON.parse(m.data);
@@ -377,7 +379,7 @@ function enter() {
   } else if (!live.caps.touch) toast(live.mode === 'air' ? 'ภาพมาทาง AirPlay ดูได้อย่างเดียว' : `iOS ${live.ios} ดูภาพและจัดการแอปได้ แต่แตะหรือพิมพ์จากคอมพิวเตอร์ไม่ได้`, null, 9000);
   setGame(false); $('screen').focus(); useCustom(); startNotes();
   if (set.source === 'air' && can('air')) airplay();
-  layoutView(); applyVolume(); pads.wake(); cardGone(); waysStart(); lastSerial = live.serial || ''; groupAgain();
+  layoutView(); applyVolume(); pads.wake(); cardGone(); waysStart(); portsStart(); health.reset(); health.event('connected' + (live.way ? ' ' + live.way : ''), 'เชื่อมต่อแล้ว'); lastSerial = live.serial || ''; groupAgain();
   host.paste().then(t => { lastClip = t; }); // what was there before stays on this computer
 }
 function atHome() {
@@ -392,13 +394,14 @@ async function leave(why, lost) {
   }
   // some phones end the whole stream when their sound fails: the picture has to come without it
   const mute = lost && live.stream?.audio && Date.now() - live.at < 15000;
+  if (lost) health.event('lost', 'การเชื่อมต่อหลุด');
   const was = { udid: live.udid, serial: live.serial, droid: isDroid(), name: lastName, rec: !!rec, app: live.app ? { app: live.app, appName: lastReq?.appName } : {} };
   const now = stay; await stopRec().catch(e => toast('บันทึกวิดีโอไม่สำเร็จ: ' + e.message)); // whatever becomes of the file, the window is not held here
   if (!live || stay !== now) return;
   stay++;
   afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
-  for (const d of ['view', 'picture', 'shell', 'phoneFiles', 'dropAsk']) if ($(d).open) $(d).close();
+  for (const d of ['view', 'picture', 'shell', 'ports', 'stats', 'phoneFiles', 'dropAsk']) if ($(d).open) $(d).close();
   gameOver(); input.uncapture(); input.on = false; input.still = false; press('still', false); lead(false); live = null; groupAgain(false); ease.reset(); customFrame = draft = null;
   btStop(); stopNotes(); waysStop(); cardGone();
   if (!was.udid?.startsWith('air:')) call('airplay', { on: false }).catch(() => {}); else if (!lost) airStop(); // its receiver waits for the phone to come back
@@ -482,7 +485,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     // the next picture is on the screen: only then it is known how long it stood still
     const n = screen.at; for (let i = 0; i < 40 && screen.at === n; i++) await new Promise(r => setTimeout(r, 25));
     me.cut = Math.round(screen.gap); lastMove = { ...me, to: live.way, rolled: l.rolled };
-    if (!l.rolled) ease.fresh();
+    if (!l.rolled) { ease.fresh(); portsStart(); health.event('now by ' + live.way, `สลับไปใช้ ${wayName(live.way)} แล้ว`); }
     if (l.rolled) { rest(to); toast(`สลับไปใช้ ${wayName(to)} ไม่สำเร็จ ยังใช้ ${wayName(live.way)} อยู่: ${l.rolled}`, ['ลองอีกครั้ง', again], 10000); }
     else if (was.mouse !== l.input.mouse || was.keyboard !== l.input.keyboard) toast(`สลับไปใช้ ${wayName(to)} แล้ว แต่โหมดควบคุมเปลี่ยนเป็น ${modeName()}`, null, 9000);
     else moved(to, { why, cut: unseen ? 0 : me.cut, rec: clip && (rec === clip ? 'same' : 'new') });
@@ -505,7 +508,7 @@ let lastMove = null;
 /** The way in use broke. The picture stays, and goes on by the other way, where there is one. */
 async function failover(why) {
   const l = live, way = live.way, to = otherWay(way);
-  input.release();
+  input.release(); health.event(way + ' lost', way === 'usb' ? 'สายหลุด' : 'WiFi หลุด');
   if (autoSwitch() && mayFall()) {
     const all = await askWays();
     if (live !== l) return;
@@ -530,11 +533,12 @@ function airEvent(d) {
 }
 
 function netEvent(d) {
-  net = d;
+  net = { ...d, at: Date.now() };
   if (!live || switching || !set.quality?.auto) return;
   // a new stream ends a recording and lifts every finger: better pictures wait for a moment without either
   const way = ease.tick(d, wanted(), !rec && !input.f.size && !input.keys.size && !moving);
   if (!way) return;
+  health.event(`quality ${way}, now ${ease.now ? ease.now.size + 'p' : 'as chosen'}`, way === 'down' ? 'ลดคุณภาพภาพเพราะเครือข่ายช้า' : 'เพิ่มคุณภาพภาพกลับ');
   toast(way === 'down' ? `เครือข่ายช้า ลดภาพเป็น ${ease.now.size}p ชั่วคราว` : ease.now ? `เครือข่ายดีขึ้น เพิ่มภาพเป็น ${ease.now.size}p` : 'เครือข่ายดีขึ้น กลับไปใช้คุณภาพที่เลือกไว้', null, 6000);
   restream();
 }
@@ -1188,6 +1192,7 @@ async function stopRec() {
 // ---- toolbar ----
 
 const I = {
+  ports: '<path d="M3 7h12M12 4l3 3-3 3M17 13H5M8 10l-3 3 3 3"/>', stats: '<path d="M4 16V10M8 16V5M12 16v-4M16 16V7"/>',
   more: '<rect x="2.5" y="6" width="11" height="11" rx="2"/><path d="M7 3.500A1.500 1.500 0 0 1 8.500 2.500h7A2 2 0 0 1 17.500 4.500v7a1.500 1.500 0 0 1-1 1.500M8 9v5M5.500 11.500h5"/>',
   back: '<path d="M12.500 4 6.500 10l6 6"/>',
   bt: '<path d="m5 6 10 8-5 4V2l5 4L5 14"/>',
@@ -1218,7 +1223,7 @@ const bar = [
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec().then(() => { if (set.muted && live?.stream?.audio && !rec) soundBack(); }) : startRec()), 'KeyR'], 0,
   ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => gameToggle(), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
-  ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['files', 'ไฟล์ในมือถือ', () => filesOpen(), null, 'files'], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'], ['term', 'เทอร์มินัล', () => paneToggle()],
+  ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['files', 'ไฟล์ในมือถือ', () => filesOpen(), null, 'files'], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'], ['ports', 'ส่งต่อพอร์ต', () => portsOpen(), null, 'shell'], ['stats', 'สถิติของภาพ', () => statsOpen()], ['term', 'เทอร์มินัล', () => paneToggle()],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], ['swap', 'สลับการเชื่อมต่อ', () => moveTo(otherWay(live.way)), null, 'swap'], 0,
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
 ].map(b => b && ({ id: b[0], label: b[1], run: b[2], code: b[3], need: b[4] }));
@@ -1227,7 +1232,7 @@ function use(b) { if (b.need && !can(b.need)) unsupported(b.label); else b.run()
 // those of ROOM, the first ones first: in the bar while the window has the room, and at the top of the menu when it has not.
 const MAIN = ['back', 'home', 'apps', 'lock', 0, 'room', 'list', 'type', 'shot', 'rec', 0, 'view', 'menu', 0, 'out'];
 const ROOM = [['up', 'down'], ['turn'], ['full']];
-const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['files', 'bt', 'air', 'swap', 'cmd', 'term'], ['more', 'gear']];
+const MENU = [['group', ...ROOM.flat()], ['sound', 'notify', 'still', 'dark', 'wake'], ['game', 'edit'], ['files', 'bt', 'air', 'swap', 'cmd', 'ports', 'term'], ['stats', 'more', 'gear']];
 const SWITCHES = ['sound', 'notify', 'still', 'dark', 'game', 'air', 'group', 'term'], AGAIN = ['up', 'down']; // on or off; and what is pressed more than once in a row
 const keyOf = b => (b.code ? (mac ? '⌘⇧' : 'Ctrl+Shift+') + b.code.slice(3) : '');
 const svg = id => `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`;
@@ -1304,7 +1309,7 @@ $('moreMenu').addEventListener('toggle', e => {
 function titled(id, name, key) { $('drag').textContent = id && name || ''; host.phone(id, name, key); }
 const icon = (id, label, run) => { const x = el('button', { type: 'button', title: label, onclick: run }); x.setAttribute('aria-label', label); x.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${I[id]}</svg>`; return x; };
 for (const id of SWITCHES) press(id, false);
-$('bar').append(el('button', { id: 'b-way', hidden: true, onclick: () => diagnose() }), el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings('control', true) }), el('div', { id: 'fps' }));
+$('bar').append(el('button', { id: 'b-way', hidden: true, onclick: () => diagnose() }), el('button', { id: 'b-mode', hidden: true, onclick: () => openSettings('control', true) }), el('div', { id: 'fps', role: 'button', tabIndex: 0, title: 'สถิติของภาพ', onclick: () => statsOpen(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); statsOpen(); } } }, el('b'), 'FPS', el('small', { id: 'fpsWhy', hidden: true }), el('div', { id: 'fpsRec' })));
 if (await host.inset()) root.add('inset'); // the page draws the strip that holds the window's buttons
 if (await host.bare()) { // a window without a frame has no buttons of its own
   root.add('bare');
@@ -1316,11 +1321,15 @@ function press(id, on) {
   $('b-menu')?.classList.toggle('lit', ['still', 'game'].some(k => $('b-' + k)?.getAttribute('aria-pressed') === 'true')); // the mouse and keys do something else now
 }
 setInterval(() => {
-  const n = screen.shown; screen.shown = 0;
+  const n = screen.shown, k = { came: screen.came, out: screen.out, skips: screen.skips, gap: Math.round(screen.pause) }, again = screen.restarts;
+  screen.shown = screen.came = screen.out = screen.skips = screen.restarts = screen.pause = 0;
   if (!live) return;
+  if (again) health.event('decoder restarted', 'เริ่มตัวถอดรหัสใหม่');
   screen.check(); viewInfo();
   const s = rec?.t0 ? Math.floor((Date.now() - rec.t0) / 1000) : -1;
-  $('fps').replaceChildren(el('b', { textContent: n }), 'FPS', ...(s >= 0 ? [el('div', { textContent: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })] : []));
+  $('fps').firstChild.textContent = n; $('fpsRec').textContent = s >= 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+  const flow = live.caps.quality && net && Date.now() - net.at < 2500 ? net : null; // only an Android's stream is measured where it arrives
+  if (!switching && !moving && !connecting) second({ sent: flow?.fps ?? null, lag: flow?.lag ?? null, kbps: flow?.kbps ?? null, ...k, shown: n, queue: screen.dec?.decodeQueueSize ?? 0, sys: !!screen.sys, asleep: document.hidden });
 }, 1000);
 
 async function airplay() {
@@ -1350,7 +1359,7 @@ function ask(id, ok) {
   d.showModal();
 }
 // What a button of the bar opens is closed by a press beside it too, as the menu is. Not where something is under way: pairing, an address.
-for (const id of ['view', 'apps', 'shell', 'phoneFiles', 'typing', 'picture', 'diag', 'update']) {
+for (const id of ['view', 'apps', 'shell', 'ports', 'stats', 'phoneFiles', 'typing', 'picture', 'diag', 'update']) {
   const d = $(id), beside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
   let began = false; // not when text was being marked and the mouse was let go outside
   d.addEventListener('pointerdown', e => { began = beside(e); });
@@ -1400,7 +1409,7 @@ async function openSettings(tab, more) {
       : live.caps.touch ? `iOS ${live.ios} แตะและพิมพ์ผ่านสายได้ทันที` : bt.on ? 'แตะผ่าน Bluetooth ได้แล้ว' : `iOS ${live.ios} แตะผ่านสายไม่ได้ ต้องตั้งค่า Bluetooth ก่อน`;
   $('settings').onclose = () => { put('uxplay', $('sUx').value.trim()); if (live) $('screen').focus(); };
   $('settings').showModal(); $('settings').focus(); // not its first tab, which would get a ring that nobody asked for
-  aiSays();
+  aiSays(); ctlSays();
   const [a, c] = await Promise.all([host.about(), call('about').catch(() => null)]);
   pathsSay(c);
   $('sVerText').textContent = 'Kajok ' + a.version; $('abVer').textContent = `เวอร์ชัน ${a.version}`; $('sDev').textContent = $('abDev').textContent = a.devName; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);

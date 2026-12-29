@@ -50,7 +50,7 @@
     <canvas id="cut" hidden aria-hidden="true"></canvas>
     <div id="hw" hidden></div>
     <div id="shots" aria-live="polite"></div>
-    <div id="ai" hidden role="status"><span>AI กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
+    <div id="ai" hidden role="status"><span>AI หรือสคริปต์กำลังควบคุมเครื่องนี้</span><button id="aiStop">หยุด</button></div>
     <div id="group" hidden role="status"><span id="groupSays"></span><button id="groupOff">หยุด</button></div>
     <p id="wait">กำลังรอภาพ</p>
     <div id="move" hidden role="status"></div>
@@ -239,10 +239,16 @@
     <h3>ให้ AI ควบคุมมือถือ <small class="tech">MCP</small></h3>
     <p>Claude, Codex และ Kiro จะดูจอ แตะ ปัด พิมพ์ และเปิดแอปบนมือถือที่เปิดอยู่ใน Kajok ได้ ภาพหน้าจอจะถูกส่งให้ AI ที่คุณใช้</p>
     <div class="card">
-      <label class="row"><span>อนุญาตให้ AI ควบคุม</span><input type="checkbox" id="sAi"></label>
+      <label class="row"><span>อนุญาตให้ AI และสคริปต์ควบคุม</span><input type="checkbox" id="sAi"></label>
     </div>
     <div class="acts"><button type="button" id="aiIn">ติดตั้ง</button><button type="button" id="aiOut">ถอนออก</button></div>
     <p id="aiSays" role="status"></p>
+  </section>
+  <section>
+    <h3>สั่งจากสคริปต์ <small class="tech">ctl</small></h3>
+    <p>สั่งมือถือจากเทอร์มินัลได้ เช่น devices, screenshot, tap, swipe และ type ใช้ได้เมื่ออนุญาตด้านบนและเปิด Kajok ไว้</p>
+    <pre id="ctlCmd" class="asis"></pre>
+    <div class="acts"><button type="button" id="ctlCopy">คัดลอกคำสั่ง</button></div>
   </section>
   </div>
   <div id="t-about" role="tabpanel" aria-labelledby="tab-about">
@@ -434,6 +440,31 @@
   <div id="fRows" role="listbox" aria-multiselectable="true" aria-label="ไฟล์ในมือถือ"></div>
   <div id="fSay" role="status"></div>
   <div class="foot"><small id="fHint"></small><button type="button" id="fSave" class="main" disabled>บันทึกลงคอม</button></div>
+</form></dialog>
+
+<dialog id="stats"><form method="dialog">
+  <h2>สถิติของภาพ</h2>
+  <div id="stSays" role="status"><b id="stTitle"></b><p id="stHelp"></p></div>
+  <table><thead><tr><th></th><td>ตอนนี้</td><td>ค่ากลาง</td><td>แย่สุดใน 1 นาที</td></tr></thead><tbody id="stRows"></tbody></table>
+  <p id="stInfo" class="note"></p>
+  <h3>เหตุการณ์</h3>
+  <ul id="stEvents"></ul>
+  <menu><button type="button" class="quiet" id="stCheck">ตรวจการเชื่อมต่อ</button><button type="button" id="stCopy">คัดลอก log</button><button class="main" value="ok">ปิด</button></menu>
+</form></dialog>
+
+<dialog id="ports"><form method="dialog">
+  <h2>ส่งต่อพอร์ต</h2>
+  <p class="note">ระหว่างคอมพิวเตอร์กับ <b id="ptOn"></b> ผ่าน adb ตั้งแล้วจะจำไว้และต่อให้ใหม่ทุกครั้งที่เชื่อมต่อเครื่องนี้</p>
+  <div id="ptRows"></div>
+  <div id="ptForm">
+    <label>ทิศทาง<select id="ptKind"><option value="reverse">มือถือ → คอมพิวเตอร์</option><option value="forward">คอมพิวเตอร์ → มือถือ</option></select></label>
+    <label class="phone">พอร์ตในมือถือ<input type="text" id="ptPhone" inputmode="numeric" maxlength="5" placeholder="เหมือนกัน" autocomplete="off"></label>
+    <label>พอร์ตในคอมพิวเตอร์<input type="text" id="ptPc" inputmode="numeric" maxlength="5" placeholder="8081" autocomplete="off"></label>
+    <button type="button" class="main" id="ptAdd">เพิ่ม</button>
+  </div>
+  <p id="ptNote" class="note"></p>
+  <p id="ptSays" role="status"></p>
+  <menu><button value="ok">ปิด</button></menu>
 </form></dialog>
 
 <dialog id="shell"><form method="dialog">

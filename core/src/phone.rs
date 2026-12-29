@@ -23,6 +23,8 @@ impl Phone {
     pub async fn push(&self, file: &str, dir: &str) -> Result<String> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("ส่งไฟล์")), Android(d) => d.push(file, dir).await } }
     pub async fn files(&self, dir: &str) -> Result<Value> { match self { Aoa(_) | Phone::Air(_) => Err(unsupported("ดูไฟล์ในมือถือ")), Ios(s) => s.files(dir).await, Android(d) => crate::files::droid_list(&d.serial, dir).await } }
     pub async fn pull(&self, hub: &Arc<Hub>, path: &str, dir: &str, all: u64, time: u64) -> Result<String> { match self { Aoa(_) | Phone::Air(_) => Err(unsupported("ดูไฟล์ในมือถือ")), Ios(s) => s.pull(hub, path, dir, all, time).await, Android(d) => crate::files::droid_pull(hub, &d.serial, path, dir, all, time).await } }
+    /// By what name adb knows it.
+    pub fn serial(&self) -> Result<&str> { match self { Android(d) => Ok(&d.serial), _ => Err(unsupported("การส่งต่อพอร์ต")) } }
     pub async fn shell(&self, cmd: &str) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("คำสั่ง ADB")), Android(d) => d.shell(cmd).await } }
     pub async fn notifications(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("การแจ้งเตือน")), Android(d) => d.notifications().await } }
     pub async fn ui(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("อ่านรายการบนหน้าจอ")), Android(d) => d.ui().await } }

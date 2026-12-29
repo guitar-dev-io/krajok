@@ -240,6 +240,8 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
         // ---- AI control ----
         "aiReply" => { if let Some(t) = arg(0).as_u64().and_then(|id| WAITING.lock().unwrap().as_mut()?.remove(&id)) { let _ = t.send(arg(1).clone()); } Ok(NONE) }
         "aiStatus" => { let (c, f) = ai_entry(); Ok(ai::status(&ai::clients(&k.home), &c, &["mcp", &f])) }
+        // as a shell of this system takes it: PowerShell wants the & before a quoted program
+        "ctl" => { let p = k.core_path(); let p = p.to_string_lossy(); Ok(json!(if cfg!(windows) { format!("& '{}' ctl help", p.replace('\'', "''")) } else { format!("'{}' ctl help", p.replace('\'', r"'\''")) })) }
         "aiInstall" => {
             let (c, f) = ai_entry();
             // macOS runs a program that was not moved out of Downloads from a place that changes each time

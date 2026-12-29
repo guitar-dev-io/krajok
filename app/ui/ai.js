@@ -24,6 +24,10 @@ export async function aiLost() {
   }], 20000);
 }
 
+/** The line for a terminal, with the place of the program that this Kajok came with. */
+$('ctlCopy').onclick = () => { host.copy($('ctlCmd').textContent); toast('คัดลอกแล้ว'); };
+export async function ctlSays() { $('ctlCmd').textContent = await host.ctl().catch(() => '') || 'krajok-core ctl help'; }
+
 let aiT;
 const nap = ms => new Promise(r => setTimeout(r, ms)), AI_SIDE = 1100;
 // Pictures go out no larger than this, and every coordinate is in pixels of such a picture.
@@ -118,4 +122,4 @@ host.onAi(async (id, tool, args) => {
   clearTimeout(aiT); aiT = setTimeout(() => { $('ai').hidden = true; }, 6000);
   host.aiReply(id, r);
 });
-$('aiStop').onclick = () => { ctx.input.release(); $('ai').hidden = true; ctx.put('ai', false); toast('หยุดแล้ว AI ควบคุมต่อไม่ได้จนกว่าจะอนุญาตใหม่', ['ตั้งค่า', () => ctx.openSettings('ai')], 9000); };
+$('aiStop').onclick = () => { ctx.input.release(); $('ai').hidden = true; ctx.put('ai', false); toast('หยุดแล้ว AI และสคริปต์ควบคุมต่อไม่ได้จนกว่าจะอนุญาตใหม่', ['ตั้งค่า', () => ctx.openSettings('ai')], 9000); };
