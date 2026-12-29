@@ -3,6 +3,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod ai;
 mod args;
+mod channel;
 #[cfg(feature = "driver")]
 mod driver;
 mod host;

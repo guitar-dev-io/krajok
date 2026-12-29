@@ -2,7 +2,7 @@
 use crate::windows::{self, View};
 #[cfg(target_os = "macos")]
 use crate::T;
-use crate::{ai, k, sys, text};
+use crate::{ai, channel, k, sys, text};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -347,14 +347,7 @@ fn ai_run(tool: &str, a: Value) -> Res {
 // ---- a newer Kajok on GitHub: told about, never put in by itself ----
 
 static LATEST: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
-static TOLD: Mutex<bool> = Mutex::new(false);
-/// 1.6.4 is later than 1.6.4-rc.1, and that later than 1.6.3. Only what GitHub calls the latest is asked about, which no rc is.
-fn later(a: &str, b: &str) -> bool { let n = |s: &str| { let mut p = s.split('-').next().unwrap_or(s).split('.').map(|x| x.parse::<u64>().unwrap_or(0)); ([(); 3].map(|()| p.next().unwrap_or(0)), !s.contains('-')) }; n(a) > n(b) }
-/// The file of this program in a release: the installer where that put it, or the zip. The name says Tauri because the Kajok that is out there looks for that.
-fn own_file(rel: &Value, mac: bool, arm: bool, installed: bool) -> Option<Value> {
-    let end = if !mac && installed { "-windows-x64.msi" } else if !mac { "-windows-x64-portable.zip" } else if arm { "-mac-arm64.zip" } else { "-mac-x64.zip" };
-    rel["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.starts_with("Kajok-Tauri-") && n.ends_with(end))).map(|a| a["browser_download_url"].clone())
-}
+static TOLD: Mutex<Option<String>> = Mutex::new(None);
 /// Where kajok.wxs puts it.
 fn installed() -> bool {
     let own = std::env::var_os("LOCALAPPDATA").map(|d| std::path::Path::new(&d).join(r"Programs\Kajok"));
@@ -375,24 +368,23 @@ fn github(p: &str) -> Res<Option<Value>> {
 fn update(force: bool) -> Res {
     let k = k();
     if !force && (cfg!(feature = "driver") || k.settings.lock().unwrap().get("updates") == Some(&json!(false))) { return Ok(NONE) }
-    let had = LATEST.lock().unwrap().clone().filter(|(t, _)| !force && t.elapsed() < Duration::from_secs(6 * 3600));
-    let l = match had {
+    let on = channel::known(k.word("channel").as_deref());
+    let had = LATEST.lock().unwrap().clone().filter(|(t, l)| !force && l["channel"] == on && t.elapsed() < Duration::from_secs(6 * 3600));
+    let mut l = match had {
         Some((_, l)) => l,
         None => {
-            let rel = github(&format!("repos/{OWNER}/krajok/releases/latest"))?;
+            let said = github(&format!("repos/{OWNER}/krajok/{}", channel::path(on)))?.unwrap_or(NONE);
             if let Some(n) = github(&format!("users/{OWNER}")).ok().flatten().and_then(|w| w["name"].as_str().map(String::from)).filter(|n| !n.is_empty()) && k.word("devName").as_ref() != Some(&n) { k.change(|m| { m.insert("devName".into(), json!(n)); }) }
-            let (rel, me) = (rel.unwrap_or(NONE), env!("CARGO_PKG_VERSION"));
-            let file = own_file(&rel, cfg!(target_os = "macos"), cfg!(target_arch = "aarch64"), installed());
-            let version = rel["tag_name"].as_str().map(|t| t.strip_prefix('v').unwrap_or(t).to_string());
-            let l = json!({ "current": me, "newer": file.is_some() && version.as_deref().is_some_and(|v| later(v, me)), "version": version, "notes": rel["body"].as_str().unwrap_or(""), "page": rel["html_url"].as_str().unwrap_or("https://github.com/guitar-dev-io/krajok/releases"), "file": file });
+            let me = channel::Me { version: env!("CARGO_PKG_VERSION"), build: option_env!("KAJOK_BUILD").and_then(|n| n.parse().ok()).unwrap_or(0), mac: cfg!(target_os = "macos"), arm: cfg!(target_arch = "aarch64"), installed: installed() };
+            let l = channel::update(on, &said, &me);
             *LATEST.lock().unwrap() = Some((Instant::now(), l.clone()));
             l
         }
     };
-    let (mut l, newer) = (l.clone(), l["newer"] == true);
+    let new = if l["newer"] == true { l["version"].as_str().map(String::from) } else { None };
     let mut told = TOLD.lock().unwrap();
-    l["tell"] = json!(newer && !*told);
-    if !force { *told |= newer } // one window says it, once
+    l["tell"] = json!(new.is_some() && *told != new);
+    if !force && new.is_some() { *told = new } // one window says it, once
     l["devName"] = json!(k.word("devName").unwrap_or_else(|| OWNER.into()));
     Ok(l)
 }
@@ -405,22 +397,9 @@ pub fn menu_words() -> [&'static str; 8] {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn versions() { use super::later; assert!(later("1.10.0", "1.9.9")); assert!(!later("1.5.0", "1.5.0")); assert!(later("2", "1.9")); assert!(later("1.6.4", "1.6.4-rc.1")); assert!(!later("1.6.3", "1.6.4-rc.1")); assert!(!later("1.6.4-rc.1", "1.6.4")); assert!(later("1.6.5", "1.6.4-rc.1")); }
-    #[test]
     fn only_addresses_of_the_notices() {
         let all = include_str!("../../THIRD_PARTY.txt");
         for u in ["https://github.com/jkcoxson/idevice", "https://github.com/tauri-apps/tauri", "https://github.com/Genymobile/scrcpy"] { assert!(super::named(all, u), "{u}") }
         for u in ["https://example.com/", "", "tauri", "https://github.com/tauri-apps", "http://www.apache.org/licenses/"] { assert!(!super::named(all, u), "{u}") }
-    }
-    #[test]
-    fn its_own_file() {
-        let rel = |l: &[&str]| serde_json::json!({ "assets": l.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": n })).collect::<Vec<_>>() });
-        let old = ["Krajok-1.6.0-mac-arm64.zip", "Krajok-1.6.0-mac-x64.zip", "Krajok-1.6.0-windows-x64.zip"];
-        let both = [&old[..], &["Kajok-Tauri-1.6.0-mac-arm64.zip", "Kajok-Tauri-1.6.0-windows-x64-portable.zip", "Kajok-Tauri-1.6.0-windows-x64.msi"]].concat();
-        for (mac, arm, msi, want) in [(true, true, false, Some("Kajok-Tauri-1.6.0-mac-arm64.zip")), (false, false, false, Some("Kajok-Tauri-1.6.0-windows-x64-portable.zip")), (false, false, true, Some("Kajok-Tauri-1.6.0-windows-x64.msi")), (true, false, false, None)] {
-            assert_eq!(super::own_file(&rel(&old), mac, arm, msi), None);
-            assert_eq!(super::own_file(&rel(&both), mac, arm, msi), want.map(|w| serde_json::json!(w)));
-        }
-        assert_eq!(super::own_file(&serde_json::Value::Null, true, true, false), None);
     }
 }

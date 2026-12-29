@@ -1,5 +1,5 @@
 # Tests Kajok and builds it for macOS (Apple silicon and Intel) and Windows x64 (tauri.yml) on every push and pull request.
-# The files are kept as artifacts of the run. Pushing a tag v* also puts them in a GitHub release:
+# The files are kept as artifacts of the run. A push to main also puts them in the prerelease `dev`, for who gets updates from Dev. Pushing a tag v* also puts them in a GitHub release:
 #   git tag v1.5.0 && git push origin v1.5.0
 name: build
 
@@ -120,10 +120,48 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        # v1.6.4-rc.1 is a prerelease: GitHub never calls it the latest, so no Kajok offers it as an update. It has no .msi (tauri.yml).
+        # v1.6.4-rc.1 is a prerelease: GitHub never calls it the latest, so only a Kajok set to Beta offers it. It has no .msi (tauri.yml).
         # the name without a version is where the QR code in Kajok points, at the latest release
         run: |
           cp dist/Kajok-Companion-*.apk dist/Kajok-Companion.apk
           shopt -s nullglob
           case $GITHUB_REF_NAME in *-*) kind=(--prerelease) ;; *) kind=(--latest); ls dist/*.msi ;; esac
+          # since the last full release: else GitHub may start from `dev`
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) && kind+=(--notes-start-tag "$last")
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.msi dist/*.apk "${kind[@]}" --repo "$GITHUB_REPOSITORY" --title "Kajok ${GITHUB_REF_NAME#v}" --generate-notes
+
+  # what was built last from main: one prerelease, filled again each time. Kajok reads the number of the build in its name (desktop/src/channel.rs),
+  # so the name is changed last, when the files are there
+  dev:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, mac, android, tauri]
+    runs-on: ubuntu-latest
+    concurrency: dev-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          api=repos/$GITHUB_REPOSITORY
+          had=$(gh api "$api/releases?per_page=100" --jq '.[] | select(.tag_name == "dev") | .name' | sed -n 's/^Kajok dev \([0-9]*\).*/\1/p')
+          if [ "${had:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then echo "a later build is there: $had"; exit 0; fi
+          v=$(ls dist/Kajok-Tauri-*-mac-arm64.zip | sed 's/.*Kajok-Tauri-\(.*\)-mac-arm64.zip/\1/')
+          # names without a version, so that each build takes the place of the one before; no .msi, whose version would be that of the release
+          mkdir up
+          for end in mac-arm64.zip mac-x64.zip windows-x64-portable.zip; do cp "dist/Kajok-Tauri-$v-$end" "up/Kajok-Tauri-dev-$end"; done
+          cp dist/Kajok-Companion-*.apk up/Kajok-Companion-dev.apk
+          last=$(gh api "$api/releases/latest" --jq .tag_name)
+          { echo "Built from main after $last, at ${GITHUB_SHA:0:7}. Not tried with real phones."; echo
+            gh api "$api/compare/$last...$GITHUB_SHA" --jq '[.commits[] | select(.parents | length == 1) | "* " + (.commit.message | split("\n")[0])] | reverse | .[:40][]'; } > notes.md
+          if [ -z "$had" ]; then
+            gh release create dev up/* --prerelease --target "$GITHUB_SHA" --title "Kajok dev $GITHUB_RUN_NUMBER ($v, ${GITHUB_SHA:0:7})" --notes-file notes.md
+          else
+            gh release upload dev up/* --clobber
+            gh api -X PATCH "$api/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true --silent || echo "::warning::the tag dev stays at an earlier commit"
+            gh release edit dev --prerelease --title "Kajok dev $GITHUB_RUN_NUMBER ($v, ${GITHUB_SHA:0:7})" --notes-file notes.md
+          fi

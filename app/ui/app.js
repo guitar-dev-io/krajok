@@ -9,7 +9,7 @@ import { matchProfile, profileById, compatible, finishName, railOf } from './dev
 import { setLang } from './lang.js';
 import { $, el, host, mac, root, toast, placeToast, ctx } from './base.js';
 import { picker } from './picker.js';
-import './update.js';
+import { channelSays } from './update.js';
 import './about.js';
 import { pathsSay } from './paths.js';
 import { aiSays, aiLost, ctlSays } from './ai.js';
@@ -1398,7 +1398,7 @@ async function openSettings(tab, more) {
   $('sMore').open = !!more || !!launch.keyboard || !!launch.mouse || !!launch.pointer || (MODES[set.input] ? set.input : 'sdk') !== 'sdk'; $('fMoreAdb').open = !!set.adb; // what is not as usual is in sight
   trimTabs(); showTab(typeof tab === 'string' ? tab : tabNow());
   document.querySelector(`[name=source][value=${set.source === 'air' ? 'air' : 'usb'}]`).checked = true;
-  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sNative').checked = !!set.native; $('sAi').checked = !!set.ai;
+  $('sUx').value = set.uxplay || ''; $('sAgain').checked = !!set.reconnect; $('sUpdates').checked = set.updates !== false; channelSays(); $('sLang').value = set.lang || ''; $('sBare').checked = !!set.borderless; $('sGlass').checked = set.glass !== false; $('sNative').checked = !!set.native; $('sAi').checked = !!set.ai;
   $('sScroll').value = set.scroll || 1; speedSays(); sourceSays();
   $('droidSays').textContent = isAoa() ? `กำลังเปิด ${lastName} ผ่าน USB Companion โหมดควบคุมด้านล่างใช้กับ adb เท่านั้น` : isDroid() ? `กำลังเปิด ${lastName} ผ่าน${live.way === 'wifi' ? ' WiFi' : 'สาย USB'}` : 'ภาพและการแตะใช้ scrcpy ผ่าน adb ไม่ติดตั้งแอปบนมือถือ';
   document.querySelector(`[name=mode][value=${MODES[set.input] ? set.input : 'sdk'}]`).checked = true; modeNote(); pointerSays(true);

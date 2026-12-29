@@ -106,6 +106,7 @@
     <div class="card">
       <label class="row"><span>เชื่อมต่อใหม่ให้เองเมื่อหลุด</span><input type="checkbox" id="sAgain"></label>
       <label class="row"><span>ดูว่ามีเวอร์ชันใหม่บน GitHub เมื่อเปิดโปรแกรม</span><input type="checkbox" id="sUpdates"></label>
+      <label class="row"><span>รับอัปเดตจาก</span><select id="sChannel"><option value="stable">Releases</option><option value="beta">Beta</option><option value="dev">Dev</option></select></label>
     </div>
     <h4>หน้าต่าง</h4>
     <div class="card">
@@ -279,6 +280,8 @@
 
 <dialog id="update" aria-labelledby="upTitle"><form method="dialog">
   <header><svg viewBox="0 0 246 246" aria-hidden="true"><defs><linearGradient id="upA"><stop stop-color="#21F47C"/><stop offset="1" stop-color="#03C95A"/></linearGradient><linearGradient id="upB"><stop stop-color="#00412C"/><stop offset="1" stop-color="#0AD86C"/></linearGradient></defs><path d="M40 32 110 83V169L40 220z" fill="url(#upA)"/><path d="M110 83 206 28V86L145 128 206 172V225L110 169z" fill="url(#upB)"/></svg><div><h2 id="upTitle" role="status"></h2><p id="upSub"></p></div></header>
+  <label class="row" id="upFrom"><span>รับอัปเดตจาก</span><select id="upChannel"><option value="stable">Releases</option><option value="beta">Beta</option><option value="dev">Dev</option></select></label>
+  <p id="upWhich"></p>
   <h3 id="upWhat"></h3>
   <div id="upNotes" class="asis" tabindex="0"></div>
   <menu><button type="button" class="quiet" id="upAll">ทุกรุ่นบน GitHub</button><button value="">ภายหลัง</button><button type="button" class="main" id="upGo">ตรวจอีกครั้ง</button></menu>

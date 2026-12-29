@@ -13,6 +13,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # which build this is, for updates from Dev (desktop/src/channel.rs). Only build.yml counts: this workflow by itself has numbers of its own
+  KAJOK_BUILD: ${{ github.workflow == 'build' && github.run_number || '' }}
 
 jobs:
   mac:
