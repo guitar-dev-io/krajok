@@ -14,6 +14,7 @@ import { pathsSay } from './paths.js';
 import { aiSays, aiLost } from './ai.js';
 import { appList } from './apps.js';
 import { gameSets, gameToggle, gameOver, setGame, edit, placeKeys } from './game.js';
+import { Ease } from './ease.js';
 import { sendFile, sentSays, draggedOut } from './drop.js';
 import { lead, relay, groupAgain } from './group.js';
 import { shellOpen } from './shell.js';
@@ -252,7 +253,7 @@ async function connect(req, name, quiet) {
   if (connecting) return;
   if (toOpen && /^adb:/.test(req.udid)) { req = { ...req, app: toOpen.pkg, appName: toOpen.name }; name = toOpen.name; }
   toOpen = null;
-  if (!quiet) { stopAgain(); noSound = false; eased = null; }
+  if (!quiet) { stopAgain(); noSound = false; ease.reset(); }
   if (name || req !== lastReq) lastName = name || req.addr || '';
   const id = (req.udid || req.addr) + (req.app ? '#' + req.app : ''); // App Mode: a window of an app is not the phone's own window
   if ((await host.phones())?.includes(id)) { stopAgain(); return quiet ? undefined : host.showPhone(id); }
@@ -397,7 +398,7 @@ async function leave(why, lost) {
   afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
   for (const d of ['view', 'picture', 'shell', 'phoneFiles', 'dropAsk']) if ($(d).open) $(d).close();
-  gameOver(); input.uncapture(); input.on = false; input.still = false; press('still', false); lead(false); live = null; groupAgain(false); eased = null; customFrame = draft = null;
+  gameOver(); input.uncapture(); input.on = false; input.still = false; press('still', false); lead(false); live = null; groupAgain(false); ease.reset(); customFrame = draft = null;
   btStop(); stopNotes(); waysStop(); cardGone();
   if (!was.udid?.startsWith('air:')) call('airplay', { on: false }).catch(() => {}); else if (!lost) airStop(); // its receiver waits for the phone to come back
   const gone = call('disconnect').catch(() => {});
@@ -414,11 +415,12 @@ async function leave(why, lost) {
 // ---- quality of the stream, where the phone lets it be chosen ----
 
 const PROFILES = { low: { size: 720, fps: 60, mbps: 4 }, balanced: { size: 1080, fps: 60, mbps: 8 }, high: { size: 1440, fps: 60, mbps: 16 }, game: { size: 1080, fps: 120, mbps: 16 } };
-let eased = null, noSound = false, switching = null, net = null, slow = 0, hevc = false;
+const ease = new Ease();
+let noSound = false, switching = null, net = null, hevc = false;
 /** What to ask the core for. Without a profile it is all zeros, and everything is as it always was. */
 function wanted() {
   const q = set.quality || {}, p = q.profile === 'custom' ? { size: +q.size || 0, fps: +q.fps || 0, mbps: +q.mbps || 0 } : PROFILES[q.profile] || { size: 0, fps: 0, mbps: 0 };
-  return { ...p, ...eased, hevc: !!q.hevc && hevc, audio: !!set.audio && !set.muted && !noSound && Sound.here, clip: !!set.clip, dup: !!set.audioDup, lock: +set.lock || 0 };
+  return { ...p, ...ease.now, hevc: !!q.hevc && hevc, audio: !!set.audio && !set.muted && !noSound && Sound.here, clip: !!set.clip, dup: !!set.audioDup, lock: +set.lock || 0 };
 }
 /** Takes up a changed choice while the picture stays: the phone's server only reads it at its start.
  *  A choice made while a change is on its way is taken up by that one, and what comes back is when both are in. */
@@ -438,7 +440,7 @@ async function switchStream() {
       if (l.stream.hevc !== w.hevc || l.stream.audio !== w.audio || l.stream.size !== w.size) toast('มือถือไม่รับค่าที่เลือกบางอย่าง ใช้ค่าที่รับได้แทน', null, 7000);
     } catch (e) { return stay === mine ? leave(e.message, e.code !== 'canceled') : undefined; }
   } while (JSON.stringify([w, { ...pw, dark: 0, sleep: 0 }]) !== JSON.stringify([wanted(), { ...powerWanted(), dark: 0, sleep: 0 }]));
-  slow = 0;
+  ease.again();
   if (stay === mine) { showCaps(); layoutView(); pads.wake(); powerAgain(); }
 }
 
@@ -479,6 +481,7 @@ async function goOver(to, { auto, lost, sure, why }) {
     // the next picture is on the screen: only then it is known how long it stood still
     const n = screen.at; for (let i = 0; i < 40 && screen.at === n; i++) await new Promise(r => setTimeout(r, 25));
     me.cut = Math.round(screen.gap); lastMove = { ...me, to: live.way, rolled: l.rolled };
+    if (!l.rolled) ease.fresh();
     if (l.rolled) { rest(to); toast(`สลับไปใช้ ${wayName(to)} ไม่สำเร็จ ยังใช้ ${wayName(live.way)} อยู่: ${l.rolled}`, ['ลองอีกครั้ง', again], 10000); }
     else if (was.mouse !== l.input.mouse || was.keyboard !== l.input.keyboard) toast(`สลับไปใช้ ${wayName(to)} แล้ว แต่โหมดควบคุมเปลี่ยนเป็น ${modeName()}`, null, 9000);
     else moved(to, { why, cut: unseen ? 0 : me.cut, rec: clip && (rec === clip ? 'same' : 'new') });
@@ -528,13 +531,10 @@ function airEvent(d) {
 function netEvent(d) {
   net = d;
   if (!live || switching || !set.quality?.auto) return;
-  slow = d.lag > 700 ? slow + 1 : 0;
-  if (slow < 4) return;
-  slow = 0;
-  const w = wanted(), size = [1080, 720, 540, 480].find(s => s < (w.size || 1081));
-  if (!size) return;
-  eased = { size, mbps: Math.max(1.5, (w.mbps || 16) / 2) };
-  toast(`เครือข่ายช้า ลดภาพเป็น ${size}p ชั่วคราว`, null, 6000);
+  // a new stream ends a recording and lifts every finger: better pictures wait for a moment without either
+  const way = ease.tick(d, wanted(), !rec && !input.f.size && !input.keys.size && !moving);
+  if (!way) return;
+  toast(way === 'down' ? `เครือข่ายช้า ลดภาพเป็น ${ease.now.size}p ชั่วคราว` : ease.now ? `เครือข่ายดีขึ้น เพิ่มภาพเป็น ${ease.now.size}p` : 'เครือข่ายดีขึ้น กลับไปใช้คุณภาพที่เลือกไว้', null, 6000);
   restream();
 }
 
@@ -645,11 +645,11 @@ function viewInfo() {
 function saveQuality() {
   const num = (id, lo, hi, d) => { const v = Number($(id).value); return $(id).value = Number.isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : d; };
   const profile = $('vProfile').value;
-  $('vCustom').hidden = profile !== 'custom'; eased = null;
+  $('vCustom').hidden = profile !== 'custom'; ease.reset();
   host.set('quality', set.quality = { profile, size: num('vSize', 240, 4320, 1080), fps: num('vFps', 5, 240, 60), mbps: num('vMbps', .5, 100, 8), hevc: $('vHevc').checked, auto: $('vAuto').checked });
 }
 for (const id of ['vProfile', 'vSize', 'vFps', 'vMbps', 'vHevc']) $(id).onchange = () => { saveQuality(); restream(); };
-$('vAuto').onchange = saveQuality;
+$('vAuto').onchange = () => { const low = ease.now; saveQuality(); if (low) restream(); }; // turned off while the picture is lowered: back to what was chosen
 $('vSound').onchange = () => { noSound = false; host.set('audio', set.audio = $('vSound').checked); host.set('muted', set.muted = false); restream().then(viewOpenAgain); };
 $('vClip').onchange = () => { host.set('clip', set.clip = $('vClip').checked); restream(); };
 $('vDup').onchange = () => { host.set('audioDup', set.audioDup = $('vDup').checked); restream(); };

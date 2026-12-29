@@ -64,7 +64,7 @@ jobs:
           cargo test -- --skip rtp::tests::h264 --skip rtp::tests::hevc
       - name: Unit tests of the window
         working-directory: dev
-        run: node test_input.js && node test_keys.js && node test_frame.js && node test_lang.js
+        run: node test_input.js && node test_keys.js && node test_ease.js && node test_frame.js && node test_lang.js
       - name: USB Companion against a fake phone
         run: |
           (cd core && cargo build --features fake-aoa)
