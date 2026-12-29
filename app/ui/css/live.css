@@ -31,13 +31,24 @@ html.native, .native body, .native #live, .native #stageBox { background: transp
   color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 2px #000;
 }
 .ctl.look { border-radius: 10px; border-style: dashed }
+.ctl.toggle { border-style: double; border-width: 4px }
+.ctl.once { border-style: dotted }
+.ctl.down { background: rgba(116, 211, 194, .6); opacity: .9 }
 .editing .ctl { pointer-events: auto; cursor: move; opacity: 1 }
 .editing .ctl.sel { border-color: #74d3c2; box-shadow: 0 0 0 3px rgba(116, 211, 194, .45) }
 #editor {
   position: fixed; left: 10px; right: 64px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   background: var(--pane); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px;
 }
+.editing #stageBox { margin-bottom: var(--strip, 0px) } /* the whole picture above it: controls lie at its lower edge too */
 #editor button { padding: 4px 11px }
+#kSets { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+#kSets select { max-width: 180px }
+#kName { width: 150px; border: 1px solid var(--line); background: var(--ground); border-radius: 7px; padding: 4px 8px }
+#editor select { padding: 4px 8px }
+#kAppName { color: var(--soft) }
+#kDrop { min-width: 104px } /* the same with either text, so it stays under the mouse */
+#kDrop[data-sure="1"] { color: var(--rec) }
 #editHint { color: var(--soft); flex: 1 1 200px }
 
 /* the pictures just taken, small in a corner; smaller still beside a framed phone */

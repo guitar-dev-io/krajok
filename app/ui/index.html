@@ -66,10 +66,19 @@
 </div>
 
 <div id="editor" hidden>
-  <strong>วางปุ่มบนจอ</strong>
+  <div id="kSets">
+    <strong>วางปุ่มบนจอ</strong>
+    <select id="kSet" aria-label="เลือกชุดปุ่ม"></select>
+    <input id="kName" maxlength="40" aria-label="ชื่อชุดปุ่ม" title="ชื่อชุดปุ่ม" spellcheck="false">
+    <select id="kNew" aria-label="เพิ่มชุดปุ่ม"><option value="">เพิ่มชุด…</option><option value="empty">ชุดว่าง</option><option value="shooter">เดินและยิง (WASD)</option><option value="arrows">ลูกศรและปุ่มแตะ</option><option value="copy">สำเนาของชุดนี้</option><option value="paste">จากคลิปบอร์ด</option></select>
+    <button id="kCopy" class="quiet" title="คัดลอกชุดนี้เป็นข้อความ เพื่อส่งให้คนอื่น">คัดลอกชุด</button>
+    <button id="kDrop" class="quiet">ลบชุด</button>
+    <label id="kAppRow" hidden><input type="checkbox" id="kApp"><span>ใช้ชุดนี้เองเมื่อเปิด</span> <small id="kAppName"></small></label>
+  </div>
   <button data-add="tap">เพิ่มปุ่มแตะ</button>
   <button data-add="stick">เพิ่มจอยเดิน</button>
   <button data-add="look">เพิ่มพื้นที่หันกล้อง</button>
+  <label id="kPressRow" hidden><span>เมื่อกดคีย์</span> <select id="kPress"><option value="hold">แตะค้างเท่าที่กด</option><option value="toggle">กดครั้งแรกค้าง กดอีกครั้งปล่อย</option><option value="once">แตะสั้นครั้งเดียว</option></select></label>
   <span id="editHint">ลากเพื่อย้าย หมุนล้อเมาส์เพื่อปรับขนาด คลิกแล้วกดคีย์ที่ต้องการ</span>
   <button id="editDone" class="main">เสร็จ</button>
 </div>

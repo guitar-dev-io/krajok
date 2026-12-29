@@ -287,6 +287,7 @@ impl App {
             "tap" => { h.session()?.tap(&h, q.on).await?; Value::Null }
             "volume" => { h.session()?.volume(q.x); Value::Null }
             "apps" => h.session()?.apps().await?,
+            "front" => h.session()?.front().await?.into(),
             "icons" => h.session()?.icons().await?,
             "notifications" => h.session()?.notifications().await?,
             "push" => h.session()?.push(&q.text, &q.to).await?.into(),

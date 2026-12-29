@@ -19,6 +19,7 @@ export class Input {
     this.f = new Map();      // finger id -> last place on the shown picture
     this.keys = new Set();   // HID usages held
     this.held = new Map();   // game control -> finger id
+    this.lifts = new Map();  // game control that taps once -> what lifts its finger
     this.real = new Map();   // pointer id of a touch screen -> finger id
     this.on = false; this.still = false; this.game = null; this.editing = false;
     cv.addEventListener('pointerdown', e => this.down(e));
@@ -219,7 +220,7 @@ export class Input {
     if (this.opt.mac && !down && (u === 0xe3 || u === 0xe7)) this.releaseKeys(); // macOS hides the key-ups under Command
   }
 
-  // ---- game controls: { type: 'tap'|'stick'|'look', x, y, r, key, keys:[up,left,down,right] } ----
+  // ---- game controls: { type: 'tap'|'stick'|'look', x, y, r, key, press: 'toggle'|'once', keys:[up,left,down,right] } ----
 
   bound(code) { return this.game.some(c => c.type === 'stick' ? c.keys.includes(code) : c.type === 'tap' && c.key === code); }
 
@@ -233,10 +234,11 @@ export class Input {
         hit = true;
         if (down && !this.held.has(c)) {
           const id = this.finger();
-          if (id > 0) { this.held.set(c, id); this.touch([[id, c.x, c.y, true]]); }
-        } else if (!down && this.held.has(c)) {
-          const id = this.held.get(c); this.held.delete(c); this.touch([[id, c.x, c.y, false]]);
-        }
+          if (id < 0) continue;
+          this.held.set(c, id); this.touch([[id, c.x, c.y, true]]);
+          if (c.press === 'once') this.lifts.set(c, setTimeout(() => this.lift(c), 50)); // long enough for a game that looks once a frame
+          if (c.press === 'toggle') this.opt.onHeld?.();
+        } else if (c.press === 'toggle' ? down : !down && c.press !== 'once') this.lift(c);
       } else if (c.type === 'stick' && c.keys.includes(code)) {
         hit = true;
         c.on ??= new Set();
@@ -245,6 +247,14 @@ export class Input {
       }
     }
     return hit;
+  }
+
+  lift(c) {
+    clearTimeout(this.lifts.get(c)); this.lifts.delete(c);
+    const id = this.held.get(c);
+    if (!id) return;
+    this.held.delete(c); this.touch([[id, c.x, c.y, false]]);
+    if (c.press === 'toggle') this.opt.onHeld?.();
   }
 
   stick(c) {
@@ -294,7 +304,11 @@ export class Input {
   release(all) {
     this.releaseKeys();
     clearTimeout(this.scroll?.t); clearTimeout(this.lookAt?.t);
-    this.scroll = this.lookAt = null; this.drag = false; this.held.clear(); this.real.clear();
+    this.scroll = this.lookAt = null; this.drag = false; this.real.clear();
+    const stuck = [...this.held.keys()].some(c => c.press === 'toggle');
+    for (const t of this.lifts.values()) clearTimeout(t);
+    this.lifts.clear(); this.held.clear();
+    if (stuck) this.opt.onHeld?.();
     this.game?.forEach(c => c.on?.clear());
     this.touch([...this.f].map(([id, [x, y]]) => [id, x, y, false]));
     this.clicked = false;

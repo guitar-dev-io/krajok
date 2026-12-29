@@ -94,6 +94,7 @@ def control(s, srv):
         elif t == 10: on = full(s, 1)[0]; note('display', srv['id'], on); srv['dark'] = not on
         elif t == 16:
             name = full(s, full(s, 1)[0]).decode(); note('start', name); note('start@', srv['id'], name)
+            if not srv.get('own'): srv['front'] = name
             if srv.get('own'):  # App Mode: the server says on which display, as the real one does
                 n = srv.setdefault('display', 200 + len(displays)); displays[n] = srv; srv['empty'] = False
                 srv['out'].sendall(f'[server] INFO: Starting app "{name}" [{name}] on display {n}...\n'.encode())
@@ -124,6 +125,7 @@ def shell(s, c, me):
         s.sendall(('Current Notification Manager state:\n  Notification List:\n' + ''.join(f'    NotificationRecord(0x{i:x}: pkg={p} user=UserHandle{{0}} id={i} tag=null importance=4 key=0|{p}|{i}|null|10{i:03}: Notification(channel=c flags=0x10))\n      flags=0x10\n      extras={{\n        android.title=String ({t})\n        android.text=String ({x})\n      }}\n' for i, (p, t, x) in enumerate(notes)) + '  Snoozed notifications:\n').encode())
     elif c.startswith('dumpsys input'): time.sleep(.05); s.sendall(''.join(l for l in dumpsys().splitlines(True) if 'grep' not in c or 'Viewport INTERNAL:' in l).encode())
     elif 'getevent' in c: s.sendall(getevent().encode())
+    elif 'ResumedActivity' in c: s.sendall(f"Display #0 (activities from top to bottom):\n  topResumedActivity=ActivityRecord{{1a u0 {servers['last'].get('front', 'com.miui.home')}/.Main t9}}\n".encode())
     elif c.startswith('dumpsys activity activities | grep -E'):  # as HyperOS has it: an empty line before the tasks of such a display
         s.sendall(b'Display #0 (activities from top to bottom):\n  * Task{1 #1 type=home}\n' + b''.join(f'Display #{n} (activities from top to bottom):\n\n'.encode() + (b'' if d['empty'] else b'  * Task{1 #2 type=standard}\n') for n, d in displays.items()))
     elif c.startswith('settings get global stay_on_while_plugged_in'): s.sendall(f"{settings['stay']}\n{settings['timeout']}\n{settings['touches']}\n".encode())

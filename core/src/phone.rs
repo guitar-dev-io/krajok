@@ -26,6 +26,7 @@ impl Phone {
     pub async fn shell(&self, cmd: &str) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("คำสั่ง ADB")), Android(d) => d.shell(cmd).await } }
     pub async fn notifications(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("การแจ้งเตือน")), Android(d) => d.notifications().await } }
     pub async fn ui(&self) -> Result<Value> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("อ่านรายการบนหน้าจอ")), Android(d) => d.ui().await } }
+    pub async fn front(&self) -> Result<String> { match self { Ios(_) | Aoa(_) | Phone::Air(_) => Err(unsupported("จัดการแอป")), Android(d) => d.front().await } }
     pub async fn app(&self, action: &str, id: &str) -> Result<()> { match self { Ios(s) => s.app(action, id).await, Android(d) => d.app(action, id).await, Aoa(_) | Phone::Air(_) => Err(unsupported("จัดการแอป")) } }
     pub fn touch(&self, c: Vec<Contact>) -> Result<()> { match self { Ios(s) => s.touch(c), Android(d) => d.touch(c), Aoa(a) => a.touch(c), Phone::Air(_) => Err(unsupported("แตะหน้าจอ")) } }
     pub fn key(&self, u: u64, down: bool) -> Result<()> { match self { Ios(s) => s.key(u, down), Android(d) => d.key(u, down), Aoa(c) => c.key(u, down), Phone::Air(_) => Err(unsupported("คีย์บอร์ด")) } }

@@ -13,6 +13,7 @@ import './update.js';
 import { pathsSay } from './paths.js';
 import { aiSays, aiLost } from './ai.js';
 import { appList } from './apps.js';
+import { gameSets, gameToggle, gameOver, setGame, edit, placeKeys } from './game.js';
 import { sendFile, sentSays, draggedOut } from './drop.js';
 import { lead, relay, groupAgain } from './group.js';
 import { shellOpen } from './shell.js';
@@ -396,7 +397,7 @@ async function leave(why, lost) {
   afterFirst = null;
   pads.stop(); sound.close(); if (root.contains('mini')) await mini(false);
   for (const d of ['view', 'picture', 'shell', 'phoneFiles', 'dropAsk']) if ($(d).open) $(d).close();
-  setGame(false); input.uncapture(); input.on = false; input.still = false; press('still', false); lead(false); live = null; groupAgain(false); eased = null; customFrame = draft = null;
+  gameOver(); input.uncapture(); input.on = false; input.still = false; press('still', false); lead(false); live = null; groupAgain(false); eased = null; customFrame = draft = null;
   btStop(); stopNotes(); waysStop(); cardGone();
   if (!was.udid?.startsWith('air:')) call('airplay', { on: false }).catch(() => {}); else if (!lost) airStop(); // its receiver waits for the phone to come back
   const gone = call('disconnect').catch(() => {});
@@ -877,7 +878,7 @@ const input = new Input($('screen'), screen, send, {
     if (extra[code]) { extra[code](); return true; }
     const b = bar.find(x => x && x.code === code); if (!b) return false; use(b); return true;
   },
-  zoom: n => setZoom(zoom + n * .1),
+  zoom: n => setZoom(zoom + n * .1), onHeld: () => placeKeys(),
   onCapture: (on, e) => {
     press('mode', on);
     if (on) toast('จับเมาส์แล้ว กด Esc เพื่อปล่อย', null, 3000); else if (e && live) toast('ยังจับเมาส์ไม่ได้ คลิกที่ภาพอีกครั้ง'); else if (live) toast('ปล่อยเมาส์แล้ว คลิกที่ภาพเพื่อจับอีกครั้ง', null, 2500);
@@ -909,7 +910,7 @@ function takeInput(d) {
   if (was.mouse !== d.mouse || was.pointer !== d.pointer) input.uncapture();
   live.input = d;
   if (d.caps) live.caps = d.caps; // USB Companion: the user allows control, or takes it back, on the phone
-  if (!can('multi')) { if (input.editing) edit(false); if (input.game) setGame(false); }
+  if (!can('multi') && (input.editing || input.game)) gameOver();
   if (was.pointer !== d.pointer) ledSet(d.pointer === 'steps');
   showCaps(); drawFacts(); pointerSays();
   if (document.body.className !== 'live') return; // it is said when the picture is there
@@ -1215,7 +1216,7 @@ const bar = [
   ['up', 'เพิ่มเสียง', btn('volumeUp'), null, 'buttons'], ['down', 'ลดเสียง', btn('volumeDown'), null, 'buttons'], ['sound', 'เสียงที่คอมพิวเตอร์', () => toggleSound(), 'KeyX', 'audio'], ['turn', 'หมุนภาพ', () => { input.release(); screen.turn = (screen.turn + 90) % 360; screen.repaint(); }, 'KeyO'], ['view', 'ภาพและหน้าต่าง', () => viewOpen(), 'KeyJ'], 0,
   ['list', 'แอปในเครื่อง', () => appList(), 'KeyP'], ['notify', 'การแจ้งเตือนบนคอมพิวเตอร์', () => notifyOn(!set.notify), null, 'notes'], ['type', 'พิมพ์ข้อความ', () => typeHint() || ask('typing', () => { const t = $('typeText').value; $('typeText').value = ''; if (t) sendText(t); }), 'KeyT', 'clipboard'],
   ['shot', 'จับภาพหน้าจอ', () => shot(), 'KeyS'], ['rec', 'อัดหน้าจอ', () => (rec ? stopRec().then(() => { if (set.muted && live?.stream?.audio && !rec) soundBack(); }) : startRec()), 'KeyR'], 0,
-  ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => setGame(!input.game), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
+  ['still', 'ดูอย่างเดียว ไม่ควบคุม', () => setStill(!input.still)], ['game', 'โหมดเกม: ใช้คีย์บอร์ดแทนปุ่มบนจอ', () => gameToggle(), 'KeyG', 'multi'], ['edit', 'วางปุ่มเกม', () => edit(!input.editing), 'KeyE', 'multi'],
   ['group', 'ควบคุมทุกเครื่องพร้อมกัน', () => lead()], ['files', 'ไฟล์ในมือถือ', () => filesOpen(), null, 'files'], ['cmd', 'คำสั่ง ADB', () => shellOpen(), null, 'shell'], ['term', 'เทอร์มินัล', () => paneToggle()],
   ['bt', 'ควบคุมผ่าน Bluetooth', () => btOpen(), 'KeyU'], ['air', 'ภาพ 60 FPS ผ่าน AirPlay', () => airplay(), null, 'air'], ['swap', 'สลับการเชื่อมต่อ', () => moveTo(otherWay(live.way)), null, 'swap'], 0,
   ['more', 'เปิดอีกเครื่องในหน้าต่างใหม่', () => host.newWindow(), 'KeyN'], ['full', 'เต็มจอ', () => host.fullscreen(), 'KeyF'], ['gear', 'ตั้งค่า', () => openSettings()], ['out', 'ตัดการเชื่อมต่อ', () => leave(), 'KeyD'],
@@ -1332,73 +1333,12 @@ async function airplay() {
   }
 }
 
-// ---- game controls ----
-
-let layout = [], sel = null;
-const nameOf = c => ({ Space: 'Space', Mouse0: 'คลิกซ้าย', Mouse1: 'คลิกกลาง', Mouse2: 'คลิกขวา', ShiftLeft: 'Shift', ControlLeft: 'Ctrl', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] ?? c?.replace(/^Key|^Digit/, '') ?? 'กดคีย์');
 /** View only: the picture, without a click or a key reaching the phone by mistake, as when it is shown to others. The bar's buttons still work. */
 function setStill(on) {
   input.release(); input.uncapture(); pads.stop();
   input.still = on; press('still', on); groupAgain();
   toast(on ? 'ดูอย่างเดียว คลิกและพิมพ์จะไม่ถึงมือถือ ปุ่มบนแถบยังใช้ได้' : 'ควบคุมได้ตามเดิม');
 }
-function setGame(on) {
-  if (on && !layout.length) { edit(true); return; }
-  const was = !!input.game; input.setGame(on ? layout : null); press('game', on); placeKeys();
-  if (was !== on && live) powerGame(on);
-  if (on && layout.some(c => c.type === 'look')) toast('กด ` เพื่อล็อกเมาส์และหันกล้อง', null, 6000);
-}
-function edit(on) {
-  if (on) input.uncapture();
-  input.editing = on; sel = null;
-  $('editor').hidden = !on; document.body.classList.toggle('editing', on); press('edit', on);
-  if (!on) { host.set('layout', layout.map(({ on: _, ...c }) => c)); if (layout.length) setGame(true); else setGame(false); }
-  placeKeys();
-}
-function placeKeys() {
-  const m = $('keymap'), show = input?.game || input?.editing;
-  m.hidden = !show;
-  if (!show) return;
-  const c = $('screen'), w = c.clientWidth, h = c.clientHeight;
-  Object.assign(m.style, { left: c.offsetLeft + 'px', top: c.offsetTop + 'px', width: w + 'px', height: h + 'px' });
-  m.replaceChildren(...layout.map(k => {
-    const d = k.type === 'tap' ? 40 : k.r * 2 * w;
-    const e = el('div', { className: `ctl ${k.type}${k === sel ? ' sel' : ''}`, textContent: k.type === 'stick' ? k.keys.map(nameOf).join(' ') : k.type === 'look' ? 'เมาส์' : nameOf(k.key) });
-    Object.assign(e.style, { left: k.x * w + 'px', top: k.y * h + 'px', width: d + 'px', height: d + 'px' });
-    e.onpointerdown = p => {
-      if (!input.editing) return;
-      p.preventDefault(); sel = k; if (k.type === 'stick') k.next = 0;
-      hint(); placeKeys();
-      const mv = q => { const r = c.getBoundingClientRect(); k.x = Math.min(1, Math.max(0, (q.clientX - r.left) / r.width)); k.y = Math.min(1, Math.max(0, (q.clientY - r.top) / r.height)); placeKeys(); };
-      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
-      addEventListener('pointermove', mv); addEventListener('pointerup', up);
-    };
-    e.onwheel = q => { if (k.type !== 'tap') { k.r = Math.min(.45, Math.max(.05, k.r - Math.sign(q.deltaY) * .01)); placeKeys(); } };
-    return e;
-  }));
-}
-function hint() {
-  $('editHint').textContent = !sel ? 'ลากเพื่อย้าย หมุนล้อเมาส์เพื่อปรับขนาด คลิกแล้วกดคีย์ที่ต้องการ'
-    : sel.type === 'look' ? 'ลากไปวางตรงพื้นที่หันกล้องของเกม กด Delete เพื่อลบ'
-      : sel.type === 'stick' ? `กดคีย์สำหรับ${['ขึ้น', 'ซ้าย', 'ลง', 'ขวา'][sel.next ?? 0]} หรือกด Delete เพื่อลบ` : 'กดคีย์หรือคลิกขวาเพื่อผูก กด Delete เพื่อลบ';
-}
-$('editor').addEventListener('click', e => {
-  const t = e.target.dataset.add;
-  if (!t) return;
-  sel = { tap: { type: 'tap', x: .8, y: .7, key: null }, stick: { type: 'stick', x: .2, y: .72, r: .12, keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], next: 0 }, look: { type: 'look', x: .65, y: .45, r: .2, speed: 1 } }[t];
-  layout.push(sel); e.target.blur(); hint(); placeKeys();
-});
-$('editDone').onclick = () => edit(false);
-window.addEventListener('keydown', e => {
-  if (!input.editing) return;
-  if (e.code === 'Escape') return edit(false);
-  if (!sel || e.repeat || e.code === 'Backquote') return;
-  e.preventDefault(); e.stopPropagation();
-  if (e.code === 'Delete' || e.code === 'Backspace') { layout.splice(layout.indexOf(sel), 1); sel = null; } else if (sel.type === 'tap') sel.key = e.code;
-  else if (sel.type === 'stick') { sel.next ??= 0; sel.keys[sel.next] = e.code; sel.next = (sel.next + 1) % 4; }
-  hint(); placeKeys();
-}, true);
-window.addEventListener('pointerdown', e => { if (input.editing && sel?.type === 'tap' && e.button) { sel.key = 'Mouse' + e.button; placeKeys(); } }, true);
 new ResizeObserver(() => layoutView()).observe($('stageBox'));
 
 // ---- dialogs ----
@@ -1517,14 +1457,14 @@ host.onCaptureLost(() => input.uncapture());
 host.onPhones((p, keys) => { elsewhere = p; roomBar(); if (!live) refresh(); else powerPeers(keys); });
 let glassy = false; const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 function glassSays() { root.toggle('glass', glassy && set.glass !== false && !clear.matches); } // when the system asks for less transparency, the system's glass turns solid and so does ours
-host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify(s.appFav) !== JSON.stringify(set.appFav); set = s; placeBar(); layout = s.layout || []; glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
+host.onSettings(s => { if (s.lang !== set.lang) host.lang().then(setLang); const apps = JSON.stringify(s.appFav) !== JSON.stringify(set.appFav); set = s; placeBar(); gameSets(s); glassSays(); layoutView(); native.use(set.native); if (apps && !live) refresh(); }); // changed in another window
 host.onBluetoothTaken(() => { if (bt.state === 'stopped') return; btStop(); if (live) toast('Bluetooth ย้ายไปควบคุมเครื่องในอีกหน้าต่างแล้ว', ['เอากลับมา', () => btOpen()], 9000); });
 const number = await host.number();
 if (number === 1) setTimeout(() => aiLost().catch(() => {}), 1500);
 elsewhere = await host.phones();
 $('newWindow').onclick = () => host.newWindow(); $('openTerm').onclick = () => host.openTerm('', '');
 set = { ...await host.settings() }; launch = await host.launch() || {};
-layout = set.layout || [];
+gameSets(set);
 if (launch.bad?.some(b => b.startsWith('--start-app'))) toast('--start-app ต้องเป็นชื่อแพ็กเกจ เช่น --start-app=com.android.settings', null, 9000);
 else if (launch.bad?.length) toast(`ไม่รองรับ ${launch.bad.join(' ')} ใช้ได้แค่ sdk หรือ uhid และ direct หรือ relative สำหรับ --pointer-mode`, null, 9000);
 root.toggle('nobar', !!set.nobar); placeBar();
