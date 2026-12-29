@@ -192,6 +192,9 @@ fn answer(name: &str, args: &[Value], v: &Arc<View>) -> Res {
         "about" => Ok(json!({ "version": env!("CARGO_PKG_VERSION"), "camera": sys::camera(), "dev": OWNER, "devName": k.word("devName").unwrap_or_else(|| OWNER.into()) })),
         "link" => { if let Some(u) = link(word(0)?) { sys::open(u)? } Ok(NONE) }
         "developer" => { sys::open(&format!("https://github.com/{OWNER}"))?; Ok(NONE) }
+        "licence" => Ok(json!(include_str!("../../LICENSE"))),
+        "notices" => notices().map(Value::from),
+        "source" => { let u = word(0)?; if CREDITS.contains(&u) || named(&notices()?, u) { sys::open(u)? } Ok(NONE) }
         "update" => update(yes(0)),
         "getUpdate" => { let l = LATEST.lock().unwrap().clone(); if let Some((_, l)) = l { let u = l["file"].as_str().or(l["page"].as_str()).unwrap_or(""); if u.starts_with("https://github.com/") { sys::open(u)? } } Ok(NONE) }
 
@@ -279,11 +282,26 @@ fn link(key: &str) -> Option<&'static str> {
         "apk" => "https://github.com/guitar-dev-io/krajok/releases/latest/download/Kajok-Companion.apk",
         "itunes" => "https://apps.microsoft.com/detail/9np83lwlpz9k",
         "uxplay" => "https://github.com/FDH2/UxPlay#building-uxplay-on-macos",
+        "releases" => "https://github.com/guitar-dev-io/krajok/releases",
         "camera" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
         "uxplaywin" => "https://github.com/leapbtw/uxplay-windows",
         _ => return None,
     })
 }
+
+// ---- licences ----
+
+/// Projects that the page thanks and that have no entry with their address in THIRD_PARTY.txt: nothing of them is in the program.
+const CREDITS: [&str; 3] = ["https://github.com/kwamerex101/phone_screen_mirror", "https://github.com/balaji-premkumar/screenmirror", "https://github.com/FDH2/UxPlay"];
+/// THIRD_PARTY.txt, which lies beside the core (build.sh, kajok.wxs); in the sources while this is worked on.
+fn notices() -> Res<String> {
+    let f = k().core_path().with_file_name("THIRD_PARTY.txt");
+    #[cfg(any(debug_assertions, feature = "driver"))]
+    let f = if f.exists() { f } else { PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../THIRD_PARTY.txt")) };
+    std::fs::read_to_string(f).map_err(text)
+}
+/// The page can only have an address opened that is in a heading of that file.
+fn named(all: &str, url: &str) -> bool { url.starts_with("https://") && all.lines().any(|l| l.starts_with("==== ") && l.split(' ').any(|w| w == url)) }
 
 // ---- AI control ----
 
@@ -364,7 +382,7 @@ fn update(force: bool) -> Res {
             let (rel, me) = (rel.unwrap_or(NONE), env!("CARGO_PKG_VERSION"));
             let file = own_file(&rel, cfg!(target_os = "macos"), cfg!(target_arch = "aarch64"), installed());
             let version = rel["tag_name"].as_str().map(|t| t.strip_prefix('v').unwrap_or(t).to_string());
-            let l = json!({ "current": me, "newer": file.is_some() && version.as_deref().is_some_and(|v| later(v, me)), "version": version, "page": rel["html_url"].as_str().unwrap_or("https://github.com/guitar-dev-io/krajok/releases"), "file": file });
+            let l = json!({ "current": me, "newer": file.is_some() && version.as_deref().is_some_and(|v| later(v, me)), "version": version, "notes": rel["body"].as_str().unwrap_or(""), "page": rel["html_url"].as_str().unwrap_or("https://github.com/guitar-dev-io/krajok/releases"), "file": file });
             *LATEST.lock().unwrap() = Some((Instant::now(), l.clone()));
             l
         }
@@ -386,6 +404,12 @@ pub fn menu_words() -> [&'static str; 8] {
 mod tests {
     #[test]
     fn versions() { use super::later; assert!(later("1.10.0", "1.9.9")); assert!(!later("1.5.0", "1.5.0")); assert!(later("2", "1.9")); assert!(later("1.6.4", "1.6.4-rc.1")); assert!(!later("1.6.3", "1.6.4-rc.1")); assert!(!later("1.6.4-rc.1", "1.6.4")); assert!(later("1.6.5", "1.6.4-rc.1")); }
+    #[test]
+    fn only_addresses_of_the_notices() {
+        let all = include_str!("../../THIRD_PARTY.txt");
+        for u in ["https://github.com/jkcoxson/idevice", "https://github.com/tauri-apps/tauri", "https://github.com/Genymobile/scrcpy"] { assert!(super::named(all, u), "{u}") }
+        for u in ["https://example.com/", "", "tauri", "https://github.com/tauri-apps", "http://www.apache.org/licenses/"] { assert!(!super::named(all, u), "{u}") }
+    }
     #[test]
     fn its_own_file() {
         let rel = |l: &[&str]| serde_json::json!({ "assets": l.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": n })).collect::<Vec<_>>() });

@@ -37,11 +37,11 @@ export const langOf = () => now;
 /** Text for code that does not go through the page, such as a system notification. */
 export const tr = t => (now === 'en' ? english(t) : t);
 
-/** What programs print in a terminal is theirs. */
-const raw = n => !!(n.nodeType === 1 ? n : n.parentElement)?.closest('.xterm');
+/** What programs print in a terminal is theirs, and so are licences and the notes of a release. */
+const raw = n => !!(n.nodeType === 1 ? n : n.parentElement)?.closest('.xterm, .asis');
 
 function text(n) {
-  if (!THAI.test(n.data)) return;
+  if (!THAI.test(n.data) || raw(n)) return;
   const e = english(n.data);
   if (e !== n.data) { was.set(n, n.data); n.data = e; }
 }

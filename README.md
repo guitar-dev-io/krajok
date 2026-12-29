@@ -236,6 +236,7 @@ UxPlay เป็นตัวรับ AirPlay แยกต่างหาก ใ
     node test_pointer.js && node e2e_direct.js   # พิกัดและ Direct Pointer กับ Android จำลอง
     node test_ease.js     # ลดและเพิ่มคุณภาพตามเครือข่าย
     node test_keys.js && node e2e_keys.js   # ชุดปุ่มของโหมดเกม กับ Android จำลอง
+    node test_notices.js && node e2e_about.js   # หน้าเกี่ยวกับ สัญญาอนุญาต และหน้าต่างอัปเดต
     node e2e_ai.js   # หน้าตั้งค่าและ AI
     node e2e_many.js      # หลายเครื่องพร้อมกัน
     node e2e_more.js      # คุณภาพ เสียง จอยเกม ต่อไร้สาย และการต่อใหม่ กับ Android จำลอง
@@ -258,4 +259,4 @@ GitHub Actions ทำไฟล์สำหรับ Mac และ Windows ให
 
 ## สิทธิ์ใช้งาน
 
-โค้ดของโครงการนี้: MIT ไลบรารีที่ใช้อยู่ใน THIRD_PARTY.txt โครงการนี้ไม่เกี่ยวข้องกับ Apple
+โค้ดของโครงการนี้: MIT ไลบรารีที่ใช้อยู่ใน THIRD_PARTY.txt และดูได้ในโปรแกรมที่ ตั้งค่า → เกี่ยวกับ (เปลี่ยนไลบรารีแล้วรัน `python3 dev/notices.py`) โครงการนี้ไม่เกี่ยวข้องกับ Apple

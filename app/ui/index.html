@@ -94,6 +94,7 @@
     <button type="button" role="tab" id="tab-power" data-tab="power" aria-controls="t-power">หน้าจอและพลังงาน</button>
     <button type="button" role="tab" id="tab-files" data-tab="files" aria-controls="t-files">ไฟล์</button>
     <button type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="t-ai">AI</button>
+    <button type="button" role="tab" id="tab-about" data-tab="about" aria-controls="t-about">เกี่ยวกับ</button>
   </div>
   <div id="panels">
   <div id="t-general" role="tabpanel" aria-labelledby="tab-general">
@@ -244,9 +245,37 @@
     <p id="aiSays" role="status"></p>
   </section>
   </div>
+  <div id="t-about" role="tabpanel" aria-labelledby="tab-about">
+  <section>
+    <div id="abHead"><svg viewBox="0 0 246 246" aria-hidden="true"><defs><linearGradient id="abA"><stop stop-color="#21F47C"/><stop offset="1" stop-color="#03C95A"/></linearGradient><linearGradient id="abB"><stop stop-color="#00412C"/><stop offset="1" stop-color="#0AD86C"/></linearGradient></defs><path d="M40 32 110 83V169L40 220z" fill="url(#abA)"/><path d="M110 83 206 28V86L145 128 206 172V225L110 169z" fill="url(#abB)"/></svg>
+      <div><h3>Kajok</h3><p><span id="abVer"></span> · โดย <a href="#" id="abDev">guitar-dev-io</a></p></div>
+      <button type="button" id="abUpdate">ตรวจหาอัปเดต</button></div>
+    <p>Kajok เป็นซอฟต์แวร์โอเพนซอร์ส ใช้ แก้ไข และแจกจ่ายต่อได้ตามสัญญาอนุญาต MIT ไม่เกี่ยวข้องกับ Apple หรือ Google</p>
+    <details id="abOwn"><summary>สัญญาอนุญาตของ Kajok (MIT)</summary><pre id="abLicence" class="asis"></pre></details>
+  </section>
+  <section>
+    <h3>ขอบคุณ</h3>
+    <p>โครงการที่ Kajok ใช้หรือเรียนรู้มา</p>
+    <div class="card" id="abCredits"></div>
+  </section>
+  <section>
+    <h3>ไลบรารีและสัญญาอนุญาต</h3>
+    <details id="abLibs"><summary>ดูทุกรายการที่มากับ Kajok</summary>
+      <div id="abBar"><input type="text" id="abFind" placeholder="ค้นหาชื่อหรือสัญญาอนุญาต" aria-label="ค้นหาชื่อหรือสัญญาอนุญาต" spellcheck="false"><small id="abCount" role="status"></small></div>
+      <div id="abList" class="asis"></div>
+    </details>
+  </section>
+  </div>
   <p id="sOthers" hidden><button type="button" class="quiet" id="sAll">แสดงการตั้งค่าของเครื่องแบบอื่นด้วย</button></p>
   </div>
   <menu><small id="sVer"><span id="sVerText"></span> · โดย <a href="#" id="sDev">guitar-dev-io</a> · <button type="button" class="link" id="sUpdate">ตรวจหาอัปเดต</button></small><button class="main" value="ok">เสร็จ</button></menu>
+</form></dialog>
+
+<dialog id="update" aria-labelledby="upTitle"><form method="dialog">
+  <header><svg viewBox="0 0 246 246" aria-hidden="true"><defs><linearGradient id="upA"><stop stop-color="#21F47C"/><stop offset="1" stop-color="#03C95A"/></linearGradient><linearGradient id="upB"><stop stop-color="#00412C"/><stop offset="1" stop-color="#0AD86C"/></linearGradient></defs><path d="M40 32 110 83V169L40 220z" fill="url(#upA)"/><path d="M110 83 206 28V86L145 128 206 172V225L110 169z" fill="url(#upB)"/></svg><div><h2 id="upTitle" role="status"></h2><p id="upSub"></p></div></header>
+  <h3 id="upWhat"></h3>
+  <div id="upNotes" class="asis" tabindex="0"></div>
+  <menu><button type="button" class="quiet" id="upAll">ทุกรุ่นบน GitHub</button><button value="">ภายหลัง</button><button type="button" class="main" id="upGo">ตรวจอีกครั้ง</button></menu>
 </form></dialog>
 
 <dialog id="address"><form method="dialog">

@@ -10,6 +10,7 @@ import { setLang } from './lang.js';
 import { $, el, host, mac, root, toast, placeToast, ctx } from './base.js';
 import { picker } from './picker.js';
 import './update.js';
+import './about.js';
 import { pathsSay } from './paths.js';
 import { aiSays, aiLost } from './ai.js';
 import { appList } from './apps.js';
@@ -1349,7 +1350,7 @@ function ask(id, ok) {
   d.showModal();
 }
 // What a button of the bar opens is closed by a press beside it too, as the menu is. Not where something is under way: pairing, an address.
-for (const id of ['view', 'apps', 'shell', 'phoneFiles', 'typing', 'picture', 'diag']) {
+for (const id of ['view', 'apps', 'shell', 'phoneFiles', 'typing', 'picture', 'diag', 'update']) {
   const d = $(id), beside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
   let began = false; // not when text was being marked and the mouse was let go outside
   d.addEventListener('pointerdown', e => { began = beside(e); });
@@ -1402,7 +1403,7 @@ async function openSettings(tab, more) {
   aiSays();
   const [a, c] = await Promise.all([host.about(), call('about').catch(() => null)]);
   pathsSay(c);
-  $('sVerText').textContent = 'Kajok ' + a.version; $('sDev').textContent = a.devName; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
+  $('sVerText').textContent = 'Kajok ' + a.version; $('abVer').textContent = `เวอร์ชัน ${a.version}`; $('sDev').textContent = $('abDev').textContent = a.devName; $('sCam').hidden = !['denied', 'restricted'].includes(a.camera);
   $('usbSays').textContent = c && !c.usbLive ? 'ภาพนิ่งต่อเนื่อง ส่วน iOS 27 เป็นภาพสด' : 'ภาพสด 60 FPS ไม่ต้องเปิดสะท้อนหน้าจอบน iPhone' + ($('sCam').hidden ? '' : ' ตอนนี้ Mac ยังไม่อนุญาตกล้อง จึงได้แค่ภาพนิ่ง');
   facts = c ? [['adb', c.adb || (c.adbOn ? 'ใช้ตัวที่โปรแกรมอื่นเปิดไว้' : 'ไม่พบ ให้ติดตั้ง Android platform-tools')], ['scrcpy server', c.scrcpy]] : []; drawFacts();
 }
